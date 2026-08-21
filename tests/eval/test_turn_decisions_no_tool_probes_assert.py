@@ -1,14 +1,10 @@
 """A probe asserting "call no tool" must also assert something about the reply.
 
-`expected_tools: []` on its own passes on silence, on a stall, and on any
-toolless non-answer — it states what the agent must not do and nothing about
-what it must. Five probes were in that state until 2026-08-21.
-
-A ban list counts. `post_summary_no_auto_save` is deliberately ban-only: its
-correct reply is often just "You're welcome.", so there is no content to
-require.
+`expected_tools: []` alone passes on silence and on any toolless non-answer.
+Five probes were in that state until 2026-08-21. A ban list counts:
+`post_summary_no_auto_save` is ban-only on purpose, its correct reply often
+just "You're welcome."
 """
-
 import pytest
 
 from eval.merge_gates.turn_decisions.loader import load_probes

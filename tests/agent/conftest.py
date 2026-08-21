@@ -63,10 +63,9 @@ def all_tools() -> list:
     Gmail at import time; only at runtime inside the subscription fetchers).
     """
     return [
-        # Registered in production's _ALL_TOOLS (services/agent/src/agent/agent.py).
-        # Omitting it here made every probe measure an agent with a smaller
-        # toolset than production ships, and made "list_subscription_sources
-        # never fires in evals" an artifact of it never being offered.
+        # Must match production's _ALL_TOOLS — a tool absent here can never be
+        # called, which reads as unused rather than unreachable. Guarded by
+        # tests/agent/test_eval_harness_matches_production_tools.py.
         list_subscription_sources,
         fetch_subscription,
         fetch_subscription_item,

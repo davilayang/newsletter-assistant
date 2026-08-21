@@ -1,17 +1,13 @@
 """The eval harness must offer the tools production registers.
 
 `tests/agent/conftest.py`'s `all_tools` fixture is what every turn_decisions
-probe hands the model. When it drifts from `agent._ALL_TOOLS`, probes measure a
-different agent than production runs — and the drift is invisible, because both
-sides keep passing.
-
-It drifted: the harness omitted `list_subscription_sources` for months. Probes
-could not call it, "it never fires in evals" read as evidence the tool was dead,
-and it was nearly deleted on that basis. Two probes were also green while
-asserting a one-step routing that production does not do, because the missing
-tool was the one that made production take a second step.
+probe hands the model, so drift from `agent._ALL_TOOLS` means probes measure a
+different agent than production runs — invisibly, since both sides keep
+passing. It happened: the harness omitted `list_subscription_sources` for
+months, which read as the tool being unused rather than unreachable and nearly
+got it deleted, and left two probes green while asserting a one-step route
+production does not take.
 """
-
 from agent.agent import _ALL_TOOLS
 
 
