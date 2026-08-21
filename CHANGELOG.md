@@ -11,6 +11,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [0.48.7] — 2026-08-21
 
+### Added
+
+- **A test fails the build when the eval harness stops offering the tools production registers.** The drift it guards is silent — both sides keep passing — and it had gone unnoticed for months: probes could not call `list_subscription_sources`, which read as the tool being unused rather than unreachable. Verified against the real historical state: removing that tool from the fixture again fails the test by name. (`tests/agent/test_eval_harness_matches_production_tools.py`)
+
 ### Changed
 
 - **The eval harness now offers the same tools production registers.** It was missing `list_subscription_sources`, so every probe measured an 8-tool agent where production ships 9 — making "that tool never fires in evals" an artifact rather than a finding, and nearly getting the tool deleted. Two probes that asserted a one-step source resolution now assert the two-step route production takes, with the model's own reasoning quoted in the fixtures as the evidence ("it seems like `super_data_science` could be one option? However, DeepLearning.AI may not be obvious"). (`tests/agent/conftest.py`, `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
