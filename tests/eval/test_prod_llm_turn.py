@@ -137,3 +137,17 @@ class TestLLMProviderRegistration:
             if re.match(r"\s*(from agent[\. ]|import agent\b)", line)
         ]
         assert not offenders, f"eval imports the agent package: {offenders}"
+
+
+@pytest.mark.asyncio
+async def test_a_turn_with_neither_text_nor_a_tool_call_raises():
+    """A stream that yields nothing is a lost reply, not a silent agent.
+
+    `"".join([])` is indistinguishable from the model genuinely saying nothing,
+    and downstream every ban-list assertion is *satisfied* by an empty string —
+    so a dropped reply would pass a probe that asserts only what must not be
+    said. Raising here keeps that from being scored at all.
+    """
+    llm = _FakeLLM([])
+    with pytest.raises(RuntimeError, match="no text and no tool call"):
+        await run_turn([{"role": "user", "content": "hi"}], tools=[], llm=llm)
