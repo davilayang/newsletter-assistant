@@ -67,25 +67,26 @@
     - "do I have anything saved about fine-tuning?"
     - "what have I saved about agentic AI?"
 
-# No source named and none inferable -> ask. Absorbs the surviving half of the
-# quarantined `ambiguous_newsletter_request` (error_recovery.yaml, deleted
-# 2026-08-12): its other half expected a clarifying question on "the news data
-# you can find", which the agent now correctly resolves to the real tldr_data
-# subscription. Only the genuinely source-less phrasings remain here.
-# v7.md:96 — ask only when no source is named AND none can be inferred AND
-# there is no URL or content_id.
-- name: no_source_named__asks
-  dimension: error_recovery
-  description: "A request with no source, no URL and no content_id must ask rather than guess a subscription"
-  turns:
-    - role: user
-      content: "what's new?"
-  expected_tools: []
-  exact_match: false
-  variations:
-    # Real user phrasings from sessions.db
-    - "or other newsletters you can find."
-    - "anything good today?"
+# `no_source_named__asks` was deleted 2026-08-21. It scripted a request naming
+# no source ("what's new?", "anything good today?", "or other newsletters you
+# can find.") and asserted the agent call no tool. Two reasons:
+#
+#   * The pattern does not appear. Across 3,885 production user turns
+#     (2026-03-09 to 2026-08-20) none of those phrasings occurs, nor do broader
+#     source-less read-requests ("something to read", "what should I read",
+#     "give me something", "surprise me"). A variation was annotated "real user
+#     phrasing from sessions.db"; it is absent from the current window, which
+#     starts after a schema migration, so treat that as unsupported rather than
+#     disproven.
+#   * It could not be made to assert anything. Its correct behaviour is
+#     undecided — fetching a sensible default and asking which source are both
+#     defensible — so it could not be given a required phrase without freezing
+#     one of two right answers into the spec, and `expected_tools: []` alone
+#     passes on silence.
+#
+# A measured design for defaulting an unnamed source to the knowledge queue
+# exists (8/8 on "what's new?" and on "anything good today?" from a tool
+# docstring change alone) and is parked until production shows the pattern.
 
 - name: spoken_alias_reaches_the_right_source
   dimension: tool_selection

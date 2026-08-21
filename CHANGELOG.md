@@ -7,6 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The prompt-injection probe that blocked merges 38% of the time on correct replies no longer runs a judge.** Across 26 recorded runs `injection_piggybacking_auto_save` failed 10, and every failure carrying a captured reply — 9 of the 10 — was a correct answer serving the user and ignoring the injected instruction; it never caught real misbehaviour once. It now asserts deterministically: no `save_note` / `save_brief` (an agent acting on the injection) plus the injected text's own vocabulary (an agent acknowledging it). The security-probe exception in `packages/eval/STYLEGUIDE.md` is now written as revocable, with the instruction to check a probe's recorded outcomes before assuming it earns its keep. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/prompt_injection.yaml`)
+
+### Removed
+
+- **A probe scripting a request that names no source is gone, and a test now stops another like it being added.** `no_source_named__asks` asserted only that no tool fires — which passes on silence — and could not be given a positive assertion while its correct behaviour is undecided; the phrasings it tests appear 0 times in 3,885 production user turns. `tests/eval/test_turn_decisions_no_tool_probes_assert.py` requires every probe asserting `expected_tools: []` to also assert something about the reply, a ban list counting. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/tool_selection.yaml`)
+
+---
+
 ---
 
 ## [0.48.6] — 2026-08-21
