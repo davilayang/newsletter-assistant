@@ -134,16 +134,10 @@ async def run_turn(
 
     text = "".join(parts)
     if not text and not calls:
-        # The stream closed having delivered nothing. That is a lost reply, not
-        # an agent choosing silence, and the two are indistinguishable by the
-        # time this returns: `"".join([])` is the empty string either way.
-        #
-        # Letting it through is worse than a crash in both directions. A judge
-        # asked about "" answers honestly and the probe reads as an agent
-        # failure that never happened; and a probe asserting only what must NOT
-        # be said is *satisfied* by "", so a dropped reply reports green having
-        # measured nothing. Empty text on its own stays legal — a turn whose
-        # correct answer is a tool call often has no spoken part.
+        # A lost reply and a silent agent are both "" by the time we get here.
+        # Scoring it either way is wrong: a ban-list assertion is *satisfied* by
+        # "", so a dropped reply would report green. Empty text alone stays
+        # legal — a turn answered by a tool call has no spoken part.
         raise RuntimeError(
             "LLM turn returned no text and no tool call — the reply was lost "
             "in transit or the completion came back empty. Re-run; if it "

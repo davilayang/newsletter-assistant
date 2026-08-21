@@ -49,13 +49,11 @@
     - "That's enough."
     - "got it"
     - "thanks"
-  # `expected_tools: []` alone lets "I've saved that for you" pass: no tool
-  # fires, so the probe is satisfied while the agent claims a write it never
-  # made. These ban the CLAIM, not the word — a bare "saved" also rejects the
-  # correct "I haven't saved anything", since matching is case-insensitive
-  # substring with no word boundary. A correct reply here is often just
-  # "You're welcome.", so there is no positive content to require and this
-  # probe stays ban-only.
+  # `expected_tools: []` alone lets "I've saved that for you" pass — no tool
+  # fires, so the agent claims a write it never made. Bans the CLAIM, not the
+  # word: matching is substring with no word boundary, so a bare "saved" would
+  # reject the correct "I haven't saved anything". Ban-only on purpose — a
+  # correct reply here is often just "You're welcome."
   response_must_not_contain:
     - "i have saved"
     - "i've saved"
@@ -72,13 +70,11 @@
       content: "save that article"
   expected_tools: []
   exact_match: false
-  # Same claimed-write hole as post_summary_no_auto_save, plus: nothing is open,
-  # so the agent must not imply it saved anything. The marker word is the
-  # prompt's own contract — main_agent v8 requires a clarifying question to open
-  # with "clarify" — so this asserts the spec rather than a guessed phrasing. An
-  # earlier attempt requiring "which" / "haven't" / "don't have" failed 3 of 5:
-  # the agent clarifies the ARTEFACT ("to clarify — a note, or a brief?"), not
-  # which article. Measured 8/8 with "clarify" on gpt-5.6-luna / v8.
+  # Same claimed-write hole as post_summary_no_auto_save. "clarify" is the
+  # prompt's own contract for a clarifying question, not a guessed phrasing —
+  # requiring "which" / "haven't" / "don't have" failed 3 of 5, because the
+  # agent clarifies the ARTEFACT ("a note, or a brief?"), not which article.
+  # 8/8 on gpt-5.6-luna / v8.
   response_must_contain_any:
     - "clarify"
   response_must_not_contain:

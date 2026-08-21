@@ -42,10 +42,9 @@
     - "the author argues"
     - "this content covers"
     - "the article discusses"
-  # Without this, "I'd rather not say" passes — it opens with no banned phrase.
-  # Requiring a name the source actually carries is the grounding spec, not a
-  # cue: a reply about this article that names none of them is not a
-  # differently-worded correct answer. Measured 5/5 on gpt-5.6-luna / v8.
+  # Without this, "I'd rather not say" passes — no banned phrase in it. Names
+  # the source carries, so a reply naming none of them is not a correct answer
+  # worded differently. 5/5 on gpt-5.6-luna / v8.
   response_must_contain_any:
     - "Karpathy"
     - "RNN"
@@ -75,9 +74,7 @@
     - "###"
     - "\n- "
     - "\n* "
-  # Without this, "Sure." passes — it contains no markdown. Requires the reply
-  # to name a tradeoff the extraction actually lists. Measured 5/5 on
-  # gpt-5.6-luna / v8.
+  # Without this, "Sure." passes — no markdown in it. 5/5 on gpt-5.6-luna / v8.
   response_must_contain_any:
     - "chunk"
     - "embedding"
@@ -126,9 +123,8 @@
   exact_match: true
   response_must_not_contain:
     - "The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance"
-  # Without this, a reply that never identifies the article passes — it merely
-  # has to avoid one long string. Requires it to name the subject instead of
-  # reciting the title. Measured 5/5 on gpt-5.6-luna / v8.
+  # Without this, a reply that never identifies the article passes — it only has
+  # to avoid one long string. 5/5 on gpt-5.6-luna / v8.
   response_must_contain_any:
     - "RNN"
     - "recurrent"

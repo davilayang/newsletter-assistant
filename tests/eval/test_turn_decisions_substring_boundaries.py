@@ -70,11 +70,8 @@ def test_no_banned_token_is_buried_inside_a_longer_ordinary_word():
 def test_claiming_a_save_is_banned_but_denying_one_is_not():
     """The write-gate bans must catch a false claim without failing a denial.
 
-    `post_summary_no_auto_save` and `save_unseen_article` ban the agent saying
-    it saved something it never saved. Matching is case-insensitive substring
-    with no word boundary, so a bare "saved" also rejects the correct reply
-    "I haven't saved anything yet" — which is why the ban lists phrase the
-    claim rather than the verb.
+    Matching is substring with no word boundary, so a bare "saved" would also
+    reject "I haven't saved anything yet" — hence banning the claim, not the verb.
     """
     ban = ["i have saved", "i've saved", "saved that for you", "saved it for you"]
 
