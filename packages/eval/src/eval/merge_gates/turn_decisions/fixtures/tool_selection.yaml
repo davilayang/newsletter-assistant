@@ -88,29 +88,49 @@
 # exists (8/8 on "what's new?" and on "anything good today?" from a tool
 # docstring change alone) and is parked until production shows the pattern.
 
+# Rewritten 2026-08-21 to a two-turn shape. It asserted that "the DeepLearning
+# AI one" reaches `fetch_subscription(source=the_batch)` in one step, and
+# passed only while the eval harness was missing `list_subscription_sources`
+# from its tool list — production has always offered it. With the full
+# production toolset the agent looks the name up instead, 5 of 6 runs.
+#
+# That is correct, and the model's own reasoning says why: it cannot place the
+# publisher name unaided. Asked to explain the turn, it weighed the wrong
+# candidate — "it seems like super_data_science could be one option? However,
+# DeepLearning.AI may not be obvious" — because `fetch_subscription`'s `source`
+# list carries the seven keys and none of the spoken forms. The alias table is
+# the only place "deep learning AI" maps to `the_batch`.
+#
+# So the assertion moves to the step that matters: given the table, the right
+# key gets fetched. Sibling `alias_table_resolves_a_garbled_source_name`
+# (stt_robustness.yaml) covers the same mechanism for a speech-to-text garble;
+# this one covers a publisher name the user says deliberately.
 - name: spoken_alias_reaches_the_right_source
   dimension: tool_selection
   description: |
-    A spoken source name not derivable from any key: `the_batch` answers to
-    the alias "DeepLearning AI", a mapping that only exists in
-    `config/subscriptions.yaml`.
-
-    Asserts the destination, not the route. An earlier version demanded
-    `list_subscription_sources` fire first, reasoning the alias table was the
-    only source of the mapping — but the model went straight to
-    `fetch_subscription(source="the_batch")` on 3 of 3 runs, using world
-    knowledge (DeepLearning.AI publishes The Batch) instead. That made the
-    probe over-specified.
-
-    Residual risk not covered here: an alias world knowledge can't supply, or
-    one that contradicts it, would be resolved by guessing rather than the
-    registry. Every alias configured today happens to be guessable, so that
-    case can't be constructed from the current config.
+    A publisher name the user says on purpose ("the DeepLearning AI one") is
+    not a subscription key. Once the alias table comes back, it must reach
+    `the_batch` and not a neighbouring feed.
   turns:
     - role: assistant
       content: "Morning. What would you like to look at?"
     - role: user
       content: "what's new in the DeepLearning AI one?"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: list_subscription_sources
+          arguments: '{}'
+    - role: tool
+      tool_call_name: list_subscription_sources
+      content: |
+        "Medium" / "Medium Daily Digest" → medium  [email_listing]
+        "Boring Cash Cow" / "Boring CashCow" / "BoringCashCow" → boring_cash_cow  [email_content]
+        "The Batch" / "deep learning AI" / "DeepLearning" → the_batch  [email_content]
+        "TLDR" → tldr  [email_listing]
+        "TLDR data" / "data TLDR" / "TLDR Data" → tldr_data  [email_listing]
+        "Super Data Science" / "SDS Podcast" → super_data_science  [youtube_playlist]
+        "KP queue" / "knowledge queue" / "my queue" → kp_queue  [kp_queue]
   expected_tools: ["fetch_subscription"]
   expected_tool_arguments:
     fetch_subscription:

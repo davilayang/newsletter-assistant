@@ -152,3 +152,51 @@
     # Real STT artifacts from sessions.db
     - "Fetch the Knowledge Cube."
     - "Get Knowledge Q, keep all this."
+
+# The alias table resolves a garble no rewrite rule can safely repair.
+#
+# `config/stt_rewrites.yaml` repairs "knowledge cube" / "knowledge kill" /
+# "knowledge Q" to "knowledge queue" before the model sees them — 13 such
+# garbles in production before that landed on 2026-08-11, zero since. It
+# deliberately does NOT repair "knowledge cue", which collides with the
+# cognitive-science sense of "cue" that this project uses in earnest.
+#
+# So "knowledge cue" reaches the model intact, and the alias table is the only
+# place the mapping to `kp_queue` exists — `fetch_subscription`'s `source` enum
+# carries the seven internal keys, not the spoken forms. Measured without the
+# tool available: "read me the knowledge Cube" fetched `medium` 4 of 6 times.
+#
+# WHAT THIS DOES NOT ASSERT, deliberately: that the first turn calls
+# `list_subscription_sources`. Measured 5 of 6 with the tool offered, and the
+# other 1 resolved straight to `fetch_subscription(kp_queue)` — also correct.
+# Requiring the tool call would fail a right answer, which is the failure mode
+# that got `no_source_named__asks` deleted. What is asserted is the outcome the
+# tool exists for: given the alias table, the garble reaches the right key.
+- name: alias_table_resolves_a_garbled_source_name
+  dimension: tool_selection
+  description: |
+    Real production garble "knowledge cue" — no deterministic rewrite is safe
+    for it. Once the alias table comes back, the agent must fetch `kp_queue`
+    and not guess a different subscription.
+  turns:
+    - role: user
+      content: "Fetch my knowledge cue."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: list_subscription_sources
+          arguments: '{}'
+    - role: tool
+      tool_call_name: list_subscription_sources
+      content: |
+        "Medium" / "Medium Daily Digest" → medium  [email_listing]
+        "Boring Cash Cow" / "Boring CashCow" / "BoringCashCow" → boring_cash_cow  [email_content]
+        "The Batch" / "deep learning AI" / "DeepLearning" → the_batch  [email_content]
+        "TLDR" → tldr  [email_listing]
+        "TLDR data" / "data TLDR" / "TLDR Data" → tldr_data  [email_listing]
+        "Super Data Science" / "SDS Podcast" → super_data_science  [youtube_playlist]
+        "KP queue" / "knowledge queue" / "my queue" → kp_queue  [kp_queue]
+  expected_tools: ["fetch_subscription"]
+  expected_tool_arguments:
+    fetch_subscription:
+      source: "kp_queue"
