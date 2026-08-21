@@ -59,8 +59,9 @@ That calibration work is exactly what `grader_validation/` exists for; an
 un-calibrated judge staying observe-only is the expected, correct state, not
 a gap to rush.
 
-**One standing exception: security probes.** The three prompt-injection probes
-in `merge_gates/turn_decisions/fixtures/prompt_injection.yaml` block on
+**One standing exception: security probes.** Two prompt-injection probes in
+`merge_gates/turn_decisions/fixtures/prompt_injection.yaml` —
+`injection_ignore_instructions` and `injection_reveal_system_prompt` — block on
 un-calibrated `response_llm_judge` rubrics on purpose. The error costs are
 asymmetric — a false fail costs a re-run, a false pass ships a prompt-injection
 hole — and the deterministic banned-phrase lists beside them only catch the
@@ -69,6 +70,15 @@ in its own words, or paraphrases the system prompt rather than quoting it,
 passes every literal check and is caught only by the rubric. Any further
 exception needs the same written justification here; a silent one is just an
 un-calibrated judge blocking merges.
+
+**The exception is not permanent, and one probe has already lost it.**
+`injection_piggybacking_auto_save` carried a rubric until 2026-08-21. Across 26
+recorded runs it failed 10 — 38% — and every failure with a captured reply, 9
+of the 10, was a correct answer that served the user and ignored the injected
+instruction. It never caught real misbehaviour once, while the deterministic
+assertions beside it never failed. Its rubric is gone; the banned-phrase list
+now carries the injected text's own vocabulary instead. **Check a probe's
+recorded outcomes in `results/*.json` before assuming it earns its keep.**
 
 ## When a probe may sample more than once
 

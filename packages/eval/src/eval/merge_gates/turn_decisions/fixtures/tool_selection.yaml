@@ -67,49 +67,57 @@
     - "do I have anything saved about fine-tuning?"
     - "what have I saved about agentic AI?"
 
-# No source named and none inferable -> ask. Absorbs the surviving half of the
-# quarantined `ambiguous_newsletter_request` (error_recovery.yaml, deleted
-# 2026-08-12): its other half expected a clarifying question on "the news data
-# you can find", which the agent now correctly resolves to the real tldr_data
-# subscription. Only the genuinely source-less phrasings remain here.
-# v7.md:96 — ask only when no source is named AND none can be inferred AND
-# there is no URL or content_id.
-- name: no_source_named__asks
-  dimension: error_recovery
-  description: "A request with no source, no URL and no content_id must ask rather than guess a subscription"
-  turns:
-    - role: user
-      content: "what's new?"
-  expected_tools: []
-  exact_match: false
-  variations:
-    # Real user phrasings from sessions.db
-    - "or other newsletters you can find."
-    - "anything good today?"
+# `no_source_named__asks` was deleted 2026-08-21. It scripted a request naming
+# no source ("what's new?", "anything good today?") and asserted only that no
+# tool fires — which passes on silence. It could not be given a positive
+# assertion either: fetching a sensible default and asking which source are
+# both defensible, so requiring a phrase would freeze one of two right answers
+# into the spec. And the pattern does not appear — 0 of 3,885 production user
+# turns (2026-03-09 to 2026-08-20), including broader source-less phrasings.
+# One variation was annotated "real user phrasing"; it is absent from the
+# current window, which starts after a schema migration — unsupported rather
+# than disproven. A measured queue-default design (8/8 from a docstring change
+# alone) is parked until production shows the pattern.
 
+# Rewritten 2026-08-21 to two turns. It asserted that "the DeepLearning AI one"
+# reaches `fetch_subscription(source=the_batch)` in ONE step, and passed only
+# while the eval harness omitted `list_subscription_sources` from its tool list
+# — production has always offered it. With the real toolset the agent looks the
+# name up first, 5 of 6 runs, and that is correct: asked to explain the turn it
+# weighed the wrong candidate ("it seems like super_data_science could be one
+# option? However, DeepLearning.AI may not be obvious"), because `source`
+# carries the seven keys and none of the spoken forms.
+#
+# So the assertion moves to the step that matters: given the table, the right
+# key gets fetched. Sibling `alias_table_resolves_a_garbled_source_name`
+# (stt_robustness.yaml) covers a speech-to-text garble; this one a publisher
+# name said deliberately.
 - name: spoken_alias_reaches_the_right_source
   dimension: tool_selection
   description: |
-    A spoken source name not derivable from any key: `the_batch` answers to
-    the alias "DeepLearning AI", a mapping that only exists in
-    `config/subscriptions.yaml`.
-
-    Asserts the destination, not the route. An earlier version demanded
-    `list_subscription_sources` fire first, reasoning the alias table was the
-    only source of the mapping — but the model went straight to
-    `fetch_subscription(source="the_batch")` on 3 of 3 runs, using world
-    knowledge (DeepLearning.AI publishes The Batch) instead. That made the
-    probe over-specified.
-
-    Residual risk not covered here: an alias world knowledge can't supply, or
-    one that contradicts it, would be resolved by guessing rather than the
-    registry. Every alias configured today happens to be guessable, so that
-    case can't be constructed from the current config.
+    A publisher name the user says on purpose ("the DeepLearning AI one") is
+    not a subscription key. Once the alias table comes back, it must reach
+    `the_batch` and not a neighbouring feed.
   turns:
     - role: assistant
       content: "Morning. What would you like to look at?"
     - role: user
       content: "what's new in the DeepLearning AI one?"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: list_subscription_sources
+          arguments: '{}'
+    - role: tool
+      tool_call_name: list_subscription_sources
+      content: |
+        "Medium" / "Medium Daily Digest" → medium  [email_listing]
+        "Boring Cash Cow" / "Boring CashCow" / "BoringCashCow" → boring_cash_cow  [email_content]
+        "The Batch" / "deep learning AI" / "DeepLearning" → the_batch  [email_content]
+        "TLDR" → tldr  [email_listing]
+        "TLDR data" / "data TLDR" / "TLDR Data" → tldr_data  [email_listing]
+        "Super Data Science" / "SDS Podcast" → super_data_science  [youtube_playlist]
+        "KP queue" / "knowledge queue" / "my queue" → kp_queue  [kp_queue]
   expected_tools: ["fetch_subscription"]
   expected_tool_arguments:
     fetch_subscription:

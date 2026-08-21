@@ -10,6 +10,7 @@ from agent.tools import (
     fetch_subscription,
     fetch_subscription_item,
     fetch_user_content,
+    list_subscription_sources,
     recall,
     save_brief,
     save_note,
@@ -62,6 +63,10 @@ def all_tools() -> list:
     Gmail at import time; only at runtime inside the subscription fetchers).
     """
     return [
+        # Must match production's _ALL_TOOLS — a tool absent here can never be
+        # called, which reads as unused rather than unreachable. Guarded by
+        # tests/agent/test_eval_harness_matches_production_tools.py.
+        list_subscription_sources,
         fetch_subscription,
         fetch_subscription_item,
         fetch_user_content,

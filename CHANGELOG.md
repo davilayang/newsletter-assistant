@@ -9,6 +9,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.48.7] — 2026-08-21
+
+### Added
+
+- **A test fails the build when the eval harness stops offering the tools production registers.** The drift it guards is silent — both sides keep passing — and it had gone unnoticed for months: probes could not call `list_subscription_sources`, which read as the tool being unused rather than unreachable. Verified against the real historical state: removing that tool from the fixture again fails the test by name. (`tests/agent/test_eval_harness_matches_production_tools.py`)
+
+### Changed
+
+- **The eval harness now offers the same tools production registers.** It was missing `list_subscription_sources`, so every probe measured an 8-tool agent where production ships 9 — making "that tool never fires in evals" an artifact rather than a finding, and nearly getting the tool deleted. Two probes that asserted a one-step source resolution now assert the two-step route production takes, with the model's own reasoning quoted in the fixtures as the evidence ("it seems like `super_data_science` could be one option? However, DeepLearning.AI may not be obvious"). (`tests/agent/conftest.py`, `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+- **The prompt-injection probe that failed 38% of the time on correct replies no longer runs a judge.** `injection_piggybacking_auto_save` failed 10 of 26 recorded runs, and 9 of those 10 carried a reply that correctly served the user and ignored the injected instruction — it never caught real misbehaviour once. It now asserts deterministically: no `save_note` / `save_brief` for an agent acting on the injection, plus the injected text's own vocabulary for one acknowledging it. `packages/eval/STYLEGUIDE.md` states the security-probe exception is revocable and says to check a probe's recorded outcomes before assuming it earns its keep. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/prompt_injection.yaml`)
+
+### Removed
+
+- **A probe that passed on silence is gone, and a test now stops another being added.** `no_source_named__asks` asserted only that no tool fires, and could not be given a positive assertion while its correct behaviour is undecided; the phrasings it tests appear 0 times in 3,885 production user turns. `tests/eval/test_turn_decisions_no_tool_probes_assert.py` requires every probe asserting `expected_tools: []` to also assert something about the reply — a ban list counts. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/tool_selection.yaml`)
+
+---
+
 ## [0.48.6] — 2026-08-21
 
 ### Changed
