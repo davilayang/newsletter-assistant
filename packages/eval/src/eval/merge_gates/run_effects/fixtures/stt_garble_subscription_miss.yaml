@@ -23,6 +23,21 @@
       content: "Fetch the latest super theta size episode."
 
   mock_tools:
+    # The prompt's prescribed recovery for an unrecognised spoken name is to
+    # read the registry rather than ask the user, so the agent may reach here
+    # before retrying. Added 2026-08-23: it started firing when the primary
+    # backend moved to `reasoning_effort: high` — at low effort the agent
+    # resolved the garble straight from context without checking the list, so
+    # this rule was never needed and its absence failed the mock-coverage
+    # assertion. Shape matches the real tool: `"alias" / "alias" → key  [type]`
+    # per line, aliases from config/subscriptions.yaml.
+    list_subscription_sources:
+      - match: {}
+        nth: any
+        result: |
+          "Super Data Science" / "SDS Podcast" → super_data_science  [youtube_playlist]
+          "Medium" / "my Medium feed" → medium  [email_listing]
+          "The Batch" / "deeplearning.ai" → the_batch  [email_content]
     fetch_subscription:
       # First call: the garbled name, rejected by the registry. Matched on the
       # source argument rather than a catch-all so the two rules stay disjoint —

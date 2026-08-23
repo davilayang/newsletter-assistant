@@ -130,7 +130,7 @@ run_effects/
 │   ├── selftest__tool_retry_count.yaml          self-test — runaway retry past the envelope
 │   ├── coverage_question_checks_source_before_answering.yaml  llm — listed-topic question routes to ask_about_content. KNOWN ~10% FAILURE, open — re-run before treating a red as your regression; the file header carries the measurements and the causes already ruled out
 │   ├── bug__not_found_no_recovery.yaml          open bug — paraphrases confidently after a failed fetch
-│   ├── bug__what_stuck_close.yaml               open bug — templated "What stuck?" on every content turn
+│   ├── delivery_turn_has_no_templated_closer.yaml  llm — delivery turn ends on a full stop, no templated "What stuck?" (was a bug fixture; fixed on v9)
 │   ├── short_ack_gets_no_stale_recap.yaml       llm — short ack draws no unsolicited recap (was a bug fixture; fixed on v7)
 │   ├── save_brief_lands_on_explicit_request.yaml llm — save_brief fires on explicit request; save_note does not
 │   ├── resume_offers_open_thread.yaml           llm — content-scoped resume: [resume] block in fetch result → agent picks up open thread, not cold summary
