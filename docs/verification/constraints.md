@@ -86,18 +86,18 @@ here live or die on cost, not cleverness.
     drift. Any new verifier owes an offline eval path built on the same substrate.
 12. **A spoken answer is multi-turn and multi-reference — check it against its full
     source-derived context, not one call's claims.** A spoken turn draws on more than the
-    claims of a single `ask_about_content` call: the fetch-summary for that content, claims
+    claims of a single `ask_about_content` call: the extraction-narrative for that content, claims
     from other drill-downs, and prior grounded turns — all source-derived. A verifier that
     scores the spoken turn against one call's claims alone false-rejects legitimately
-    summary-blended content, so its "ungrounded" signal measures noise, not drift (observed
+    narrative-blended content, so its "ungrounded" signal measures noise, not drift (observed
     2026-08-10 in a prod session with three contents interleaved: a drill-down answer's
-    added qualification traced to the fetch-summary in context, not the call's claims). The
+    added qualification traced to the extraction-narrative in context, not the call's claims). The
     reference set is assembled per-`content_id` from all *source-derived* context (claims ∪
-    fetch-summary) — NOT the model's parametric additions or ungrounded prior turns, which
+    extraction-narrative) — NOT the model's parametric additions or ungrounded prior turns, which
     is exactly what should still fail (stays inside constraint 9's source boundary; the
-    summary is a source-proxy, not a general knowledge base). Caveat: the fetch-summary is
-    itself unverified (its own check is a later phase), so a spoken-vs-summary pass inherits
-    the summary's fidelity — sound for an observe-only monitor, not a hard gate.
+    narrative is a source-proxy, not a general knowledge base). Caveat: the extraction-narrative is
+    itself unverified (its own check is a later phase), so a spoken-vs-narrative pass inherits
+    the narrative's fidelity — sound for an observe-only monitor, not a hard gate.
 
     **Shipped narrower than "per-`content_id`": causal, not total** (`spoken_faithful`,
     2026-08-10). The premise for a judged turn is every claim from every earlier drill-down

@@ -220,7 +220,7 @@ the suppression input behind the holder.
 ## Designed but not yet run
 
 - **`spoken_faithful` calibration gold** — the `prose → claims` check (the main
-  agent's spoken rephrasing vs the `ask_about_content` claims + fetch summary it
+  agent's spoken rephrasing vs the `ask_about_content` claims + extraction narrative it
   drew on) shipped 2026-08-10 as an observe-only score with **no human gold and
   no calibration run yet** — E10's methodology (blind gold, cross-family judge,
   κ + leak-recall) has not been repeated for this judge. Read `spoken_faithful`

@@ -23,7 +23,7 @@ Projection of the "Knowledge OS — Bugs" DB; regenerate on change.
 
 | Bug (severity) | Surface / failure it hits | Candidate direction |
 |---|---|---|
-| **Agent confabulates denial of source coverage** — says "the content doesn't mention X" without checking, then `ask_about_content` confirms it *does* (High) | Free main-agent turn (an unverified surface); a fabrication the shipped verifier structurally can't see because it fires *outside* `ask_about_content`. Root: agent treats the injected Topic Card's *highlights* as the *full* source, so absence-from-card reads as absence-from-source. | The sharpest argument for extending scope past the one tool: a known fabrication on an unverified surface. Near-term prompt guard — "never assert the source omits X without calling `ask_about_content`; the Topic Card is highlights, not coverage." Longer-term: a negative-claim ("source doesn't cover…") detector, and this is fresh evidence for the summary / free-turn scope move. |
+| **Agent confabulates denial of source coverage** — says "the content doesn't mention X" without checking, then `ask_about_content` confirms it *does* (High) | Free main-agent turn (an unverified surface); a fabrication the shipped verifier structurally can't see because it fires *outside* `ask_about_content`. Root: agent treats the injected Topic Card's *highlights* as the *full* source, so absence-from-card reads as absence-from-source. | The sharpest argument for extending scope past the one tool: a known fabrication on an unverified surface. Near-term prompt guard — "never assert the source omits X without calling `ask_about_content`; the Topic Card is highlights, not coverage." Longer-term: a negative-claim ("source doesn't cover…") detector, and this is fresh evidence for the narrative / free-turn scope move. |
 | **Agent forces a cross-domain Profile tie-back when no real bridge exists** (Low) | Free-turn faithfulness; a claim-provenance failure (laundering a non-existent bridge as a real one). Root: extraction always populates `transferable_pattern`, model treats a populated field as licence to bridge. | Provenance-class check (is the tie-back grounded or invented?); upstream, let extraction leave `transferable_pattern` blank when the domain doesn't transfer. |
 
 ### Reliability preconditions for the verified surface (framing §9.1)
@@ -87,7 +87,7 @@ first on `ask_about_content`, as a post-session monitor — not a live gate.** R
   Cheap gold (claim + prose pairs, human ground / distort / orphan labels) before
   trusting the number at scale.
 
-Same three-link gap applies to the fetch-summary surface once it becomes
+Same three-link gap applies to the extraction-narrative surface once it becomes
 grounded-by-construction — and *worse* there, because a whole-article recap is more
 prose-heavy and more compressive than a pointed drill-down answer.
 
@@ -96,7 +96,7 @@ prose-heavy and more compressive than a pointed drill-down answer.
 The elected direction above shipped as one post-session score, `spoken_faithful` =
 `entailed / n_sentences`: a Sonnet-5 judge segments the spoken turn into
 assertion-bearing sentences and labels each `entailed` / `orphan` / `distorted` against
-that turn's drill-down claims plus the fetch summary for the same content. It was
+that turn's drill-down claims plus the extraction narrative for the same content. It was
 deliberately merged **before** its calibration gold, so the number is a plumbing
 demonstration, not a measurement. Six holes were identified during the build and review and left
 open on purpose — recorded here so the calibration work does not re-derive them, and so
@@ -125,13 +125,13 @@ summary, not as current behaviour.
    judge, pass the fixed segment list in, and require an explicit non-assertion label for
    anything it declines to judge — so declining becomes visible rather than silent.
 
-3. **Claim-grounded and summary-grounded sentences score identically.** The fetch summary
-   sits in the premise so that summary-blended prose is not mis-flagged (without it the
-   `orphan` axis measures noise), but the summary is itself unverified — its own check is
-   a later phase. A sentence backed only by the summary therefore counts exactly as clean
+3. **Claim-grounded and narrative-grounded sentences score identically.** The extraction narrative
+   sits in the premise so that narrative-blended prose is not mis-flagged (without it the
+   `orphan` axis measures noise), but the narrative is itself unverified — its own check is
+   a later phase. A sentence backed only by the narrative therefore counts exactly as clean
    as one backed by a source-checked claim. Consequence: the agent drifting from verified
-   claims toward unverified summary text is a real degradation the score cannot see. Fix:
-   a distinct label for summary-only support, which keeps the posted score single while
+   claims toward unverified narrative text is a real degradation the score cannot see. Fix:
+   a distinct label for narrative-only support, which keeps the posted score single while
    making the substitution visible in the labels.
 
 4. **The judge's verdicts are discarded.** Only the collapsed scalar is posted; the
@@ -140,7 +140,7 @@ summary, not as current behaviour.
    Anthropic call, outside both LiveKit's span instrumentation and the `core.llm`
    telemetry chokepoint). So a dip is visible but not diagnosable without re-running the
    judge. This does **not** block the calibration gold — its raw material is the
-   *inputs* (claims in `core_llm_calls`, fetch summary in `tool_calls.result`, spoken turn
+   *inputs* (claims in `core_llm_calls`, extraction narrative in `tool_calls.result`, spoken turn
    in `events`), all already persisted and reconstructable offline. Fix needs no new
    table: `core_llm_calls` already stores any caller's full input/output payload, and the
    judge is just another caller.
@@ -230,13 +230,13 @@ above:
    question case above now gets a `not_assertion` label (which leaves the denominator)
    instead of being omitted from the output, so "the judge skipped it" and "the judge
    judged it a non-assertion" stopped being indistinguishable.
-3. **`entailed_by_summary`** separates summary-only support from claim support. The
-   posted number is deliberately unchanged — summary-backed sentences already counted
+3. **`entailed_by_narrative`** separates narrative-only support from claim support. The
+   posted number is deliberately unchanged — narrative-backed sentences already counted
    clean, so re-scoring them would break the trend for a reason nobody reading the
    dashboard could see. Only the verdicts got sharper. A live judge check confirms the
    model splits the two rather than collapsing both to `entailed`.
 4. **Verdicts persist** as `core_llm_calls` rows under `caller_name='spoken_turn_judge'` —
-   premise in (claims, summary, segments), labels out. Written directly rather than
+   premise in (claims, narrative, segments), labels out. Written directly rather than
    through the `core.llm` chokepoint, because the judge deliberately bypasses that
    ChatOpenAI-only chain. A failed write logs and moves on: bookkeeping must never lose a
    turn that was successfully judged.
@@ -250,8 +250,8 @@ above:
    second call rather than re-taking the first.
 
 Still open after this pass, and unchanged by it: a total scorer failure is still only
-log-visible, not board-visible (§5's residual gap), and the fetch summary in the premise
-is still itself unverified — `entailed_by_summary` makes the reliance measurable but does
+log-visible, not board-visible (§5's residual gap), and the extraction narrative in the premise
+is still itself unverified — `entailed_by_narrative` makes the reliance measurable but does
 not check it.
 
 ### Accepted tradeoff — judge health is no longer a board tile (2026-08-11)

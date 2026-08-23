@@ -94,15 +94,15 @@ section recording what was dropped and why.
   the other): fraction of the assertion-bearing sentences in the spoken
   turn that a Sonnet-5 judge (`core.verification.judge_spoken_turn`) finds
   backed by the `ask_about_content` claims established about that article so
-  far in the session, or by its fetch summary — catching drift the main agent
+  far in the session, or by its extraction narrative — catching drift the main agent
   adds when it rephrases the tool result before TTS. The scorer segments the
   turn itself (so the judge cannot pick its own denominator) and the judge
   must return exactly one label per segment, echoing each segment's text back
   so the caller can check the labels line up; a count mismatch or a
-  misaligned echo drops the whole turn. A segment backed only by the fetch
-  summary (no claim covers it) is labelled `entailed_by_summary` rather than
+  misaligned echo drops the whole turn. A segment backed only by the
+  extraction narrative (no claim covers it) is labelled `entailed_by_narrative` rather than
   `entailed` — still counted clean in the posted fraction, but visible
-  separately in the persisted verdict since the summary itself is unverified.
+  separately in the persisted verdict since the narrative itself is unverified.
   `not_assertion` segments (questions back to the user, greetings, hand-backs)
   leave the denominator entirely, and the session posts nothing at all unless
   every eligible turn came back judged — a judge outage is a measurement
@@ -225,8 +225,8 @@ candidates. Three things to hold:
   recall miss is a *correctable missed opportunity* (the user can ask). So
   the precision candidate (`leak_rate`, `uncited_rate`) earns the live board
   and the recall candidate (`coverage`) routes OFFLINE — never the reverse.
-  The weight is surface-dependent: unprompted delivery (the narrative
-  summary) is precision-only live, while a user-*pulled* answer
+  The weight is surface-dependent: unprompted delivery (the extraction
+  narrative) is precision-only live, while a user-*pulled* answer
   (`ask_about_content`) keeps recall as an offline check because "did it
   actually answer" matters more there.
 - **"No metric" is a valid outcome — but state why.** Some needs are served

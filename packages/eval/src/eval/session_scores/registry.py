@@ -158,7 +158,7 @@ _ANSWER = [
 #     ONE holder score per link, surface-neutral, is what reaches the board —
 #     the "two stage-holders, surface-pooled" model in
 #     docs/verification/decisions.md. A holder pools every surface that measures
-#     its link (drill-down claims today, fetch-summary claims later), so the board
+#     its link (drill-down claims today, extraction-narrative claims later), so the board
 #     stays at two verification tiles no matter how many surfaces exist. Naming
 #     convention: holder = surface-neutral verb-clause (evidence_grounded,
 #     spoken_faithful); subscore = surface-prefixed (answer_*), and subscores live
@@ -215,7 +215,8 @@ _VERIFICATION = [
             "Fraction of the assertion-bearing sentences the user actually HEARD "
             "that a cross-family LLM judge (Sonnet-5) found backed by the claims "
             "established about that article so far in the session, or by its "
-            "fetch summary. Catches drift the main agent adds when it rephrases "
+            "extraction narrative. Catches drift the main agent adds when it "
+            "rephrases "
             "the tool result before TTS: both an orphan (asserts what neither "
             "covers) and a distortion (overstates a covered claim) pull it down. "
             "Questions back to the user are labelled not_assertion and leave the "

@@ -121,7 +121,7 @@ tile, and the structural score moved to the observe drill layer.
 score, surface-neutral:
 
 - **`evidence_grounded`** — *is the committed evidence real?* The committed
-  evidence (drill-down claims today; fetch-summary claims once theme-7 lands) grounded
+  evidence (drill-down claims today; extraction-narrative claims once theme-7 lands) grounded
   in the fetched source — 1 minus the judge's fabrication rate. Board tile (calibrated
   — κ 0.716).
 - **`spoken_faithful`** — *is what the user heard faithful to that evidence?* The
@@ -131,20 +131,20 @@ score, surface-neutral:
   promotes to a board tile.
 
 Two rules keep it clean: **(a) surfaces pool *within* a stage, not into new tiles** —
-the summary surface's evidence→source signal pools into `evidence_grounded`, its
+the narrative surface's evidence→source signal pools into `evidence_grounded`, its
 spoken→evidence signal into `spoken_faithful`, so the board stays at two verification
 tiles no matter how many surfaces exist. **(b) Only a calibrated surface enters a
 holder** — an uncalibrated judge would pollute the pooled rate, so a new surface ships
 observe-only first and pools in after its κ passes. Naming convention that falls out:
 **holder = surface-neutral verb-clause (`evidence_grounded`, `spoken_faithful`);
-subscore = surface-prefixed (`answer_*`, `summary_*`)** — the prefix names the layer.
+subscore = surface-prefixed (`answer_*`, `narrative_*`)** — the prefix names the layer.
 The per-surface subscores + the deterministic `answer_structural_integrity` stay on the
 **observe** drill-layer; judged-coverage folds into the emission-suppression logic
 rather than a standalone tile.
 
 **A holder dip is an alarm, not a diagnosis — the drill path is what earns it a board
 slot.** When a holder drops, four layers say what broke: **(1) which surface** — split
-by subscore prefix (`answer_*` vs `summary_*`); **(2) real drift vs broken judge** —
+by subscore prefix (`answer_*` vs `narrative_*`); **(2) real drift vs broken judge** —
 `answer_structural_integrity` (deterministic control on the observe layer:
 fine-while-holder-drops ⇒ semantic, not mechanical) + the suppression log (the holder
 absent with an error-level "suppressed: judged N of M" line ⇒ judge outage, not an agent
@@ -155,11 +155,11 @@ failing unit** — the drill-down claims + numbered source are persisted to `ses
 core_llm_calls`, so any flagged answer is re-derivable offline. As of the v1
 `spoken_faithful` build (shipped 2026-08-10, its known holes closed 2026-08-11), the
 `spoken_faithful` judge's own verdicts are **also retained**: each judged turn is written
-as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — claims, fetch
-summary, the fixed segment list — labels out), through the same no-new-table path this
+as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — claims, extraction
+narrative, the fixed segment list — labels out), through the same no-new-table path this
 paragraph originally proposed. So a dip on this holder now names the exact segment and its
 `orphan` (ungrounded addition) / `distorted` (overstated a real claim) /
-`entailed_by_summary` (support came only from the unverified fetch summary) label, not
+`entailed_by_narrative` (support came only from the unverified extraction narrative) label, not
 just the rate. **What the live holder cannot tell you:
 agent-regression vs content-mix drift** — a pooled live rate drops the same either way;
 only a fixed-fixture offline twin scored by the same judge isolates it (`live − twin` =
@@ -203,25 +203,25 @@ Verification is scoped to the drill-down today; the open moves:
 
 - **The surface × stage grid — the frame the extensions plug into** *(2026-08-10).*
   A "stage" is a link-type (S1 `evidence→source`, S2 `spoken→evidence`); a "surface" is
-  the artefact (drill-down claims, summary claims, a future free turn). The two are
+  the artefact (drill-down claims, narrative claims, a future free turn). The two are
   orthogonal, so the map is a grid, and each **claims-bearing** surface contributes a row:
 
   | Surface | S1 `evidence_grounded` | S2 `spoken_faithful` |
   |---|---|---|
   | Drill-down (`ask_about_content` claims) | ✅ shipped | ✅ shipped, observe-only |
-  | Fetch-summary (summary claims) | Phase B | Phase B |
+  | Extraction-narrative (narrative claims) | Phase B | Phase B |
   | Free main-agent turn (no claims) | ✗ no artefact to ground | ✗ nothing to project against |
 
   Each surface **pools into the existing stage holder**, it does not add tiles. The
-  decisive split: a surface with a committed-claims layer (drill-down; summary once it is
+  decisive split: a surface with a committed-claims layer (drill-down; the narrative once it is
   grounded-by-construction) fits both stages directly; a surface **without** one (the free
   turn — the [confabulated-coverage-denial bug](open-problems.md) is exactly this) is not
   a smaller version of the same problem, it is *blocked on building a claims layer first* —
   no S1 check exists until the agent commits checkable claims. So "extend verification to
   the free turn" is a build-a-claims-layer task, not a new verification method.
-- **Extend to the summary narrative** — the unguarded, most-heard surface; the
-  fetch-summary row above. Favoured: per-thread `cited_indices` on the threads-first
-  summary (a *lightweight* grounding-by-construction), over a claims-twin (verifies the
+- **Extend to the extraction narrative** — the unguarded, most-heard surface; the
+  extraction-narrative row above. Favoured: per-thread `cited_indices` on the threads-first
+  narrative (a *lightweight* grounding-by-construction), over a claims-twin (verifies the
   wrong thing) or a full claims-structure mirror of the drill-down (heaviest — gates
   first-audio). A fidelity grader already exists ([faithful / distorted / absent narrative
   grading](https://app.notion.com/3a6d130d613181d89b9ef1a92653ec2d), 2026-07-23). Hard

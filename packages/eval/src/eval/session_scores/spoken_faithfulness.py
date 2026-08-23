@@ -12,8 +12,8 @@ The shape, end to end: each `ask_about_content` claims row is bound to the tool
 call that returned it (consuming each call once), the turn it was spoken in is
 found in the event timeline, that turn is split into segments HERE — not by the
 judge, which would otherwise own its own denominator — and judged against every
-claim established about the same article so far in the session, plus the fetch
-summary. Every eligible turn must come back judged or the session posts nothing:
+claim established about the same article so far in the session, plus the
+extraction narrative. Every eligible turn must come back judged or the session posts nothing:
 a judge outage is a measurement failure, not an agent failure. Each verdict is
 persisted so a dip names the sentence that caused it.
 
@@ -43,12 +43,12 @@ logger = logging.getLogger(__name__)
 # interruption can truncate it — so it is skipped by prefix, not by position.
 _FILLER_PREFIX = "Let me look that up in the"
 
-# Both count clean in the posted score. `entailed_by_summary` is split out only
-# so the substitution is visible in the verdicts: the fetch summary is itself
-# unverified, so an agent drifting off source-checked claims onto summary text
-# is a real degradation — one that a single `entailed` label would hide.
+# Both count clean in the posted score. `entailed_by_narrative` is split out
+# only so the substitution is visible in the verdicts: the extraction narrative
+# is itself unverified, so an agent drifting off source-checked claims onto
+# narrative text is a real degradation — one that a single `entailed` label would hide.
 # Keeping it in the numerator holds the trend continuous across this change.
-_CLEAN_LABELS = frozenset({"entailed", "entailed_by_summary"})
+_CLEAN_LABELS = frozenset({"entailed", "entailed_by_narrative"})
 
 
 def aggregate_spoken(labels: list[str]) -> dict[str, float]:
@@ -57,7 +57,8 @@ def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     rather than macro-averaging per call). 1.0 = good.
 
     `entailed / n` collapses coverage and faithfulness into one number: an
-    orphan (asserts what neither the claims nor the fetch summary cover) and a
+    orphan (asserts what neither the claims nor the extraction narrative cover)
+    and a
     distortion (overstates a covered claim) both cost the same. The
     orphan-vs-distorted split is not posted — it stays in the per-sentence
     verdict, read on a dip to tell the two bugs apart.
@@ -167,15 +168,15 @@ def _claims_so_far(pairs, content_id: str | None) -> list[str]:
     ]
 
 
-def _fetch_summary(content_id: str | None, tool_calls) -> str | None:
-    """The summary the agent already had for this content: the result of the
-    `fetch_*` tool call that opened the same `content_id`.
+def _extraction_narrative(content_id: str | None, tool_calls) -> str | None:
+    """The extraction narrative the agent already had for this content: the
+    result of the `fetch_*` tool call that opened the same `content_id`.
 
     Widens the judge's premise beyond the drill-down claims, because a spoken
-    sentence grounded in the fetch summary is not a hallucination — judging
+    sentence grounded in that narrative is not a hallucination — judging
     against claims alone would mark it `orphan` and make the score read noise.
     None when the content was never fetched in this session (claims-only
-    premise; the score then reads lower for summary-grounded sentences).
+    premise; the score then reads lower for narrative-grounded sentences).
     """
     if not content_id:
         return None
@@ -219,7 +220,7 @@ def _normalise(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _persist_verdict(session_id, claims, summary, segments, verdict, db_path) -> None:
+def _persist_verdict(session_id, claims, narrative, segments, verdict, db_path) -> None:
     """Store one judged turn — premise in, labels out — as a `core_llm_calls`
     row so a dip is diagnosable without re-running the judge.
 
@@ -240,7 +241,7 @@ def _persist_verdict(session_id, claims, summary, segments, verdict, db_path) ->
             caller_name="spoken_turn_judge",
             instruction=SPOKEN_RUBRIC,
             content=json.dumps(
-                {"claims": claims, "summary": summary, "segments": segments}
+                {"claims": claims, "narrative": narrative, "segments": segments}
             ),
             output=verdict.model_dump_json(),
             model_label=f"anthropic/{resolve_runtime_judge()}",
@@ -284,11 +285,11 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
             continue
         eligible += 1
         content_id = call.content_id if call else None
-        summary = _fetch_summary(content_id, tool_calls)
+        narrative = _extraction_narrative(content_id, tool_calls)
         segments = build_citable_units(spoken)
         claims = _claims_so_far(pairs[: i + 1], content_id)
         try:
-            verdict = await judge_spoken_turn(claims, summary, segments)
+            verdict = await judge_spoken_turn(claims, narrative, segments)
             _check_alignment(verdict, segments)
         except Exception:
             logger.warning(
@@ -296,7 +297,7 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
             )
             continue
         judged += 1
-        _persist_verdict(session_id, claims, summary, segments, verdict, db_path)
+        _persist_verdict(session_id, claims, narrative, segments, verdict, db_path)
         labels.extend(s.label for s in verdict.sentences)
 
     if judged < eligible:

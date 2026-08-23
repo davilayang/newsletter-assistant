@@ -89,7 +89,7 @@ this score to what it measures (`response_verbosity_creep`).
 - **Drop `answer_claim_count`** from live (descriptive).
 - **Move `answer_coverage`** to kp's OFFLINE coverage eval.
 - **Surface-tag** `answer_uncited_rate` + `answer_dangling_rate` so the same
-  scores later cover the fetch narrative, not just the drilldown tool.
+  scores later cover the extraction narrative, not just the drilldown tool.
 - **`leak_rate` — SHIPPED** as the LLM-judged verification block (three scores,
   below). The judge cleared the reliability gate (Sonnet-5 vs the 100-claim
   `claim_faithfulness` gold: binary κ 0.716 reject-vs-rest, leak-recall 0.94, 0
@@ -98,7 +98,7 @@ this score to what it measures (`response_verbosity_creep`).
   meant wrong *or* overstated, this score is fabrication-only). It shipped as
   `answer_fabrication_free` and was renamed on 2026-08-11 when the holder model
   landed — holders are surface-neutral, so the `answer_` surface prefix was wrong
-  for a score that will also pool the fetch-summary surface. The rename breaks
+  for a score that will also pool the extraction-narrative surface. The rename breaks
   Langfuse score history at that date; only 3 rows existed, so no backfill.
 
 **LLM-judged verification block — shipped (post-session daemon thread):**
