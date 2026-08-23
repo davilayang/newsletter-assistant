@@ -155,7 +155,7 @@ failing unit** — the drill-down claims + numbered source are persisted to `ses
 core_llm_calls`, so any flagged answer is re-derivable offline. As of the v1
 `spoken_faithful` build (shipped 2026-08-10, its known holes closed 2026-08-11), the
 `spoken_faithful` judge's own verdicts are **also retained**: each judged turn is written
-as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — claims, fetch
+as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — claims, extraction
 narrative, the fixed segment list — labels out), through the same no-new-table path this
 paragraph originally proposed. So a dip on this holder now names the exact segment and its
 `orphan` (ungrounded addition) / `distorted` (overstated a real claim) /

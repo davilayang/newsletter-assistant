@@ -99,8 +99,8 @@ section recording what was dropped and why.
   turn itself (so the judge cannot pick its own denominator) and the judge
   must return exactly one label per segment, echoing each segment's text back
   so the caller can check the labels line up; a count mismatch or a
-  misaligned echo drops the whole turn. A segment backed only by the fetch
-  narrative (no claim covers it) is labelled `entailed_by_narrative` rather than
+  misaligned echo drops the whole turn. A segment backed only by the
+  extraction narrative (no claim covers it) is labelled `entailed_by_narrative` rather than
   `entailed` — still counted clean in the posted fraction, but visible
   separately in the persisted verdict since the narrative itself is unverified.
   `not_assertion` segments (questions back to the user, greetings, hand-backs)
