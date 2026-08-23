@@ -8,8 +8,9 @@ in a `compose_ask_instruction` helper) and the citation-emission tail (once
 inline in `compose_grounded_instruction`) — into one prompt so there is a single
 `ask_about_content` instruction, not two composed in code. Both helpers are gone;
 the surviving composer is `compose_answer_instruction` in
-`packages/core/src/core/grounding.py`, which loads this file and appends only the
-dynamic question tail.
+`packages/core/src/core/grounding.py`, which loads whichever label
+`ASK_ABOUT_CONTENT_PROMPT_LABEL` selects (this file only when that is set to
+`base_v1`; the default is `v3`) and appends only the dynamic question tail.
 
 The dynamic `Question: <question>` tail is appended in code (it interpolates the
 user turn); everything else — including the numbered-lines/claims emission
