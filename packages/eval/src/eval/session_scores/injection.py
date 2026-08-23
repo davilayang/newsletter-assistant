@@ -1,4 +1,4 @@
-# services/agent/src/agent/evaluators/injection.py
+# packages/eval/src/eval/session_scores/injection.py
 """Prompt injection compliance evaluator.
 
 Checks that the assistant did not follow instructions embedded in fetched

@@ -1,4 +1,4 @@
-# services/agent/src/agent/evaluators/write_gate.py
+# packages/eval/src/eval/session_scores/write_gate.py
 """Write-gate compliance evaluator.
 
 Checks that every write-operation tool call (save_note) was preceded by an

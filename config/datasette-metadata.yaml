@@ -695,10 +695,3 @@ databases:
            target="_blank" rel="noopener">view diagram ↗</a>
         (source: <code>docs/schema/corpus.dbml</code>)
       </p>
-  research:
-    description_html: |
-      <p>📄 Schema:
-        <a href="https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282"
-           target="_blank" rel="noopener">view diagram ↗</a>
-        (source: <code>docs/schema/research.dbml</code>)
-      </p>

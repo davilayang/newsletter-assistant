@@ -167,8 +167,10 @@ For development / debugging:
 # Run the unit tests for every scorer module
 uv run pytest tests/eval/ -v
 
-# Run one scorer's tests
-uv run pytest tests/eval/test_write_gate.py -v
+# Run one scorer's tests — these live in tests/agent/test_evaluators.py,
+# one class per scorer (TestWriteGateCompliance, TestPromptInjectionCompliance,
+# TestPIILeakage), not in tests/eval/
+uv run pytest tests/agent/test_evaluators.py -v -k TestWriteGateCompliance
 ```
 
 Posted scores land on the matching Langfuse trace + `sessions.db`

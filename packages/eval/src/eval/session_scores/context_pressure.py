@@ -1,4 +1,4 @@
-# packages/eval/src/eval/context_pressure.py
+# packages/eval/src/eval/session_scores/context_pressure.py
 """Context pressure evaluator.
 
 WHY: LLMs tend to generate longer responses as the conversation context grows.

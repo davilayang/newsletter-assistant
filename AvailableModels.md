@@ -12,7 +12,7 @@ Secondary: Groq (openai/gpt-oss-20b)
 Tertiary:  OpenAI (gpt-4.1-mini)
 ```
 
-Configured in `services/agent/src/agent/llm_factory.py`. Default model set in `packages/core/src/core/config.py`.
+Chains are declared in `config/models.yaml` and built by `services/agent/src/agent/model_factory.py`.
 
 ### Summary LLM (session summaries after disconnect)
 

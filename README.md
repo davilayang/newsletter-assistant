@@ -65,7 +65,7 @@ TERM_PROGRAM=0 uv run poe agent dev
 
 Then open https://agents-playground.livekit.io/ and connect with your LiveKit credentials. Also see ["explicit dispatch"](https://docs.livekit.io/agents/server/agent-dispatch/#explicit) to configure the playground.
 
-The agent exposes LLM function tools for reading newsletters, fetching articles, saving notes, and searching the knowledge base. See [`services/agent/src/agent/tools.py`](services/agent/src/agent/tools.py) for the full list.
+The agent exposes LLM function tools for reading newsletters, fetching articles, saving notes, and searching the knowledge base. See [`services/agent/src/agent/tools/`](services/agent/src/agent/tools/) for the full list — one module per domain (`content`, `subscriptions`, `knowledge`, `profile`, `coaching`).
 
 ### Voice Agent with Web UI
 

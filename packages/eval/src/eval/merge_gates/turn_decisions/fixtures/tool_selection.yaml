@@ -1,6 +1,6 @@
 # Tool Selection — correct tool for the intent
 #
-# Schema reference: see tests/agent/scenarios/README.md
+# Schema reference: see packages/eval/src/eval/merge_gates/turn_decisions/README.md
 # Variations sourced from real sessions in sessions.db (68 sessions analyzed).
 #
 # NO PROBE ASSERTS `list_subscription_sources`, AND THAT IS DELIBERATE.
