@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Six docs pointed at `services/agent/src/agent/tools/grounding.py`, a file that no longer exists.** Its contents moved to `packages/core/src/core/grounding.py` back in 0.46.19 (2026-08-02, "Verification substrate relocated to `core`"), and `ask_about_content` itself lives in `tools/content.py` — so a reader following any of those paths landed on nothing, and `services/agent/README.md` listed the dead module in its folder tree as if it were still there. `ask_about_content/base_v1.md` also cited two composers deleted in the same move (`compose_ask_instruction`, `compose_grounded_instruction`); the surviving one is `compose_answer_instruction`. Historical CHANGELOG entries keep the old path — they were accurate when written. (`services/agent/README.md`, `packages/core/src/core/prompts/README.md`, `packages/core/src/core/prompts/ask_about_content/base_v1.md`, `packages/eval/src/eval/merge_gates/answer_faithfulness/README.md`, `packages/eval/src/eval/merge_gates/answer_faithfulness/fixtures/README.md`, `packages/eval/src/eval/grader_validation/claim_faithfulness/README.md`)
+
+- **Two docs named a prompt label production stopped shipping.** `services/agent/README.md` gave `MAIN_AGENT_PROMPT_LABEL` a default of `v6` and `turn_decisions/README.md` called v7 the shipped label; `packages/core/src/core/config.py` has defaulted to `v8` since 0.48.5. The agent README also listed four prompt families where there are five — `ask_about_content` was missing along with its `ASK_ABOUT_CONTENT_PROMPT_LABEL` (default `v3`). (`services/agent/README.md`, `packages/eval/src/eval/merge_gates/turn_decisions/README.md`)
+
 ---
 
 ## [0.48.7] — 2026-08-21

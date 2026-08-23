@@ -56,8 +56,7 @@ services/agent/
 │   │   ├── _identity.py               ← make_subscription_content_id(source_key, url)
 │   │   └── _pagination.py             ← shared header builder for paginated listings (binary "more available" / "this is all" signal, no page index)
 │   ├── tools/                         ← LLM @function_tool registrations
-│   │   ├── content.py                 ← fetch_user_content, ask_about_content (always structured, observe-only telemetry via grounding.py)
-│   │   ├── grounding.py               ← build_citable_units, ContentAnswer schema, answer_stats — structural stats for ask_about_content's citations, traced not enforced
+│   │   ├── content.py                 ← fetch_user_content, ask_about_content (always structured; the grounding primitives it calls — build_citable_units, the ContentAnswer schema, compose_answer_instruction, answer_stats — live in core.grounding, so the eval harnesses score the same functions production runs. answer_stats yields observe-only structural stats, traced not enforced)
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
 │   │   ├── knowledge.py               ← save_note, save_brief, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
@@ -66,14 +65,15 @@ services/agent/
 │   └── evaluators/
 │       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
 │       (all versioned prompt families — `main_agent`, `extraction`,
-│        `session_summary`, `articulation` — live in `packages/core/src/core/prompts/`
+│        `session_summary`, `articulation`, `ask_about_content` — live in `packages/core/src/core/prompts/`
 │        and are loaded via `core.prompts.get_prompt(family, label)`. Active labels:
-│        `MAIN_AGENT_PROMPT_LABEL` (default `v6`),
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v8`),
 │        `EXTRACTION_NARRATIVE_PROMPT_LABEL` (default `narrative_v1`),
 │        `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` (default `topic_card_v1`),
 │        `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` (default `followups_v1`),
 │        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`),
-│        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`).)
+│        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`),
+│        `ASK_ABOUT_CONTENT_PROMPT_LABEL` (default `v3`).)
 └── pyproject.toml
 ```
 

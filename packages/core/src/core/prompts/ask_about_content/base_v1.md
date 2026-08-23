@@ -3,11 +3,13 @@
 The complete sub-agent instruction for the `ask_about_content` tool: answer the
 user's question from the fetched source only (shaped by question type), AND
 emit the structured `rendered_answer` + cited `claims` the lexical check parses.
-Merged from two previously separate pieces — the source-answer body (originally
-inline in `services/agent/src/agent/tools/grounding.py:compose_ask_instruction`)
-and the citation-emission tail (originally inline in
-`compose_grounded_instruction`) — into one prompt so there is a single
-`ask_about_content` instruction, not two composed in code.
+Merged from two previously separate pieces — the source-answer body (once inline
+in a `compose_ask_instruction` helper) and the citation-emission tail (once
+inline in `compose_grounded_instruction`) — into one prompt so there is a single
+`ask_about_content` instruction, not two composed in code. Both helpers are gone;
+the surviving composer is `compose_answer_instruction` in
+`packages/core/src/core/grounding.py`, which loads this file and appends only the
+dynamic question tail.
 
 The dynamic `Question: <question>` tail is appended in code (it interpolates the
 user turn); everything else — including the numbered-lines/claims emission

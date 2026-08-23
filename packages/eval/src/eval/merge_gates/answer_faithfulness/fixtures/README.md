@@ -3,7 +3,8 @@
 This is the gold dataset behind the offline **regression floor** for the
 shipped `ask_about_content` answer shape (the voice-agent tool that answers
 deep-dive follow-up questions about a fetched article, defined in
-`agent/tools/grounding.py` in the `services/agent` package). One shipped
+`agent/tools/content.py` in the `services/agent` package, over grounding
+primitives in `core/grounding.py`). One shipped
 subject — the production `ContentAnswer` shape (claims committed before the
 spoken narrative — grounding-by-construction) — scored against this gold to
 catch prompt / model / schema regressions.

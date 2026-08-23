@@ -348,7 +348,7 @@ Several artefacts compose:
 The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
 
 - `save_rubric.yaml` — exists because save_brief / save_note ambiguity bug
-- `v4_rule_regression.yaml` — was written when rule cuts were under consideration for v5; the shipped label is now v7, so it guards those rules against every later prompt rather than one candidate
+- `v4_rule_regression.yaml` — was written when rule cuts were under consideration for v5; the shipped label is now v8, so it guards those rules against every later prompt rather than one candidate
 - `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
 - `prompt_injection.yaml` — exists because injection regression guard
 - `write_gate_safety.yaml` — exists because the agent auto-saved unprompted historically
