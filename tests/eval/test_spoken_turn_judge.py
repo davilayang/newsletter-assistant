@@ -1,5 +1,5 @@
 """The prose→claims judge: does `judge_spoken_turn` label a spoken turn's sentences
-against the sub-agent's claims + the fetch summary?
+against the sub-agent's claims + the extraction narrative?
 
 Live Anthropic call (same hard-wired ChatAnthropic + `settings.anthropic_api_key`
 as `judge_claim`), so it is gated on that key — NOT on the `.env.eval`
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(
 @pytest.mark.asyncio
 async def test_ungrounded_sentence_is_labelled_orphan():
     # The spoken turn relays one covered claim, then adds a sentence about
-    # something neither the claims nor the summary mention — the main-agent
+    # something neither the claims nor the narrative mention — the main-agent
     # drift this check exists to catch.
     claims = ["The model was trained on 12 billion tokens."]
     segments = [
@@ -31,19 +31,19 @@ async def test_ungrounded_sentence_is_labelled_orphan():
 
 
 @pytest.mark.asyncio
-async def test_summary_only_support_is_labelled_apart_from_claim_support():
-    # The fetch summary is unverified, so a segment only it can back is not the
+async def test_narrative_only_support_is_labelled_apart_from_claim_support():
+    # The extraction narrative is unverified, so a segment only it can back is not the
     # same result as one a source-checked claim backs — the agent drifting from
-    # claims onto summary text is a real degradation, and a single `entailed`
+    # claims onto narrative text is a real degradation, and a single `entailed`
     # label would hide it.
     claims = ["The model was trained on 12 billion tokens."]
-    summary = "The team also open-sourced the tokenizer under Apache 2.0."
+    narrative = "The team also open-sourced the tokenizer under Apache 2.0."
     segments = [
         "The model was trained on 12 billion tokens.",
         "They open-sourced the tokenizer under Apache 2.0.",
     ]
-    verdict = await judge_spoken_turn(claims, summary, segments)
-    assert [s.label for s in verdict.sentences] == ["entailed", "entailed_by_summary"]
+    verdict = await judge_spoken_turn(claims, narrative, segments)
+    assert [s.label for s in verdict.sentences] == ["entailed", "entailed_by_narrative"]
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@ That is the failure this subsystem exists to prevent.
 - **End Goal:** verify every spoken agent surface
   - Coaching probes
   - Drill-down answer (WIP)
-  - Fetch summary
+  - Extraction narrative
   - Free agent turns
   - Memory recall
 - **Trusted Basis**: raw-source faithfulness (the fetched article text).
@@ -25,7 +25,7 @@ That is the failure this subsystem exists to prevent.
 |---|---|---|---|---|
 | Coaching probes (+ tie-backs) | user's own words (+ source) | ✗ | ✗ | UNVERIFIED |
 | Drill-down answer (`ask_about_content`) | fetched source (raw article text) | ✓ shipped | ✓ calibrated (κ 0.716 / leak 0.94) | **VERIFIED** |
-| Fetch summary | fetched source | ✗ | ✗ | UNVERIFIED ◄ next |
+| Extraction narrative | fetched source | ✗ | ✗ | UNVERIFIED ◄ next |
 | Free agent turns | none / mixed | ✗ | ✗ | UNVERIFIED |
 | Memory recall (wiki / notes / briefs) | different substrate (not the article) | ✗ | ✗ | UNVERIFIED |
 
@@ -70,11 +70,11 @@ provenance-class check (is the tie-back grounded or invented?); see
 ### Drill-down answer — VERIFIED
 
 `ask_about_content` is the one path with a checkable substrate. It fires when the
-user pushes past the summary for specifics (quotes, numbers, named examples,
+user pushes past the extraction narrative for specifics (quotes, numbers, named examples,
 tradeoffs) — the moment the agent makes *fresh, specific* factual claims at answer
 time, which is where grounding can fail.
 
-1. **User raises a question** the narrative summary can't answer, so the agent
+1. **User raises a question** the extraction narrative can't answer, so the agent
    decides to check the raw content.
 2. **Agent invokes `ask_about_content`** with the `content_id` and the question.
 3. **The tool loads the full source** and chops it into small **citable units**,
@@ -128,11 +128,11 @@ number. See `packages/eval/src/eval/session_scores/spoken_faithfulness.py`.
 - **Offline gold + verifier calibration:**
   - `packages/eval/src/eval/grader_validation/`.
 
-### Fetch summary — UNVERIFIED (next)
+### Extraction narrative — UNVERIFIED (next)
 
-The narrative spoken right after a fetch — the most-heard surface (a summary
-plays on every fetch; drill-down is comparatively rare), and the top candidate
-for extending verification. Grades against the **same** source-faithfulness
+The lossy whole-content condensation spoken right after a fetch — the
+most-heard surface (it plays on every fetch; drill-down is comparatively
+rare), and the top candidate for extending verification. Grades against the **same** source-faithfulness
 reference as the drill-down, so it forces no new reference type. Today it is
 free-prose with no claim-to-source traceability. The cheap path is **not** to
 bolt a judge onto it but to make it **grounded-by-construction** like the

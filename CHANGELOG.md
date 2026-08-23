@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The artefact spoken on every fetch now carries one name end to end: the *extraction narrative*.** Its producers already called it that — the agent's own extraction call (`narrative_v1.md`, `EXTRACTION_NARRATIVE_PROMPT_LABEL`) and, for kp-queue items, knowledge-pipeline's precomputed `PrecomputedExtraction.narrative_md`, which the agent speaks verbatim instead of extracting. Only the verification side called it a "fetch summary", where it sat next to two unrelated summaries — the post-session `sessions.summary` and the entity-wiki `WikiHit.summary` — and the judge had to disambiguate in prose. Renamed the consumer side to match: `judge_spoken_turn`'s parameter, its `FETCH SUMMARY:` premise block (now `EXTRACTION NARRATIVE:`), and the `entailed_by_summary` verdict label (now `entailed_by_narrative`). `fetch narrative` was rejected as the alternative: `fetch_and_cache` returns raw content, and on the kp-queue path the narrative is precomputed upstream, so nothing about it happens at fetch time. (`packages/core/src/core/verification.py`, `packages/eval/src/eval/session_scores/spoken_faithfulness.py`, `packages/eval/src/eval/session_scores/registry.py`, `docs/verification/`)
+
+- **Forensic verdict rows written before this release use the old key names.** `_persist_verdict` stores the judge's premise as a `core_llm_calls` row whose JSON `content` had a `summary` key — now `narrative` — and rows from earlier sessions keep both the old key and the old `entailed_by_summary` label string, so a query spanning the boundary needs both. Nothing reads the blob programmatically (it exists so a dip names the sentence that caused it), and the posted score name `spoken_faithful` is unchanged, so the Langfuse trend stays continuous across the rename. The quarantined probe `shape_words_post_fetch_summary` deliberately keeps its name — it identifies a turn shape, not the artefact, and has been parked since 2026-08-10. (`packages/eval/src/eval/session_scores/spoken_faithfulness.py`)
+
 ---
 
 ## [0.48.8] — 2026-08-23

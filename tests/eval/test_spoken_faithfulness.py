@@ -117,13 +117,13 @@ def test_spoken_faithful_is_the_entailed_fraction():
     assert aggregate_spoken(labels) == {"spoken_faithful": 0.5}
 
 
-def test_summary_backed_sentences_still_count_clean():
-    # The fetch summary is in the premise so summary-blended prose isn't
+def test_narrative_backed_sentences_still_count_clean():
+    # The extraction narrative is in the premise so narrative-blended prose isn't
     # mis-flagged, but it is itself unverified — so it gets its own label to
     # make the substitution visible. The posted number is unchanged: a
-    # summary-backed sentence was already counted clean, and moving it now would
+    # narrative-backed sentence was already counted clean, and moving it now would
     # break the trend for a reason nobody could see.
-    labels = ["entailed", "entailed_by_summary"]
+    labels = ["entailed", "entailed_by_narrative"]
     assert aggregate_spoken(labels) == {"spoken_faithful": 1.0}
 
 
@@ -158,7 +158,7 @@ def test_labels_pool_across_turns():
 
 def _fixture_session(db_path, *, rendered="Rendered answer.", spoken="Spoken answer."):
     """One drill-down turn written through the public store API: a fetch that
-    produced the summary, then an ask_about_content call whose answer was spoken.
+    produced the narrative, then an ask_about_content call whose answer was spoken.
     """
     import json
 
@@ -174,7 +174,7 @@ def _fixture_session(db_path, *, rendered="Rendered answer.", spoken="Spoken ans
         "s-spoken",
         tool_name="fetch_subscription_item",
         arguments=json.dumps({"content_id": "kp_queue::abc"}),
-        result="Salient threads: the fetch summary.",
+        result="Salient threads: the extraction narrative.",
         db_path=db_path,
     )
     record_tool_call(
@@ -212,7 +212,7 @@ def test_scorer_pools_the_judged_turn_into_one_score(tmp_path, monkeypatch):
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="One. Two. Three. Four.")
 
-    async def fake_judge(claims, summary, segments, **kw):
+    async def fake_judge(claims, narrative, segments, **kw):
         labels = ["entailed", "entailed", "entailed", "orphan"]
         return SpokenTurnVerdict(
             sentences=[
@@ -234,8 +234,8 @@ def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
 
     seen = {}
 
-    async def fake_judge(claims, summary, segments, **kw):
-        seen.update(claims=claims, summary=summary, segments=segments)
+    async def fake_judge(claims, narrative, segments, **kw):
+        seen.update(claims=claims, narrative=narrative, segments=segments)
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence=seg, label="entailed") for seg in segments
@@ -247,19 +247,19 @@ def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
     return seen, scores
 
 
-def test_judge_premise_includes_the_fetch_summary(tmp_path, monkeypatch):
+def test_judge_premise_includes_the_fetch_narrative(tmp_path, monkeypatch):
     # The claims alone are too narrow a premise: a sentence the agent took from
-    # the fetch summary is grounded, not invented. Without the summary in the
+    # the extraction narrative is grounded, not invented. Without the narrative in the
     # premise it would be labelled orphan and the score would measure noise.
     db = tmp_path / "sessions.db"
     _fixture_session(db)
     seen, _ = _run_with_captured_judge(db, monkeypatch)
-    assert seen["summary"] == "Salient threads: the fetch summary."
+    assert seen["narrative"] == "Salient threads: the extraction narrative."
 
 
-def test_scores_without_a_fetch_summary(tmp_path, monkeypatch):
+def test_scores_without_a_fetch_narrative(tmp_path, monkeypatch):
     # Content never fetched in this session (resumed discussion, direct ask):
-    # summary retrieval finds nothing, and the turn is still judged claims-only
+    # narrative retrieval finds nothing, and the turn is still judged claims-only
     # rather than dropped.
     import json
 
@@ -295,7 +295,7 @@ def test_scores_without_a_fetch_summary(tmp_path, monkeypatch):
         db_path=db,
     )
     seen, scores = _run_with_captured_judge(db, monkeypatch, session="s-nosum")
-    assert seen["summary"] is None
+    assert seen["narrative"] is None
     assert scores == {"spoken_faithful": 1.0}
 
 
@@ -344,7 +344,7 @@ def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
 
     judged: list[str] = []
 
-    async def fake_judge(claims, summary, segments, **kw):
+    async def fake_judge(claims, narrative, segments, **kw):
         judged.append(" ".join(segments))
         return SpokenTurnVerdict(
             sentences=[
@@ -423,7 +423,7 @@ def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatc
 
     premises: list[list[str]] = []
 
-    async def fake_judge(claims, summary, segments, **kw):
+    async def fake_judge(claims, narrative, segments, **kw):
         premises.append(claims)
         return SpokenTurnVerdict(
             sentences=[
@@ -466,7 +466,7 @@ def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
 
     premises: list[list[str]] = []
 
-    async def fake_judge(claims, summary, segments, **kw):
+    async def fake_judge(claims, narrative, segments, **kw):
         premises.append(claims)
         return SpokenTurnVerdict(
             sentences=[
@@ -492,7 +492,7 @@ def test_judge_omitting_a_sentence_cannot_raise_the_score(tmp_path, monkeypatch)
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="Grounded one. Grounded two. Invented three.")
 
-    async def lazy_judge(claims, summary, segments, **kw):
+    async def lazy_judge(claims, narrative, segments, **kw):
         return SpokenTurnVerdict(
             sentences=[SpokenSentence(sentence="Grounded one.", label="entailed")]
         )
@@ -531,7 +531,7 @@ def test_a_judge_outage_suppresses_the_score_rather_than_posting_a_survivor(
 
     calls = {"n": 0}
 
-    async def flaky_judge(claims, summary, segments, **kw):
+    async def flaky_judge(claims, narrative, segments, **kw):
         calls["n"] += 1
         if calls["n"] == 2:
             raise RuntimeError("529 overloaded")
@@ -563,7 +563,7 @@ def test_the_verdict_is_readable_back_after_the_run(tmp_path, monkeypatch):
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="Grounded one. Invented two.")
 
-    async def fake_judge(claims, summary, segments, **kw):
+    async def fake_judge(claims, narrative, segments, **kw):
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence="Grounded one.", label="entailed"),
@@ -593,7 +593,7 @@ def test_labels_attached_to_the_wrong_segments_fail_the_turn(tmp_path, monkeypat
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="Grounded one. Invented two.")
 
-    async def misaligned_judge(claims, summary, segments, **kw):
+    async def misaligned_judge(claims, narrative, segments, **kw):
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence="Invented two.", label="entailed"),

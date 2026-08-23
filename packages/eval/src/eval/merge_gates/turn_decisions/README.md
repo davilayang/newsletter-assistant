@@ -123,7 +123,7 @@ turn_decisions/
 ├── fixtures/                          ← YAML probes (one or more per file)
 │   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
 │   ├── drill_down.yaml                ← 2 probes: a push for source specifics after a summary-only extraction invokes ask_about_content — one podcast, one RAG article; dimension: tool_selection
-│   ├── extraction_usage.yaml          ← 2 probes: the post-fetch summary leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
+│   ├── extraction_usage.yaml          ← 2 probes: the post-fetch narrative leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
 │   ├── reach_mode.yaml                ← 2 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source; dimension: reach_mode
 │   ├── grounding_gap_naming.yaml      ← 3 probes: a thin extraction sends the agent to read the source; once that read returns nothing, the reply must name the gap and invent neither a claim nor a quote; dimension: grounding_gap_naming
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection

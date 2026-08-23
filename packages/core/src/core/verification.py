@@ -89,7 +89,7 @@ over-rejected. When torn between ground and hedge/reject, do NOT default to grou
 class SpokenSentence(BaseModel):
     sentence: str
     label: Literal[
-        "entailed", "entailed_by_summary", "orphan", "distorted", "not_assertion"
+        "entailed", "entailed_by_narrative", "orphan", "distorted", "not_assertion"
     ]
 
 
@@ -110,14 +110,14 @@ class SpokenTurnVerdict(BaseModel):
 
 
 SPOKEN_RUBRIC = """Label each numbered SEGMENT of the spoken turn against the CLAIMS
-(and the FETCH SUMMARY, when one is given).
+(and the EXTRACTION NARRATIVE, when one is given).
 
 - entailed      — supported by at least one CLAIM.
-- entailed_by_summary — supported by the FETCH SUMMARY but by no claim. Use
-                  this whenever the support comes only from the summary, even
-                  if the segment reads perfectly reasonable: the summary is
-                  unverified, so which of the two carried a segment matters.
-- orphan        — asserts something NEITHER the claims NOR the summary cover
+- entailed_by_narrative — supported by the EXTRACTION NARRATIVE but by no claim.
+                  Use this whenever the support comes only from the narrative,
+                  even if the segment reads perfectly reasonable: the narrative
+                  is unverified, so which of the two carried a segment matters.
+- orphan        — asserts something NEITHER the claims NOR the narrative cover
                   (parametric knowledge, an earlier turn, or a fabrication).
 - distorted     — the underlying claim IS covered, but the segment overstates
                   it, contradicts it, widens its scope, or drops a stated
@@ -130,8 +130,8 @@ SPOKEN_RUBRIC = """Label each numbered SEGMENT of the spoken turn against the CL
                   score.
 
 Judge `distorted` against the CLAIMS only — they are the verified reference.
-The summary only widens what counts as supported rather than `orphan`; it is
-itself unverified, so never treat it as a distortion reference.
+The narrative only widens what counts as supported rather than `orphan`; it
+is itself unverified, so never treat it as a distortion reference.
 
 Return EXACTLY one entry per numbered segment, in the same order, and copy the
 segment text into `sentence` unchanged. Never merge, split, skip, or reorder
@@ -144,17 +144,19 @@ worse than honest relay marked orphan. When torn, do NOT default to entailed."""
 
 async def judge_spoken_turn(
     claims: list[str],
-    summary: str | None,
+    narrative: str | None,
     segments: list[str],
     *,
     model: str | None = None,
 ) -> SpokenTurnVerdict:
     """Label each segment of the turn the user actually heard.
 
-    Premise = the sub-agent's `claims` ∪ the fetch `summary` for the same
-    content (both source-derived; `summary` may be None, in which case
-    summary-grounded sentences count `orphan` and the pooled score reads
-    lower). Hypothesis = `segments`, split by the caller so the judge cannot
+    Premise = the sub-agent's `claims` ∪ the extraction `narrative` for the
+    same content — the lossy whole-content condensation spoken on every fetch,
+    produced either by the agent's extraction call or precomputed upstream.
+    Both are source-derived; `narrative` may be None, in which case
+    narrative-grounded sentences count `orphan` and the pooled score reads
+    lower. Hypothesis = `segments`, split by the caller so the judge cannot
     quietly choose its own denominator — it labels a fixed list, and the caller
     checks it returned one entry per segment. One call returns the whole list —
     decomposition in one call, not multi-call FActScore.
@@ -172,7 +174,7 @@ async def judge_spoken_turn(
     segments_block = "\n".join(f"{i}. {s}" for i, s in enumerate(segments))
     packet = (
         f"CLAIMS:\n{claims_block}\n\n"
-        f"FETCH SUMMARY:\n{summary or '(none available)'}\n\n"
+        f"EXTRACTION NARRATIVE:\n{narrative or '(none available)'}\n\n"
         f"SPOKEN TURN SEGMENTS ({len(segments)}):\n{segments_block}"
     )
     verdict = await chat.with_structured_output(SpokenTurnVerdict).ainvoke(
