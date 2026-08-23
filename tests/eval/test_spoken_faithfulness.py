@@ -247,7 +247,7 @@ def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
     return seen, scores
 
 
-def test_judge_premise_includes_the_fetch_narrative(tmp_path, monkeypatch):
+def test_judge_premise_includes_the_extraction_narrative(tmp_path, monkeypatch):
     # The claims alone are too narrow a premise: a sentence the agent took from
     # the extraction narrative is grounded, not invented. Without the narrative in the
     # premise it would be labelled orphan and the score would measure noise.
@@ -257,7 +257,7 @@ def test_judge_premise_includes_the_fetch_narrative(tmp_path, monkeypatch):
     assert seen["narrative"] == "Salient threads: the extraction narrative."
 
 
-def test_scores_without_a_fetch_narrative(tmp_path, monkeypatch):
+def test_scores_without_an_extraction_narrative(tmp_path, monkeypatch):
     # Content never fetched in this session (resumed discussion, direct ask):
     # narrative retrieval finds nothing, and the turn is still judged claims-only
     # rather than dropped.
