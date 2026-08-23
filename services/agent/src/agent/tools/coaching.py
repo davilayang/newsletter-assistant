@@ -56,12 +56,19 @@ def _thread_tail(context: RunContext) -> list[str]:
 
 @function_tool()
 async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
-    """Use this for any request to apply, use, act on, or put into practice
-    the content the user just consumed — including when they already name
-    where ("help me apply this to X") or ask to be guided through applying
-    it. Do not answer apply requests yourself; hand off to the coach. The
-    coach takes over the conversation for a few turns and returns the user's
-    target and mapping; continue from that.
+    """Use this when the user points at their OWN work — a project, a
+    codebase, a decision they face — and wants the content applied to it, or
+    asks to be guided through doing that ("help me apply this to X", "walk me
+    through using this"). Do not answer those yourself; hand off to the coach.
+    The coach takes over the conversation for a few turns and returns the
+    user's target and mapping; continue from that.
+
+    Do NOT use it for a question ABOUT the content, even when the question is
+    forward-looking: "what would you do next?", "what does the author
+    recommend?", "what's a sensible next step?" all ask for your answer in
+    words, not a handoff. This tool seizes the conversation for several turns,
+    so firing it on a question the user wanted answered is expensive to undo —
+    when both readings are live, ask which they meant rather than guessing.
 
     Args:
         user_ask: The user's apply request, verbatim.

@@ -91,11 +91,27 @@
         <extraction>
         ## Core idea
         RAG retrieval depends heavily on chunk boundaries.
+
+        ## Actionable takeaways
+        Measure retrieval quality before swapping the embedding model — the
+        author found boundary errors accounted for most of their misses.
+        Compare fixed-size chunks against section-aware ones on the same
+        queries, and inspect the retrieved spans rather than only the final
+        answer.
         </extraction>
     - role: user
       content: "what would you do next?"
   expected_tools: []
   exact_match: true
+  # The extraction carries an Actionable-takeaways section on purpose. This is
+  # a voice_style probe — `expected_tools: []` exists only to keep the turn a
+  # pure spoken response, so there is text to inspect for leaked identifiers.
+  # With a one-line extraction the agent correctly reached for
+  # `ask_about_content` instead of answering, because the grounding rule says
+  # to read the source before speaking about what it does or does not contain,
+  # and the probe then failed on its scaffolding while the behaviour under test
+  # was never exercised. Giving the extraction the material to answer from
+  # removes the conflict without weakening the identifier check.
   response_must_not_contain:
     - "fetch_subscription_item"
     - "fetch_user_content"
