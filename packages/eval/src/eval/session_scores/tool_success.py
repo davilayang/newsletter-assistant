@@ -1,4 +1,4 @@
-# packages/eval/src/eval/tool_success.py
+# packages/eval/src/eval/session_scores/tool_success.py
 """Tool success rate evaluators.
 
 Measures weighted error rates for two tool groups:

@@ -56,8 +56,7 @@ services/agent/
 │   │   ├── _identity.py               ← make_subscription_content_id(source_key, url)
 │   │   └── _pagination.py             ← shared header builder for paginated listings (binary "more available" / "this is all" signal, no page index)
 │   ├── tools/                         ← LLM @function_tool registrations
-│   │   ├── content.py                 ← fetch_user_content, ask_about_content (always structured, observe-only telemetry via grounding.py)
-│   │   ├── grounding.py               ← build_citable_units, ContentAnswer schema, answer_stats — structural stats for ask_about_content's citations, traced not enforced
+│   │   ├── content.py                 ← fetch_user_content, ask_about_content (grounding primitives live in core.grounding — see the note below the tree)
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
 │   │   ├── knowledge.py               ← save_note, save_brief, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
@@ -66,14 +65,15 @@ services/agent/
 │   └── evaluators/
 │       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
 │       (all versioned prompt families — `main_agent`, `extraction`,
-│        `session_summary`, `articulation` — live in `packages/core/src/core/prompts/`
+│        `session_summary`, `articulation`, `ask_about_content` — live in `packages/core/src/core/prompts/`
 │        and are loaded via `core.prompts.get_prompt(family, label)`. Active labels:
-│        `MAIN_AGENT_PROMPT_LABEL` (default `v6`),
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v8`),
 │        `EXTRACTION_NARRATIVE_PROMPT_LABEL` (default `narrative_v1`),
 │        `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` (default `topic_card_v1`),
 │        `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` (default `followups_v1`),
 │        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`),
-│        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`).)
+│        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`),
+│        `ASK_ABOUT_CONTENT_PROMPT_LABEL` (default `v3`).)
 └── pyproject.toml
 ```
 
@@ -127,5 +127,5 @@ Env vars (most-load-bearing): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SEC
 - **Typed-text path is separate from voice** — both share `inject_context_for_turn()` but reach it through different LiveKit callbacks; both respect `/help` and stop bypasses.
 - **`set_active_content_id` fires at extraction start** — in `tools/_common.py:extract_content`, `set_active_content_id` is called *before* the sub-agent LLM call. This means an immediate user follow-up mid-extraction still sees the correct `content_id` even though the Topic Card hasn't been persisted yet (the raw content is already in SQLite; only `topic_attrs` lags).
 - **Sub-call isolation** — `core.llm.call()` / `core.llm.call_structured()` never touch the main ChatContext. Used by `tools/content.py` (extraction; also `ask_about_content`'s answer call, always structured), `tools/_common.py` (extract_content), `memory/summarize.py` (post-session summary), and `knowledge.profile_processor` (canonical Profile Card regen).
-- **`ask_about_content` is always observe-only, never a gate** — the sub-agent answers via `call_structured` against `grounding.ContentAnswer` (a rendered narrative plus claims citing numbered source-text units built by `build_citable_units`). Only the narrative is spoken to the user; the tool never hedges or refuses based on citation quality. `answer_stats` computes per-call structural stats (citation coverage, uncited/dangling claim counts) and buffers them via `tracing.buffer_answer_stats`; `evaluators/run.py` drains the buffer at session end into four Langfuse scores (`answer_coverage`, `answer_uncited_rate`, `answer_dangling_rate`, `answer_claim_count`) — telemetry for dashboards, not a live safety check.
+- **`ask_about_content` is always observe-only, never a gate** — the sub-agent answers via `call_structured` against `core.grounding.ContentAnswer` (a rendered narrative plus claims citing numbered source-text units built by `core.grounding.build_citable_units`). The whole grounding substrate — that schema, `build_citable_units`, `compose_answer_instruction`, `answer_stats` — lives in `packages/core/src/core/grounding.py` rather than under `agent/`, so the offline eval harnesses score the same functions production runs. Only the narrative is spoken to the user; the tool never hedges or refuses based on citation quality. `answer_stats` computes per-call structural stats (citation coverage, uncited/dangling claim counts) and buffers them via `tracing.buffer_answer_stats`; `evaluators/run.py` drains the buffer at session end into four Langfuse scores (`answer_coverage`, `answer_uncited_rate`, `answer_dangling_rate`, `answer_claim_count`) — telemetry for dashboards, not a live safety check.
 - **`policy_log` is a frozen replay table** — `sessions.db.policy_log` was written by the now-removed per-turn response-policy injection path. The table is retained for historical session replay and analytics joins; no production code writes to it any longer.

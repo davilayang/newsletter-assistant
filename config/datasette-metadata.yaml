@@ -31,7 +31,7 @@ plugins:
       layout:
         # A. Headline KPIs
         - [sessions-week,    articles-full,     ttft-compliance]
-        - [tool-reliability, fallback-rate,     research-week]
+        - [tool-reliability, fallback-rate]
         # B. Trends + diagnostics
         - [sessions-trend,   sessions-trend,    turns-per-session]
         - [content-trend,    content-trend,     engagement-chain]
@@ -116,14 +116,6 @@ plugins:
             field: pct
             suffix: "% fallback"
 
-        research-week:
-          title: Research sessions
-          db: research
-          query: >
-            SELECT COUNT(*) AS n FROM sessions
-            WHERE TRUE
-            [[ AND created_at >= datetime('now', :date_range) ]]
-          library: metric
           display:
             field: n
             suffix: " sessions"
@@ -694,11 +686,4 @@ databases:
         <a href="https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96"
            target="_blank" rel="noopener">view diagram ↗</a>
         (source: <code>docs/schema/corpus.dbml</code>)
-      </p>
-  research:
-    description_html: |
-      <p>📄 Schema:
-        <a href="https://dbdiagram.io/d/research-6a0db7ccb62396d22c2b0282"
-           target="_blank" rel="noopener">view diagram ↗</a>
-        (source: <code>docs/schema/research.dbml</code>)
       </p>

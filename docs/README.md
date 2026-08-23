@@ -24,9 +24,9 @@ docs/
 │   └── README.md       scope + where the current substrate lives
 └── schema/         ← SQLite ER diagrams + drift-check protocol
     ├── README.md       deep doc: edit protocol, cross-DB joins, orphan tables
-    ├── sessions.dbml   voice/text session transcripts + user memory + audit
-    ├── corpus.dbml  fetched content + Topic Card + MCP extraction cache
-    └── research.dbml   research-panel sessions, messages, contexts, documents
+    ├── sessions.dbml   voice/text session transcripts + audit
+    ├── corpus.dbml     fetched content + Topic Card + MCP extraction cache
+    └── user_model.dbml durable user memory — facts, facts_history, Profile Card
 ```
 
 ## Subsystems
@@ -50,9 +50,12 @@ this folder reserves the home and states the scope.
 ### [`schema/`](schema/) — SQLite database schemas
 
 DBML source-of-truth for all three local SQLite DBs (`sessions.db`,
-`corpus.db`, `research.db`). Each DB has its own `.dbml` file and a
-published [dbdiagram.io](https://dbdiagram.io) render linked from the
-matching Datasette page (`/databases/<db>`).
+`corpus.db`, `user_model.db`). Each DB has its own `.dbml` file. Two of
+the three (`sessions`, `corpus`) also have a published
+[dbdiagram.io](https://dbdiagram.io) render linked from the matching
+Datasette page (`/databases/<db>`); `user_model` has neither a published
+render nor a Datasette metadata block yet, so its `.dbml` is the only
+view of it.
 
 Drift between source `CREATE TABLE` and the in-repo dbml is guarded by
 `uv run poe schema-check` (see `scripts/check_schema.sh`). Drift between

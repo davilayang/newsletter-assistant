@@ -40,7 +40,6 @@ packages/knowledge/
 │   │   ├── rss_feed.py                ← RSS/Atom parse + fetch_feed() HTTP wrapper
 │   │   └── youtube_playlist.py        ← YouTube playlist/channel Atom feed
 │   └── fetcher/
-│       ├── README.md                  ← dispatcher contract + extension recipe
 │       ├── orchestrator.py            ← fetch_and_cache() — single entry point, dispatches to kp service
 │       ├── service_client.py          ← HTTP client for kp's POST /v1/fetch (sync + async)
 │       ├── url_kinds.py               ← URL classifiers (arxiv/youtube/facebook/pdf/audio) + ID extractors
@@ -81,7 +80,7 @@ Consumers:
 
 Per-tier API keys (Jina, RapidAPI, Tavily, LlamaParse, YouTube SOCKS proxy) live in kp's env, not NA's. Failures during a kp deploy window surface as `ServiceFetchFailed(retryable=True)`; the orchestrator writes a `snippet_only` row instead of crashing.
 
-See [`src/knowledge/fetcher/README.md`](src/knowledge/fetcher/README.md) for the dispatch contract.
+The dispatch contract and the recipe for adding a URL kind are the two sections above — the fetcher package carries no README of its own.
 
 State machine on each cached row:
 - `scrape_status`: `pending → snippet_only → partial → full` (advances only, never regresses)

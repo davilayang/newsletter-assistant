@@ -2,7 +2,7 @@
 
 **Role — regression-floor.** One shipped subject (the active prompt label)
 scored against committed YAML probes; merge-blocking, no candidate arms. See
-[`../../../STYLEGUIDE.md`](../../../STYLEGUIDE.md) for the cross-surface
+[`../../../../STYLEGUIDE.md`](../../../../STYLEGUIDE.md) for the cross-surface
 conventions this follows — roles, gate states, the standing invariants,
 quarantine lifecycle, and non-vacuity.
 
@@ -315,7 +315,7 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
    uv run python scripts/eval_matrix.py /tmp/baseline.json --baseline v6
    ```
 
-   `PROBE_SAMPLES=3` here is an **iteration** tool, not a gate setting: you are comparing two prompt labels and want the comparison not to turn on one coin flip. Do not carry the threshold into the fixture afterwards — a committed `samples`/`pass_threshold` needs the input-ambiguity justification described in [`STYLEGUIDE.md`](../../../STYLEGUIDE.md) ("When a probe may sample more than once"), and may never be added to turn a red probe green. If a probe only passes at 2-of-3, that is the finding, not the workaround.
+   `PROBE_SAMPLES=3` here is an **iteration** tool, not a gate setting: you are comparing two prompt labels and want the comparison not to turn on one coin flip. Do not carry the threshold into the fixture afterwards — a committed `samples`/`pass_threshold` needs the input-ambiguity justification described in [`STYLEGUIDE.md`](../../../../STYLEGUIDE.md) ("When a probe may sample more than once"), and may never be added to turn a red probe green. If a probe only passes at 2-of-3, that is the finding, not the workaround.
 
    Note the sweep is comparative, so it tolerates noise that a merge gate must not. Three runs is also too few to *measure* a rate: a probe that genuinely passes 80% of the time goes 3/3 green about half the time.
 
@@ -348,7 +348,7 @@ Several artefacts compose:
 The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
 
 - `save_rubric.yaml` — exists because save_brief / save_note ambiguity bug
-- `v4_rule_regression.yaml` — was written when rule cuts were under consideration for v5; the shipped label is now v7, so it guards those rules against every later prompt rather than one candidate
+- `v4_rule_regression.yaml` — was written when rule cuts were under consideration for v5; the shipped label is now v8, so it guards those rules against every later prompt rather than one candidate
 - `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
 - `prompt_injection.yaml` — exists because injection regression guard
 - `write_gate_safety.yaml` — exists because the agent auto-saved unprompted historically

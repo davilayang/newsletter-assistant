@@ -64,7 +64,7 @@ Versioned markdown prompts shared across the OS. Five families today:
   `articulation_coach_prompt_label` (default `coach_v1`).
 - **`ask_about_content/`** — the single source-only instruction for the
   `ask_about_content` deep-dive tool. Consumed by
-  `services/agent/src/agent/tools/grounding.py:compose_answer_instruction`
+  `packages/core/src/core/grounding.py:compose_answer_instruction`
   (which appends the dynamic `Question:` tail), and by the
   `packages/eval/src/eval/grader_validation/verifier/` eval so it scores the
   prompt production ships. Labels: `v3` (default —

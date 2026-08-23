@@ -114,9 +114,9 @@ To remove pairing (rare — usually only when retiring a notebook): `uv run --ex
 The `config` cell's `parameters` tag is what papermill injects overrides into. Run any session-scoped workbench across N sessions without rewriting it as a Python script:
 
 ```bash
-uv run poe nb-run packages/eval/notebooks/ab_component__session.ipynb \
+uv run poe nb-run packages/eval/notebooks/ab_prompt__session.ipynb \
     /tmp/out_session_xyz.ipynb \
-    -p SESSION_ID newsletter-xyz -p VARIANT v6
+    -p SESSION_ID newsletter-3d6074d653fb -p PROMPT_A v7 -p PROMPT_B v8
 ```
 
 **Parameter coercion gotcha** — `-p` infers types, so a session ID like `2026053114213` lands as an `int` and a content_id with leading zeros loses them. Use `-r` (raw) to force strings: `-r SESSION_ID 2026053114213`. Use `-y` for dict / list params with inline YAML.

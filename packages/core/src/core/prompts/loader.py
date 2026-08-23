@@ -1,7 +1,7 @@
 """Loader for the versioned prompt families that ship inside this package.
 
 Each subdirectory under `core/prompts/` is a prompt *family* (`main_agent`,
-`extraction`, `session_summary`, `articulation`). Files inside a family are
+`extraction`, `session_summary`, `articulation`, `ask_about_content`). Files inside a family are
 labelled markdown — `v1.md`, `v2.md`, etc. The active label per family is
 selected via Settings:
 

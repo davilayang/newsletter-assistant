@@ -1,4 +1,4 @@
-# tests/knowledge/test_corpus.py
+# tests/knowledge/test_store.py
 # Tests for the unified store — content functions.
 
 import sqlite3

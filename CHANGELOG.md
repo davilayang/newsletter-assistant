@@ -9,6 +9,26 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.48.8] — 2026-08-23
+
+### Changed
+
+- **Docs now point at code that exists.** Six files referenced `services/agent/src/agent/tools/grounding.py`, deleted in 0.46.19 when the `ask_about_content` grounding primitives moved to `packages/core/src/core/grounding.py`; `services/agent/README.md` listed the dead module in its folder tree, and `ask_about_content/base_v1.md` cited two composers removed in the same move. Nine further references named files that had moved or never existed — including seven modules whose header comment gave their own path wrongly, a `pytest` command for a test file that isn't there, and a papermill example against an uncommitted notebook. Every replacement command was run before landing. (`README.md`, `services/agent/README.md`, `packages/core/src/core/prompts/`, `packages/eval/`, `tests/knowledge/test_store.py`)
+
+- **The schema edit protocol watches files that can actually trigger it.** `docs/schema/README.md` asked PR authors to update the DBML when a `CREATE TABLE` changed in `session_store.py` / `store.py` — both now contain zero, since the DDL moved to `packages/knowledge/src/knowledge/schema/*.sql` and each store loads it via `_db.load_schema()`. The protocol now names the `.sql` files, keeps `extraction_cache.py` as the one Python-side exception, and gains the `user_model.db` row it never had. (`docs/schema/README.md`)
+
+- **`MAIN_AGENT_PROMPT_LABEL` is documented as `v8`, its actual default since 0.48.5.** `services/agent/README.md` said `v6` and `turn_decisions/README.md` called v7 the shipped label. The agent README and `prompts/loader.py` also listed four prompt families where there are five, omitting `ask_about_content` and its `ASK_ABOUT_CONTENT_PROMPT_LABEL` (default `v3`). (`services/agent/README.md`, `packages/core/src/core/prompts/loader.py`, `packages/eval/src/eval/merge_gates/turn_decisions/README.md`)
+
+- **The `session_scores` README no longer sends readers to a directory holding three of eight scorers' tests.** It claimed per-scorer tests live in `tests/agent/test_evaluators.py` "not in `tests/eval/`"; `pii_in_tool_arguments`, `tool_success`, `context_pressure` and both judged scorers are under `tests/eval/`. Replaced with a module→test-file table, every row executed. (`packages/eval/src/eval/session_scores/README.md`)
+
+### Removed
+
+- **The product-review dashboard no longer carries a KPI tile querying an unattached database.** `research.db` went away with the research panel in 0.41.0, but a `research-week` chart still ran `SELECT COUNT(*) FROM sessions` against `db: research` from a headline slot — Datasette is handed only `corpus` / `sessions` / `user_model` / `queue` / `wiki`. Chart, layout slot and the dead `databases: research:` block are gone; every remaining chart and filter was audited against the five served databases. `docs/` also listed `research.db` as one of the three DBs and located `facts` / `profile_attrs` in `sessions.db`, which moved to `user_model.db` in the Phase 2 split. (`config/datasette-metadata.yaml`, `docs/README.md`, `docs/schema/README.md`)
+
+- **`AvailableModels.md` dropped.** Nothing linked it and nothing kept it true: it described `nemotron-3-super` → Groq `gpt-oss-20b` → `gpt-4.1-mini`, Groq Whisper STT and local ChromaDB embeddings, against a `config/models.yaml` shipping `gpt-5.6-luna` → `gemma4:31b`, `gpt-transcribe` and OpenAI `text-embedding-3-small`. `config/models.yaml` is the source of truth; the two quirks worth keeping (Qwen 3.x thinking mode swallowing the greeting, open-weight models ignoring `tool_choice=none`) are already in this changelog's history. (`AvailableModels.md`)
+
+---
+
 ## [0.48.7] — 2026-08-21
 
 ### Added

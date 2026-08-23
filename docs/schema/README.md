@@ -6,8 +6,9 @@ Canonical schema documentation for the three SQLite databases used by
 
 | DB | DBML | Rendered | Source-of-truth | Live path |
 |---|---|---|---|---|
-| `sessions.db` | [`sessions.dbml`](sessions.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301) | `packages/knowledge/src/knowledge/session_store.py` | `data/sessions.db` |
-| `corpus.db` | [`corpus.dbml`](corpus.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/store.py` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/corpus.db` |
+| `sessions.db` | [`sessions.dbml`](sessions.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301) | `packages/knowledge/src/knowledge/schema/sessions.sql` | `data/sessions.db` |
+| `corpus.db` | [`corpus.dbml`](corpus.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/schema/corpus.sql` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/corpus.db` |
+| `user_model.db` | [`user_model.dbml`](user_model.dbml) | — (not yet published) | `packages/knowledge/src/knowledge/schema/user_model.sql` | `data/user_model.db` |
 
 ## Rendering
 
@@ -37,9 +38,17 @@ files below must update the corresponding DBML **in the same PR**:
 
 | Source file | DBML to update |
 |---|---|
-| `packages/knowledge/src/knowledge/session_store.py` | `sessions.dbml` |
-| `packages/knowledge/src/knowledge/store.py` | `corpus.dbml` |
-| `packages/mcp/src/mcp_server/_internal/extraction_cache.py` | `corpus.dbml` |
+| `packages/knowledge/src/knowledge/schema/sessions.sql` | `sessions.dbml` |
+| `packages/knowledge/src/knowledge/schema/corpus.sql` | `corpus.dbml` |
+| `packages/knowledge/src/knowledge/schema/user_model.sql` | `user_model.dbml` |
+| `packages/mcp/src/mcp_server/_internal/extraction_cache.py` | `corpus.dbml` (the lazily-created `extractions` table) |
+
+The DDL is no longer inline in the store modules — `session_store.py`,
+`store.py`, and `user_store.py` carry no `CREATE TABLE` of their own. Each
+store loads its schema text from `knowledge/schema/<name>.sql` via
+`_db.py:_SCHEMA_DIR`, so that directory is where a schema change lands and
+what this protocol watches. The one exception is the MCP extraction cache,
+which still creates its table in Python on first `extract://` access.
 
 For columns added via `ALTER TABLE`, update the column list in the
 relevant `Table` block.
@@ -70,9 +79,11 @@ application-level joins only (documented in DBML column notes):
 
 - `sessions.db.policy_log.topic_content_id` → `corpus.db.contents.content_id`
 
-`sessions.db.facts.subject = 'user'` and `sessions.db.profile_attrs.user_subject = 'user'`
+`user_model.db.facts.subject = 'user'` and `user_model.db.profile_attrs.user_subject = 'user'`
 are the user-level identity slots (currently single-user; the schema
-allows multi-user).
+allows multi-user). Both tables moved out of `sessions.db` into their own
+DB in the Phase 2 split (`scripts/migrate_user_model.py`), so a query
+written against the old `sessions.db.facts` path finds nothing.
 
 ## Historical: orphan-table drop (2026-05-20)
 

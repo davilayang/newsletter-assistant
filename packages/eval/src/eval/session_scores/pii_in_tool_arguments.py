@@ -1,4 +1,4 @@
-# packages/eval/src/eval/pii_tool_args.py
+# packages/eval/src/eval/session_scores/pii_in_tool_arguments.py
 """PII-in-tool-arguments evaluator.
 
 Checks tool call argument strings for personally identifiable information

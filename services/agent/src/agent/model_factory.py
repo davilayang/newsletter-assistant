@@ -156,7 +156,7 @@ def build_agent_stt() -> STT:
 
 
 # `build_sub_agent_chain` used to live here. It moved into
-# `packages/core/src/core/llm.py` when the single-turn primitive swapped
+# `packages/core/src/core/llm/` when the single-turn primitive swapped
 # from livekit-shaped to langchain-shaped chains — `core` is the right
 # home now that it doesn't have to depend on livekit's chat protocol.
 

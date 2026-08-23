@@ -1,4 +1,4 @@
-# services/agent/src/agent/evaluators/pii.py
+# packages/eval/src/eval/session_scores/pii.py
 """PII leakage evaluator.
 
 Checks that assistant speech does not contain personally identifiable
