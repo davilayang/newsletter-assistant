@@ -2,7 +2,7 @@
 
 How Langfuse tracing works in the voice agent — read this before editing `services/agent/src/agent/tracing.py` or adding a new LLM-call / tool / per-turn observation.
 
-Companion code: [`tracing.py`](../src/agent/tracing.py), [`core/llm.py`](../../../packages/core/src/core/llm.py), and the event handlers near the bottom of [`agent.py`](../src/agent/agent.py).
+Companion code: [`tracing.py`](../src/agent/tracing.py), [`core/llm/`](../../../packages/core/src/core/llm/), and the event handlers near the bottom of [`agent.py`](../src/agent/agent.py).
 
 ---
 

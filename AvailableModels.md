@@ -7,32 +7,39 @@ This document covers LLM, STT, and TTS providers supported by LiveKit Agents plu
 The agent uses a `FallbackAdapter` that tries LLMs in order. If the primary times out or errors, it falls to the next.
 
 ```
-Primary:   Ollama Cloud (nemotron-3-super)  →  10s timeout
-Secondary: Groq (openai/gpt-oss-20b)
-Tertiary:  OpenAI (gpt-4.1-mini)
+Primary:   OpenAI (gpt-5.6-luna, reasoning_effort: low)  →  8s attempt timeout
+Fallback:  Ollama Cloud (gemma4:31b)
 ```
 
-Chains are declared in `config/models.yaml` and built by `services/agent/src/agent/model_factory.py`.
+Chains are declared in `config/models.yaml` and built by
+`services/agent/src/agent/model_factory.py`. **That file is the source of truth —
+the values reproduced in this section are a convenience copy and can lag it.**
 
-### Summary LLM (session summaries after disconnect)
+A backend declaring `reasoning_effort` uses the OpenAI Responses API, the only
+surface where a reasoning model can call tools, and where `temperature` is
+rejected outright. Backends without the key stay on Chat Completions, so the
+chain is mixed.
+
+### Sub-agent LLM (extraction, ask_about_content, session summaries, profile regen)
+
+Every single-turn `core.llm` call — not just summaries — runs on this chain:
 
 ```
-Primary:   Ollama Cloud (nemotron-3-super)  →  15s timeout
-Secondary: OpenAI (gpt-4.1-mini)
-Tertiary:  OpenAI (gpt-4.1-nano)
+Primary:   OpenAI (gpt-5.6-luna)        →  60s attempt timeout
+Fallback:  Ollama Cloud (gemma4:31b-cloud)  →  20s attempt timeout
 ```
 
 ### Current Full Stack
 
 | Component | Provider | Model | Plugin |
 |---|---|---|---|
-| LLM (primary) | Ollama Cloud | `nemotron-3-super` | `livekit-agents[openai]` |
-| LLM (fallback 1) | Groq | `openai/gpt-oss-20b` | `livekit-agents[groq]` |
-| LLM (fallback 2) | OpenAI | `gpt-4.1-mini` | `livekit-agents[openai]` |
-| STT | Groq | `whisper-large-v3-turbo` | `livekit-agents[groq]` |
-| TTS | OpenAI | `gpt-4o-mini-tts` (voice: nova) | `livekit-agents[openai]` |
-| VAD | Silero | silero (local) | `livekit-agents[silero]` |
-| Embeddings | ChromaDB | `all-MiniLM-L6-v2` (local) | — |
+| LLM (primary) | OpenAI | `gpt-5.6-luna` (`reasoning_effort: low`) | `livekit-agents[openai]` |
+| LLM (fallback) | Ollama Cloud | `gemma4:31b` | `livekit-agents[openai]` |
+| STT | OpenAI | `gpt-transcribe` | `livekit-agents[openai]` |
+| TTS (primary) | Kokoro (local) | `tts-1` (voice: `af_heart`) | `livekit-agents[openai]`, `base_url` to Kokoros |
+| TTS (fallback) | OpenAI | `gpt-4o-mini-tts` (voice: nova) | `livekit-agents[openai]` |
+| VAD | Silero | silero via livekit-local-inference | bundled AgentSession default |
+| Embeddings | OpenAI | `text-embedding-3-small` (must match kp's producer) | — |
 
 ---
 
@@ -44,13 +51,13 @@ Tertiary:  OpenAI (gpt-4.1-nano)
 - **Env:** `OPENAI_API_KEY`
 - **Tool calling:** Excellent — reliably respects `tool_choice`
 
-### Ollama Cloud (current primary)
+### Ollama Cloud (current fallback)
 - **Plugin:** `livekit-agents[openai]` (uses OpenAI-compatible API)
 - **Base URL:** `https://ollama.com/v1`
 - **Env:** `OLLAMA_API_KEY` (create at https://ollama.com/settings/keys)
 - **Recommended params:** `temperature=0.7`, `max_completion_tokens=512`, `parallel_tool_calls=False`
 - **Available cloud models** (see https://ollama.com/search?c=cloud):
-  - `nemotron-3-super` (120b MoE, 12b active) — **current default**, strong agentic/tool-use, configurable reasoning
+  - `nemotron-3-super` (120b MoE, 12b active) — strong agentic/tool-use, configurable reasoning
   - `nemotron-3-nano` (30b MoE, 3.5b active) — fastest, 1M context, good for low-latency
   - `qwen3.5` (0.8b–122b) — multimodal, vision + thinking
   - `devstral-small-2` (24b) — tool use and code editing
@@ -89,9 +96,9 @@ Tertiary:  OpenAI (gpt-4.1-nano)
 
 ## STT (Speech-to-Text) Options
 
-### Groq STT (current)
+### Groq STT (not current — kept for the documented revert)
 - **Plugin:** `livekit-agents[groq]`
-- **Model:** `whisper-large-v3` (current), `whisper-large-v3-turbo`
+- **Model:** `whisper-large-v3`, `whisper-large-v3-turbo`
 - **Env:** `GROQ_API_KEY`
 - **Setup:** `groq.STT(model="whisper-large-v3-turbo")`
 - **Pros:** Very fast Whisper inference via Groq's hardware
@@ -117,7 +124,7 @@ Tertiary:  OpenAI (gpt-4.1-nano)
 
 ## TTS (Text-to-Speech) Options
 
-### OpenAI TTS (current)
+### OpenAI TTS (current fallback; Kokoro is primary)
 - **Plugin:** `livekit-agents[openai]`
 - **Default model:** `gpt-4o-mini-tts`
 - **Voices:** `ash`, `nova`, `alloy`, `echo`, `fable`, `onyx`, `shimmer`
@@ -178,7 +185,7 @@ AgentSession(
 ```
 Single API key, fast inference, open-source models. Note: Groq free tier TPM limits may be too low for LLM.
 
-### Ollama Cloud + Groq + OpenAI (current)
+### Ollama Cloud + Groq + OpenAI (historical — the pre-gpt-transcribe stack)
 ```python
 AgentSession(
     stt=groq.STT(model="whisper-large-v3-turbo"),

@@ -31,7 +31,7 @@ plugins:
       layout:
         # A. Headline KPIs
         - [sessions-week,    articles-full,     ttft-compliance]
-        - [tool-reliability, fallback-rate,     research-week]
+        - [tool-reliability, fallback-rate]
         # B. Trends + diagnostics
         - [sessions-trend,   sessions-trend,    turns-per-session]
         - [content-trend,    content-trend,     engagement-chain]
@@ -116,14 +116,6 @@ plugins:
             field: pct
             suffix: "% fallback"
 
-        research-week:
-          title: Research sessions
-          db: research
-          query: >
-            SELECT COUNT(*) AS n FROM sessions
-            WHERE TRUE
-            [[ AND created_at >= datetime('now', :date_range) ]]
-          library: metric
           display:
             field: n
             suffix: " sessions"

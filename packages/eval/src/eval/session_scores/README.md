@@ -167,11 +167,25 @@ For development / debugging:
 # Run the unit tests for every scorer module
 uv run pytest tests/eval/ -v
 
-# Run one scorer's tests — these live in tests/agent/test_evaluators.py,
-# one class per scorer (TestWriteGateCompliance, TestPromptInjectionCompliance,
-# TestPIILeakage), not in tests/eval/
+# Coverage is SPLIT across two directories — check the table below before
+# concluding a scorer is untested because one path collected nothing.
 uv run pytest tests/agent/test_evaluators.py -v -k TestWriteGateCompliance
+uv run pytest tests/eval/test_phase1_evaluators.py -v
 ```
+
+Where each module's tests actually live — the split is historical, not
+principled, and the two directories are easy to mistake for one:
+
+| Module | Test file |
+|---|---|
+| `write_gate` | `tests/agent/test_evaluators.py::TestWriteGateCompliance` |
+| `injection` | `tests/agent/test_evaluators.py::TestPromptInjectionCompliance` |
+| `pii` | `tests/agent/test_evaluators.py::TestPIILeakage` |
+| `pii_in_tool_arguments` | `tests/eval/test_phase1_evaluators.py` |
+| `tool_success` | `tests/eval/test_phase1_evaluators.py` |
+| `context_pressure` | `tests/eval/test_phase2_evaluators.py` |
+| `answer_verification` | `tests/eval/test_answer_verification_score.py` |
+| `spoken_faithfulness` | `tests/eval/test_spoken_faithfulness.py` |
 
 Posted scores land on the matching Langfuse trace + `sessions.db`
 `Score` rows. There is no standalone "score one session" CLI — to
