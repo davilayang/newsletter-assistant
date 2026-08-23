@@ -152,11 +152,13 @@ async def judge_spoken_turn(
     """Label each segment of the turn the user actually heard.
 
     Premise = the sub-agent's `claims` ∪ the extraction `narrative` for the
-    same content — the lossy whole-content condensation spoken on every fetch,
-    produced either by the agent's extraction call or precomputed upstream.
-    Both are source-derived; `narrative` may be None, in which case
-    narrative-grounded sentences count `orphan` and the pooled score reads
-    lower. Hypothesis = `segments`, split by the caller so the judge cannot
+    same content — the lossy whole-content condensation the agent speaks after
+    a fetch, produced either by its own extraction call or precomputed
+    upstream. Content under 2,000 characters and a failed narrative call both
+    fall back to the raw source instead, so what arrives here is whatever the
+    fetch tool returned. Both are source-derived; `narrative` may be None, in
+    which case narrative-grounded sentences count `orphan` and the pooled
+    score reads lower. Hypothesis = `segments`, split by the caller so the judge cannot
     quietly choose its own denominator — it labels a fixed list, and the caller
     checks it returned one entry per segment. One call returns the whole list —
     decomposition in one call, not multi-call FActScore.

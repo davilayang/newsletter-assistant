@@ -131,8 +131,10 @@ number. See `packages/eval/src/eval/session_scores/spoken_faithfulness.py`.
 ### Extraction narrative — UNVERIFIED (next)
 
 The lossy whole-content condensation spoken right after a fetch — the
-most-heard surface (it plays on every fetch; drill-down is comparatively
-rare), and the top candidate for extending verification. Grades against the **same** source-faithfulness
+most-heard surface (it plays on nearly every fetch — content under 2,000
+characters and a failed narrative call fall back to raw source instead;
+drill-down is comparatively rare), and the top candidate for extending
+verification. Grades against the **same** source-faithfulness
 reference as the drill-down, so it forces no new reference type. Today it is
 free-prose with no claim-to-source traceability. The cheap path is **not** to
 bolt a judge onto it but to make it **grounded-by-construction** like the
