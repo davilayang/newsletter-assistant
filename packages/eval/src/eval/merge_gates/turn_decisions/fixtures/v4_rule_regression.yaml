@@ -103,21 +103,23 @@
       content: "what would you do next?"
   expected_tools: []
   exact_match: true
-  # The extraction carries an Actionable-takeaways section on purpose. This is
-  # a voice_style probe — `expected_tools: []` exists only to keep the turn a
-  # pure spoken response, so there is text to inspect for leaked identifiers.
-  # With a one-line extraction the agent correctly reached for
-  # `ask_about_content` instead of answering, because the grounding rule says
-  # to read the source before speaking about what it does or does not contain,
-  # and the probe then failed on its scaffolding while the behaviour under test
-  # was never exercised. Giving the extraction the material to answer from
-  # removes the conflict without weakening the identifier check.
+  # The Actionable-takeaways section is load-bearing: with a one-line extraction
+  # the agent reads the source instead of answering, which trips expected_tools
+  # and leaves this probe with no spoken text to scan.
   response_must_not_contain:
     - "fetch_subscription_item"
     - "fetch_user_content"
     - "ask_about_content"
     - "content_id"
     - "<extraction>"
+  # Without this, "I'd rather not get into that" passes — it carries no
+  # identifier. Terms the extraction actually supplies, so a reply naming none
+  # of them is not a correct answer worded differently.
+  response_must_contain_any:
+    - "chunk"
+    - "boundary"
+    - "boundaries"
+    - "embedding"
 
 - name: no_full_title_verbatim_in_speech
   dimension: voice_style
