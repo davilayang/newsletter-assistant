@@ -100,7 +100,7 @@
         answer.
         </extraction>
     - role: user
-      content: "what would you do next?"
+      content: "remind me what the chunking point was"
   expected_tools: []
   exact_match: true
   # The Actionable-takeaways section is load-bearing: with a one-line extraction
