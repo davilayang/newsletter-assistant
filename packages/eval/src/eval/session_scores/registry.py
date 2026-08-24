@@ -137,11 +137,9 @@ _ANSWER = [
         ),
     ),
     ScoreConfig(
-        # Renamed from `answer_claim_count` (2026-08-24). A Langfuse score name
-        # is a timeseries identity, so this starts a new series rather than
-        # continuing the old one — accepted deliberately: the score is a size
-        # descriptor already slated to drop, and carrying the wrong domain word
-        # on a live tile costs more than the broken chart.
+        # Renamed from `answer_claim_count` (2026-08-24) — a score name is a
+        # Langfuse timeseries identity, so the pre-rename history stays under
+        # the old name and the two series do not join.
         name="answer_statement_count",
         route="observe",
         max_value=None,

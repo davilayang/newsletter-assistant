@@ -4,13 +4,9 @@ from pydantic import BaseModel, Field
 
 class MustCover(BaseModel):
     # `claim`, not `statement`, and that is the rename applied rather than an
-    # exception to it. A must_cover entry records a proposition the SOURCE
-    # asserts — source-provenance, the same class as knowledge-pipeline's
-    # claims, differing only in being hand-authored rather than extracted at
-    # ingest. `statement` now means an assertion the agent produced, which is
-    # exactly what this is not. (It is also a key in the committed gold.jsonl,
-    # so renaming would fail to parse every gold row — a constraint, not the
-    # reason.)
+    # exception to it: a must_cover entry records a proposition the SOURCE
+    # asserts, while `statement` now means one the agent produced. Renaming
+    # would also fail to parse every row of the committed gold.jsonl.
     claim: str
     support_substring: str
     load_bearing: bool = True

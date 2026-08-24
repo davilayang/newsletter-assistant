@@ -22,23 +22,15 @@ from core.config import settings
 logger = logging.getLogger(__name__)
 
 # resolve.json schema_versions this adapter understands (kp wiki_index.py
-# _SCHEMA_VERSION). ADD to this set when kp bumps; never narrow it, because
-# `_load_resolve` rejects an unlisted version by returning None for the whole
-# file — wiki recall goes dark with no error and no log. Keeping old versions
-# listed costs nothing and means a kp rollback stays readable.
-#
-# 2 is accepted BEFORE kp emits it, which trades one silent failure for a
-# quieter one: an unlisted version blacks recall out entirely (loud in effect,
-# if not in logs), whereas an accepted-but-unexpected shape can be misread
-# field by field. Only one field is a guess — the user-claims flag below — and
-# it logs when it cannot find either spelling, so the guess announces itself
-# instead of degrading to a plausible False.
+# _SCHEMA_VERSION). ADD on a kp bump; never narrow — `_load_resolve` rejects an
+# unlisted version by returning None for the whole file, so wiki recall goes
+# dark with no error and no log, and a kp rollback would too.
 SUPPORTED_SCHEMA = {1, 2}
 
 # The resolve-entry key carrying "this page includes promoted user claims".
-# v1 spells it `has_derived`. kp's v2 is EXPECTED to spell it `has_user_claims`
-# — expected, not confirmed: at the time of writing kp is still on schema 1 and
-# the string appears nowhere in that repo. Both are read, newest first.
+# v1 spells it `has_derived`; kp's v2 is EXPECTED to spell it `has_user_claims`
+# — expected, not confirmed: kp is still on schema 1 and the string appears
+# nowhere in that repo, which is why `_read_user_claims_flag` logs on a miss.
 _USER_CLAIMS_KEYS = ("has_user_claims", "has_derived")
 
 _FRONTMATTER_DELIMITER = "---"
@@ -132,10 +124,9 @@ def fetch_entity(
             sources=[str(s) for s in _as_list(meta.get("sources"))],
             stale=expected_page_hash is not None
             and expected_page_hash != ent.get("page_hash"),
-            # Lives on the resolve entry, not the .md frontmatter — kp writes
-            # it only when synthesizing the entity index. NA's field (and its
-            # public MCP key) stays `has_derived` whichever spelling arrives,
-            # so external readers of the MCP wiki resource don't break.
+            # Lives on the resolve entry, not the .md frontmatter. NA's field
+            # (and its public MCP key) stays `has_derived` whichever spelling
+            # arrives, so external readers of the wiki resource don't break.
             has_derived=_read_user_claims_flag(ent, entity_id),
             body=body,
             sections=_split_body_sections(body),
@@ -147,12 +138,9 @@ def fetch_entity(
 def _read_user_claims_flag(ent: dict, entity_id: str) -> bool:
     """The entity's "carries promoted user claims" flag, under either spelling.
 
-    Returns False when neither key is present — but logs first, because that is
-    the one way this adapter can be silently wrong rather than silently empty:
-    if kp's schema 2 named the flag something we did not anticipate, every page
-    would report False while looking otherwise healthy, and recall would stop
-    advertising user synthesis with nothing to show for it. A warning here turns
-    that into a grep-able signal.
+    Logs before returning False on a miss: an unanticipated spelling would make
+    every page report False while looking healthy — the one way this adapter can
+    be silently wrong rather than silently empty.
     """
     for key in _USER_CLAIMS_KEYS:
         if key in ent:

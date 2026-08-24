@@ -39,10 +39,8 @@ def build_citable_units(content_md: str) -> list[str]:
 class Statement(BaseModel):
     """One factual assertion the answer makes, with the source units it cites.
 
-    Question-scoped and ephemeral: produced per `ask_about_content` call and
-    written only as telemetry. Deliberately NOT called `Claim` — that word names
-    knowledge-pipeline's durable, content-scoped object, extracted at ingest and
-    accumulated into entity wiki pages. Sharing the word across the two repos
+    Question-scoped and ephemeral. NOT called `Claim`: that names
+    knowledge-pipeline's durable, content-scoped object, and sharing the word
     would flatten an agent-generated assertion into a source-authored one.
     """
 
