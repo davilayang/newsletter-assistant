@@ -20,7 +20,7 @@ def cite_leak(rendered_answer: str) -> bool:
 def hygiene(out: ItemOutput, units: list[str]) -> dict:
     from core.grounding import ContentAnswer
 
-    ca = ContentAnswer(rendered_answer=out.rendered_answer, claims=out.claims)
+    ca = ContentAnswer(rendered_answer=out.rendered_answer, statements=out.statements)
     return answer_stats(ca, units)
 
 
@@ -40,28 +40,28 @@ def _content_words(text: str) -> set[str]:
 
 
 def citation_precision(out: ItemOutput, units: list[str]) -> float:
-    """Per claim, the share of its cited units that share vocabulary with the claim.
+    """Per statement, the share of its cited units that share vocabulary with the statement.
 
-    The recall axis (`index_correctness`) pools citations across claims, so a model
-    that tags every claim with every unit scores a perfect 1.0 there. This axis is
+    The recall axis (`index_correctness`) pools citations across statements, so a model
+    that tags every statement with every unit scores a perfect 1.0 there. This axis is
     what makes that lose: on the 31-item gold, the real run scores 0.51 while the
-    same run with every claim citing every unit scores 0.11, and shifting every
+    same run with every statement citing every unit scores 0.11, and shifting every
     citation by five units scores 0.19. Lexical, so a correct paraphrase citing
     genuinely-different wording scores low too — read it as a relative floor
     against baseline.json, never as an absolute grounding rate.
     """
     unit_words = [_content_words(u) for u in units]
-    per_claim = []
-    for claim in out.claims:
-        words = _content_words(claim.text)
-        cited = [i for i in claim.cited_indices if 0 <= i < len(units)]
+    per_statement = []
+    for statement in out.statements:
+        words = _content_words(statement.text)
+        cited = [i for i in statement.cited_indices if 0 <= i < len(units)]
         if not cited or not words:
             continue
         supported = sum(
             1 for i in cited if len(words & unit_words[i]) >= _MIN_SHARED_WORDS
         )
-        per_claim.append(supported / len(cited))
-    return statistics.fmean(per_claim) if per_claim else 0.0
+        per_statement.append(supported / len(cited))
+    return statistics.fmean(per_statement) if per_statement else 0.0
 
 
 def _gold_units_for(support_substring: str, norm_units: list[str]) -> set[int]:
@@ -72,7 +72,7 @@ def _gold_units_for(support_substring: str, norm_units: list[str]) -> set[int]:
 def index_correctness(out: ItemOutput, gold: GoldItem, units: list[str]) -> dict:
     norm_units = [_norm(u) for u in units]
     cited: set[int] = set()
-    for c in out.claims:
+    for c in out.statements:
         cited.update(i for i in c.cited_indices if 0 <= i < len(units))
     covered = 0
     scoreable = 0
@@ -91,9 +91,9 @@ def index_correctness(out: ItemOutput, gold: GoldItem, units: list[str]) -> dict
         if gold_units & cited:
             covered += 1
     return {
-        "covered_claims": covered,
-        "scoreable_claims": scoreable,
-        "unscoreable_claims": unscoreable,
-        "multi_occurrence_claims": multi,
+        "covered_statements": covered,
+        "scoreable_statements": scoreable,
+        "unscoreable_statements": unscoreable,
+        "multi_occurrence_statements": multi,
         "index_correct_rate": covered / scoreable if scoreable else 0.0,
     }

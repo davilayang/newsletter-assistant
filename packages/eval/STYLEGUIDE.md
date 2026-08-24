@@ -225,17 +225,17 @@ auditable. The second is the one worth holding: for safety-bearing axes
 (prompt injection, exfiltration, write gates), parking, weakening, or deleting
 a case requires an explicit review marker naming the replacement.
 
-## Verdict vocabulary — claim vs answer are different units
+## Verdict vocabulary — statement vs answer are different units
 
-`ground` (claim verdict, ≈ "grounded") and `reject` (claim verdict, ≈
+`ground` (statement verdict, ≈ "grounded") and `reject` (statement verdict, ≈
 `refuse`'s answer-level counterpart) sound like synonyms across the two
 verifiers but are **deliberately left uncoupled** — don't merge them into one
 verdict enum.
-They score different units of analysis: `ground`/`reject` on the claim side
-is a per-claim verdict and carries a leap-type classification plus
+They score different units of analysis: `ground`/`reject` on the statement side
+is a per-statement verdict and carries a leap-type classification plus
 `hedge_quality`, neither of which the per-answer verifier (which produces
 `grounded`/`refuse` on the whole answer) has an analog for. Collapsing the
-two loses that extra structure on the claim side.
+two loses that extra structure on the statement side.
 
 ## Every category needs a README
 

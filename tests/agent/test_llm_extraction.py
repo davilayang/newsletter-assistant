@@ -28,7 +28,7 @@ class TestAskAboutArticle:
     @pytest.mark.asyncio
     async def test_loads_content_and_answers_via_llm(self):
         """ask_about_content should load full content from DB and answer via the LLM."""
-        from core.grounding import Claim, ContentAnswer
+        from core.grounding import ContentAnswer, Statement
 
         mock_cached = MagicMock()
         mock_cached.content_md = "Full article about RAG chunking strategies..."
@@ -37,7 +37,7 @@ class TestAskAboutArticle:
 
         answer = ContentAnswer(
             rendered_answer="RAG chunking uses 800-token windows with 100-token overlap.",
-            claims=[Claim(text="800-token windows", cited_indices=[0])],
+            statements=[Statement(text="800-token windows", cited_indices=[0])],
         )
         mock_sub = AsyncMock(return_value=(answer, MagicMock()))
 

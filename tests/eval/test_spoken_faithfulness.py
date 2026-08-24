@@ -1,10 +1,10 @@
-"""The prose→claims scorer: the join, the aggregation, the scorer.
+"""The prose→statements scorer: the join, the aggregation, the scorer.
 
-The sibling claims→source check asks whether the sub-agent's claims are
+The sibling statements→source check asks whether the sub-agent's statements are
 grounded in the article; this one checks the turn the user actually HEARD
-against those claims — catching drift the main
+against those statements — catching drift the main
 agent introduces when it rephrases the tool result before TTS. These cover the
-deterministic parts (joining a claims row to its spoken turn, the score math,
+deterministic parts (joining a statements row to its spoken turn, the score math,
 the end-to-end scorer with a stubbed judge); the judge LLM call is exercised
 separately.
 """
@@ -26,7 +26,7 @@ def _call_row(rendered: str):
     import json
 
     return SimpleNamespace(
-        output=json.dumps({"claims": [], "rendered_answer": rendered}),
+        output=json.dumps({"statements": [], "rendered_answer": rendered}),
         content="[0] unit0",
         instruction="ctx\n\nQuestion: q",
     )
@@ -92,7 +92,7 @@ def test_answer_never_spoken_yields_no_turn():
 
 def test_each_call_joins_to_its_own_turn():
     # Two drill-downs in one session: the rendered_answer string is what tells
-    # them apart, so each claims row must reach the turn that delivered IT.
+    # them apart, so each statements row must reach the turn that delivered IT.
     events = [
         _event(1, "tool_call", ref=7),
         _event(2, "tool_result", ref=7),
@@ -112,7 +112,7 @@ def test_each_call_joins_to_its_own_turn():
 
 def test_spoken_faithful_is_the_entailed_fraction():
     # One score, two failure modes: an orphan (ungrounded addition) and a
-    # distortion (overstated claim) both pull it down, so 2 clean of 4 = 0.5.
+    # distortion (overstated statement) both pull it down, so 2 clean of 4 = 0.5.
     labels = ["entailed", "entailed", "distorted", "orphan"]
     assert aggregate_spoken(labels) == {"spoken_faithful": 0.5}
 
@@ -192,7 +192,7 @@ def _fixture_session(db_path, *, rendered="Rendered answer.", spoken="Spoken ans
         content="[0] unit0",
         output=json.dumps(
             {
-                "claims": [{"text": "A claim.", "cited_indices": [0]}],
+                "statements": [{"text": "A statement.", "cited_indices": [0]}],
                 "rendered_answer": rendered,
             }
         ),
@@ -203,7 +203,7 @@ def _fixture_session(db_path, *, rendered="Rendered answer.", spoken="Spoken ans
 
 def test_scorer_pools_the_judged_turn_into_one_score(tmp_path, monkeypatch):
     # End-to-end over a real fixture DB with a stubbed judge: the scorer must
-    # find the spoken turn for the claims row, get it labelled, and pool the
+    # find the spoken turn for the statements row, get it labelled, and pool the
     # labels into the single posted score (3 of 4 sentences clean → 0.75).
     import eval.session_scores.spoken_faithfulness as mod
 
@@ -212,7 +212,7 @@ def test_scorer_pools_the_judged_turn_into_one_score(tmp_path, monkeypatch):
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="One. Two. Three. Four.")
 
-    async def fake_judge(claims, narrative, segments, **kw):
+    async def fake_judge(statements, narrative, segments, **kw):
         labels = ["entailed", "entailed", "entailed", "orphan"]
         return SpokenTurnVerdict(
             sentences=[
@@ -234,8 +234,8 @@ def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
 
     seen = {}
 
-    async def fake_judge(claims, narrative, segments, **kw):
-        seen.update(claims=claims, narrative=narrative, segments=segments)
+    async def fake_judge(statements, narrative, segments, **kw):
+        seen.update(statements=statements, narrative=narrative, segments=segments)
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence=seg, label="entailed") for seg in segments
@@ -248,7 +248,7 @@ def _run_with_captured_judge(db, monkeypatch, session="s-spoken"):
 
 
 def test_judge_premise_includes_the_extraction_narrative(tmp_path, monkeypatch):
-    # The claims alone are too narrow a premise: a sentence the agent took from
+    # The statements alone are too narrow a premise: a sentence the agent took from
     # the extraction narrative is grounded, not invented. Without the narrative in the
     # premise it would be labelled orphan and the score would measure noise.
     db = tmp_path / "sessions.db"
@@ -259,7 +259,7 @@ def test_judge_premise_includes_the_extraction_narrative(tmp_path, monkeypatch):
 
 def test_scores_without_an_extraction_narrative(tmp_path, monkeypatch):
     # Content never fetched in this session (resumed discussion, direct ask):
-    # narrative retrieval finds nothing, and the turn is still judged claims-only
+    # narrative retrieval finds nothing, and the turn is still judged statements-only
     # rather than dropped.
     import json
 
@@ -287,7 +287,7 @@ def test_scores_without_an_extraction_narrative(tmp_path, monkeypatch):
         content="[0] unit0",
         output=json.dumps(
             {
-                "claims": [{"text": "A claim.", "cited_indices": [0]}],
+                "statements": [{"text": "A statement.", "cited_indices": [0]}],
                 "rendered_answer": "Rendered answer.",
             }
         ),
@@ -301,7 +301,7 @@ def test_scores_without_an_extraction_narrative(tmp_path, monkeypatch):
 
 def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
     # A repeated question can return byte-identical answer text twice. The join
-    # is on that text, so without consuming each tool call once both claims rows
+    # is on that text, so without consuming each tool call once both statements rows
     # bind to the FIRST call: the second delivery is never checked and the first
     # is counted twice. Each row must reach its own spoken turn.
     import json
@@ -334,7 +334,7 @@ def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
             content="[0] unit0",
             output=json.dumps(
                 {
-                    "claims": [{"text": "A claim.", "cited_indices": [0]}],
+                    "statements": [{"text": "A statement.", "cited_indices": [0]}],
                     "rendered_answer": "Same rendered answer.",
                 }
             ),
@@ -344,7 +344,7 @@ def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
 
     judged: list[str] = []
 
-    async def fake_judge(claims, narrative, segments, **kw):
+    async def fake_judge(statements, narrative, segments, **kw):
         judged.append(" ".join(segments))
         return SpokenTurnVerdict(
             sentences=[
@@ -357,7 +357,7 @@ def test_repeated_question_scores_both_deliveries(tmp_path, monkeypatch):
     assert judged == ["First delivery.", "Second delivery."]
 
 
-def _drilldown(db, session, *, content_id, claim, rendered, spoken):
+def _drilldown(db, session, *, content_id, statement, rendered, spoken):
     """One ask_about_content turn on `content_id`, written through the store."""
     import json
 
@@ -382,7 +382,7 @@ def _drilldown(db, session, *, content_id, claim, rendered, spoken):
         content="[0] unit0",
         output=json.dumps(
             {
-                "claims": [{"text": claim, "cited_indices": [0]}],
+                "statements": [{"text": statement, "cited_indices": [0]}],
                 "rendered_answer": rendered,
             }
         ),
@@ -394,7 +394,7 @@ def _drilldown(db, session, *, content_id, claim, rendered, spoken):
 def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatch):
     # Ask three questions about one article and the later answers keep referring
     # back to what the earlier ones established. Judged against only its own
-    # call's claims, that carried-forward sentence is `orphan` by construction —
+    # call's statements, that carried-forward sentence is `orphan` by construction —
     # a false-positive class that grows with exactly the multi-turn discussion
     # the product wants. The premise is the union over the same content_id.
     import eval.session_scores.spoken_faithfulness as mod
@@ -408,7 +408,7 @@ def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatc
         db,
         "s-union",
         content_id="kp_queue::abc",
-        claim="Retrieval is chunk-based.",
+        statement="Retrieval is chunk-based.",
         rendered="Answer one.",
         spoken="First delivery.",
     )
@@ -416,15 +416,15 @@ def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatc
         db,
         "s-union",
         content_id="kp_queue::abc",
-        claim="Chunk size is 320 words.",
+        statement="Chunk size is 320 words.",
         rendered="Answer two.",
         spoken="Second delivery.",
     )
 
     premises: list[list[str]] = []
 
-    async def fake_judge(claims, narrative, segments, **kw):
-        premises.append(claims)
+    async def fake_judge(statements, narrative, segments, **kw):
+        premises.append(statements)
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence=seg, label="entailed") for seg in segments
@@ -437,7 +437,7 @@ def test_premise_carries_earlier_claims_on_the_same_content(tmp_path, monkeypatc
 
 
 def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
-    # The union is per-content_id, not per-session: claims from a DIFFERENT
+    # The union is per-content_id, not per-session: statements from a DIFFERENT
     # article must not ground this turn, or the score stops being able to see a
     # cross-article confusion at all.
     import eval.session_scores.spoken_faithfulness as mod
@@ -451,7 +451,7 @@ def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
         db,
         "s-two",
         content_id="kp_queue::aaa",
-        claim="Article A says X.",
+        statement="Article A says X.",
         rendered="Answer A.",
         spoken="Delivery A.",
     )
@@ -459,15 +459,15 @@ def test_premise_excludes_claims_about_other_content(tmp_path, monkeypatch):
         db,
         "s-two",
         content_id="kp_queue::bbb",
-        claim="Article B says Y.",
+        statement="Article B says Y.",
         rendered="Answer B.",
         spoken="Delivery B.",
     )
 
     premises: list[list[str]] = []
 
-    async def fake_judge(claims, narrative, segments, **kw):
-        premises.append(claims)
+    async def fake_judge(statements, narrative, segments, **kw):
+        premises.append(statements)
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence=seg, label="entailed") for seg in segments
@@ -492,7 +492,7 @@ def test_judge_omitting_a_sentence_cannot_raise_the_score(tmp_path, monkeypatch)
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="Grounded one. Grounded two. Invented three.")
 
-    async def lazy_judge(claims, narrative, segments, **kw):
+    async def lazy_judge(statements, narrative, segments, **kw):
         return SpokenTurnVerdict(
             sentences=[SpokenSentence(sentence="Grounded one.", label="entailed")]
         )
@@ -524,14 +524,14 @@ def test_a_judge_outage_suppresses_the_score_rather_than_posting_a_survivor(
             db,
             "s-outage",
             content_id="kp_queue::abc",
-            claim=f"Claim {n}.",
+            statement=f"Statement {n}.",
             rendered=f"Answer {n}.",
             spoken=f"Delivery {n}.",
         )
 
     calls = {"n": 0}
 
-    async def flaky_judge(claims, narrative, segments, **kw):
+    async def flaky_judge(statements, narrative, segments, **kw):
         calls["n"] += 1
         if calls["n"] == 2:
             raise RuntimeError("529 overloaded")
@@ -563,7 +563,7 @@ def test_the_verdict_is_readable_back_after_the_run(tmp_path, monkeypatch):
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="Grounded one. Invented two.")
 
-    async def fake_judge(claims, narrative, segments, **kw):
+    async def fake_judge(statements, narrative, segments, **kw):
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence="Grounded one.", label="entailed"),
@@ -593,7 +593,7 @@ def test_labels_attached_to_the_wrong_segments_fail_the_turn(tmp_path, monkeypat
     db = tmp_path / "sessions.db"
     _fixture_session(db, spoken="Grounded one. Invented two.")
 
-    async def misaligned_judge(claims, narrative, segments, **kw):
+    async def misaligned_judge(statements, narrative, segments, **kw):
         return SpokenTurnVerdict(
             sentences=[
                 SpokenSentence(sentence="Invented two.", label="entailed"),
@@ -609,7 +609,7 @@ def test_coach_turn_is_not_mistaken_for_the_spoken_answer():
     # The apply-coaching sub-agent speaks in the same session and its messages
     # land in the same timeline (tagged `agent="coach"`). If the drill-down
     # answer was interrupted, the next assistant message may be the coach's —
-    # judging that text against this call's claims would score the wrong
+    # judging that text against this call's statements would score the wrong
     # utterance entirely.
     events = [
         _event(1, "tool_call", ref=7),

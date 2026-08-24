@@ -6,6 +6,7 @@
 # the adapter's `_wiki_dir` seam at it — no network, no kp import.
 
 import json
+import logging
 
 from pathlib import Path
 
@@ -155,11 +156,26 @@ def test_load_resolve_unset_dir_returns_none(
 def test_load_resolve_unsupported_schema_returns_none(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # FM3: kp bumped resolve.json schema; refuse to guess the new shape.
-    resolve = {"schema_version": 2, "aliases": {}, "entities": {}}
+    # FM3: kp bumped resolve.json past what this adapter reads; refuse to guess
+    # the new shape. Version 3 stands in for "some future bump" — 1 and 2 are
+    # both understood, so neither can carry this guard.
+    resolve = {"schema_version": 3, "aliases": {}, "entities": {}}
     wiki = _build_wiki(tmp_path, resolve=resolve)
     monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
     assert wiki_pages._load_resolve() is None
+
+
+def test_load_resolve_accepts_schema_version_two(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # knowledge-pipeline bumps resolve.json to 2 when it renames the derived-
+    # claim flag. Rejecting 2 blacks out wiki recall entirely — silently, since
+    # _load_resolve returns None rather than raising — so this adapter must
+    # already accept it before that pipeline change deploys.
+    resolve = {"schema_version": 2, "aliases": {}, "entities": {}}
+    wiki = _build_wiki(tmp_path, resolve=resolve)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+    assert wiki_pages._load_resolve() == resolve
 
 
 # ── malformed-input guards (never raise, always degrade to None) ──────────────
@@ -278,6 +294,57 @@ def test_fetch_entity_surfaces_has_derived_true(
     # notes" as user synthesis, typed-separate from Reported/Opinion
     # (framing §7).
     wiki = _build_derived_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    page = wiki_pages.fetch_entity("e_ah")
+    assert page is not None
+    assert page.has_derived is True
+
+
+def test_fetch_entity_warns_when_no_user_claims_key_is_recognised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The one way this adapter can be silently WRONG rather than silently empty.
+    # knowledge-pipeline's schema 2 is expected to spell the flag
+    # `has_user_claims`, but that is unconfirmed — kp is still on schema 1. If it
+    # ships a third spelling, every page would report no promoted user claims
+    # while looking otherwise healthy, and recall would quietly stop advertising
+    # user synthesis. The page must still serve (a missing flag is not a reason
+    # to lose wiki recall), but it must say so in the log.
+    wiki = _build_derived_wiki(tmp_path)
+    resolve_path = wiki / "_index" / "resolve.json"
+    resolve = json.loads(resolve_path.read_text(encoding="utf-8"))
+    resolve["schema_version"] = 2
+    del resolve["entities"]["e_ah"]["has_derived"]
+    resolve["entities"]["e_ah"][
+        "has_promoted_notes"
+    ] = True  # a spelling we did not anticipate
+    resolve_path.write_text(json.dumps(resolve), encoding="utf-8")
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    with caplog.at_level(logging.WARNING):
+        page = wiki_pages.fetch_entity("e_ah")
+
+    assert page is not None  # still serves the page
+    assert page.has_derived is False  # honest about what it could not read
+    assert "e_ah" in caplog.text and "user-claims" in caplog.text
+
+
+def test_fetch_entity_reads_v2_has_user_claims_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # knowledge-pipeline's schema_version 2 renames the resolve.json flag
+    # `has_derived` -> `has_user_claims`. NA keeps its own field and its public
+    # MCP key named `has_derived`, and reads whichever key the sidecar carries,
+    # so a v2 page still advertises its user-authored synthesis instead of
+    # silently reading as source-only.
+    wiki = _build_derived_wiki(tmp_path)
+    resolve_path = wiki / "_index" / "resolve.json"
+    resolve = json.loads(resolve_path.read_text(encoding="utf-8"))
+    resolve["schema_version"] = 2
+    del resolve["entities"]["e_ah"]["has_derived"]
+    resolve["entities"]["e_ah"]["has_user_claims"] = True
+    resolve_path.write_text(json.dumps(resolve), encoding="utf-8")
     monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
 
     page = wiki_pages.fetch_entity("e_ah")

@@ -71,7 +71,7 @@ provenance-class check (is the tie-back grounded or invented?); see
 
 `ask_about_content` is the one path with a checkable substrate. It fires when the
 user pushes past the extraction narrative for specifics (quotes, numbers, named examples,
-tradeoffs) — the moment the agent makes *fresh, specific* factual claims at answer
+tradeoffs) — the moment the agent makes *fresh, specific* factual statements at answer
 time, which is where grounding can fail.
 
 1. **User raises a question** the extraction narrative can't answer, so the agent
@@ -79,32 +79,32 @@ time, which is where grounding can fail.
 2. **Agent invokes `ask_about_content`** with the `content_id` and the question.
 3. **The tool loads the full source** and chops it into small **citable units**,
    numbered `[0] … [1] …` (the only legal citation handles).
-4. **One structured LLM call** returns a `ContentAnswer` — a list of `claims`
+4. **One structured LLM call** returns a `ContentAnswer` — a list of `statements`
    (each citing source indices) generated **before** the spoken reply, so the
-   reply is a projection of already-cited claims ("grounding by construction"),
+   reply is a projection of already-cited statements ("grounding by construction"),
    plus the `rendered_answer` prose.
-5. **The tool speaks only `rendered_answer`.** The claims and their citation
+5. **The tool speaks only `rendered_answer`.** The statements and their citation
    indices are traced for verification, never spoken.
 
-Claims committed to source indices *before* the answer is what makes the response
+Statements committed to source indices *before* the answer is what makes the response
 checkable at all. See `approaches.md` for the mechanism, `evaluations.md` for why
 this shape beat the alternatives.
 
 **How the check runs:** deterministic structural checks run live and observe-only
 (uncited / dangling / marker-leak — cheap, always-on). The semantic check — is the
-claim actually *true* against the source — is an LLM judge (`claude-sonnet-5`,
+statement actually *true* against the source — is an LLM judge (`claude-sonnet-5`,
 cross-family to the agent's own model) that runs **after** each session and posts
 an over-time trust metric to Langfuse. It does **not** gate or hedge the spoken
 answer (an in-hot-path gate was built, then paused for no useful live signal). The
-judge was calibrated against a 100-claim human gold — it catches 15/16
+judge was calibrated against a 100-statement human gold — it catches 15/16
 fabrications with zero waved through as fact (`evaluations.md` E10).
 
-That judge checks only `claims → source` — whether the claims are true. It never
+That judge checks only `statements → source` — whether the statements are true. It never
 reads the spoken `rendered_answer`, so a second, separate post-session check
 (`spoken_faithful`, shipped 2026-08-10) asks whether what the user actually
-*heard* still matches those claims: the main agent rephrases the tool result
+*heard* still matches those statements: the main agent rephrases the tool result
 before TTS, and that rephrasing can add unsupported material or overstate a
-covered claim. `spoken_faithful` ships **observe-only, uncalibrated** — no
+covered statement. `spoken_faithful` ships **observe-only, uncalibrated** — no
 human gold has judged it yet, so read it as a trend signal, not a trust
 number. See `packages/eval/src/eval/session_scores/spoken_faithfulness.py`.
 
@@ -136,10 +136,11 @@ characters and a failed narrative call fall back to raw source instead;
 drill-down is comparatively rare), and the top candidate for extending
 verification. Grades against the **same** source-faithfulness
 reference as the drill-down, so it forces no new reference type. Today it is
-free-prose with no claim-to-source traceability. The cheap path is **not** to
+free-prose with no statement-to-source traceability. The cheap path is **not** to
 bolt a judge onto it but to make it **grounded-by-construction** like the
-drill-down (claims-first, cite-before-speak), so there's less to verify. The
-upstream KP extractor already carries this gap: ~93% claim-level grounding at
+drill-down (statements-first, cite-before-speak), so there's less to verify. The
+upstream KP extractor already carries this gap (KP's own durable, content-scoped
+`claim` object, distinct from NA's ephemeral per-answer `Statement`): ~93% claim-level grounding at
 baseline with fact-slot hallucinations from training-data priors, and a written
 but un-built "citation-in-schema" mitigation (`open-problems.md`).
 

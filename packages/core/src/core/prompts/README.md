@@ -78,16 +78,23 @@ Versioned markdown prompts shared across the OS. Five families today:
   `packages/eval/src/eval/grader_validation/verifier/` eval so it scores the
   prompt production ships. Labels: `v3` (default —
   `rendered_answer` is a SHORT on-question projection built only from the cited
-  `claims` with no `[i]` markers in speech, and each claim is ONE atomic fact so
+  `statements` with no `[i]` markers in speech, and each statement is ONE atomic fact so
   the grounding judge scores facts in isolation), `v2` (same projection but
-  bundles claims "one per main point" — kept for A/B), and `base_v1` (older
+  bundles statements "one per main point" — kept for A/B), and `base_v1` (older
   free-narrative shape that leaked `[i]` markers into the spoken reply — kept for
-  A/B). Settings field
+  A/B). `v2` and `base_v1` are unchanged on disk since the `core.grounding.Claim` →
+  `Statement` rename, so their prose still names a `claims` field the schema no longer
+  has. Their citations do not vanish — `call_structured` binds the live schema, so the
+  model emits `statements` whatever the prose calls them (verified 2026-08-24 through
+  the production path) — but every rule in them that reasons about "claims" points at a
+  name the schema does not use, and the effect on answer quality is unmeasured. Their
+  design-notes headers carry that warning rather than being rewritten; read them as the
+  historical record of each shape, not as maintained A/B arms. Settings field
   `ask_about_content_prompt_label`. The body carries both the source-only
   answering guidance AND the structured-emission tail (numbered `[i]` lines,
-  fill `rendered_answer`, list atomic cited `claims`) — the tool always returns
+  fill `rendered_answer`, list atomic cited `statements`) — the tool always returns
   that structured `ContentAnswer`; the voice agent speaks only `rendered_answer`
-  while claims/indices go to Langfuse tracing.
+  while statements/indices go to Langfuse tracing.
 
 
 ## Where an instruction belongs: tool description or main prompt

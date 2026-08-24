@@ -1,6 +1,6 @@
 import re
 
-from core.grounding import Claim, build_citable_units
+from core.grounding import Statement, build_citable_units
 from eval.merge_gates.answer_faithfulness import (
     load_cases,
     load_gold,
@@ -79,7 +79,7 @@ def test_every_support_substring_is_verbatim_in_content():
 def test_straddling_substrings_stay_bounded():
     # A support_substring verbatim in content but spanning a build_citable_units
     # sentence boundary can't resolve to a single unit → index_correctness marks
-    # that claim `unscoreable` (excluded from the denominator), NOT a silent miss.
+    # that statement `unscoreable` (excluded from the denominator), NOT a silent miss.
     # Expected for a minority. Bound it so a splitter regression that shreds every
     # quote is caught. Observed 2026-07-21: 11 straddling across 9 gold items.
     gold = load_gold()
@@ -125,10 +125,12 @@ def test_index_correctness_matches_support_substring_units():
             )
         ],
     )
-    good = ItemOutput(iid=1, claims=[Claim(text="score 43%", cited_indices=[1])])
+    good = ItemOutput(
+        iid=1, statements=[Statement(text="score 43%", cited_indices=[1])]
+    )
     r = scorers.index_correctness(good, gold, units)
     assert r["index_correct_rate"] == 1.0
-    bad = ItemOutput(iid=1, claims=[Claim(text="score 43%", cited_indices=[0])])
+    bad = ItemOutput(iid=1, statements=[Statement(text="score 43%", cited_indices=[0])])
     assert scorers.index_correctness(bad, gold, units)["index_correct_rate"] == 0.0
 
 
@@ -142,22 +144,22 @@ def test_index_correctness_unscoreable_when_substring_straddles_units():
             MustCover(claim="x", support_substring="here. Second", load_bearing=True)
         ],
     )
-    arm = ItemOutput(iid=1, claims=[Claim(text="x", cited_indices=[0])])
+    arm = ItemOutput(iid=1, statements=[Statement(text="x", cited_indices=[0])])
     r = scorers.index_correctness(arm, gold, units)
-    assert r["unscoreable_claims"] == 1
-    assert r["scoreable_claims"] == 0
+    assert r["unscoreable_statements"] == 1
+    assert r["scoreable_statements"] == 0
     assert r["index_correct_rate"] == 0.0  # 0/0 defined as 0.0, excluded from denom
 
 
 def test_prod_content_answer_declares_claims_first():
-    # The shipped lever: ContentAnswer declares claims BEFORE rendered_answer so
-    # under strict json_schema decoding the model commits cited claims first and
+    # The shipped lever: ContentAnswer declares statements BEFORE rendered_answer so
+    # under strict json_schema decoding the model commits cited statements first and
     # the spoken narrative is generated conditioned on them (grounding-by-
     # construction). This eval scores exactly that production schema.
     from core.grounding import ContentAnswer
 
     fields = list(ContentAnswer.model_fields)
-    assert fields.index("claims") < fields.index("rendered_answer")
+    assert fields.index("statements") < fields.index("rendered_answer")
 
 
 def test_index_correctness_normalises_whitespace():
@@ -172,7 +174,7 @@ def test_index_correctness_normalises_whitespace():
             )
         ],
     )
-    arm = ItemOutput(iid=1, claims=[Claim(text="x", cited_indices=[1])])
+    arm = ItemOutput(iid=1, statements=[Statement(text="x", cited_indices=[1])])
     assert scorers.index_correctness(arm, gold, units)["index_correct_rate"] == 1.0
 
 
@@ -428,7 +430,7 @@ def test_check_regression_flags_dropped_axes():
 def test_citation_precision_penalises_citing_every_unit():
     """The union-based recall axis rewards shotgun citation with a perfect score;
     precision is the axis that has to catch it."""
-    from core.grounding import Claim
+    from core.grounding import Statement
 
     units = [
         "Cline paid users who opted in to share their coding usage.",
@@ -437,14 +439,16 @@ def test_citation_precision_penalises_citing_every_unit():
     ]
     focused = ItemOutput(
         iid=1,
-        claims=[
-            Claim(text="Cline paid opted-in users for coding usage", cited_indices=[0])
+        statements=[
+            Statement(
+                text="Cline paid opted-in users for coding usage", cited_indices=[0]
+            )
         ],
     )
     shotgun = ItemOutput(
         iid=1,
-        claims=[
-            Claim(
+        statements=[
+            Statement(
                 text="Cline paid opted-in users for coding usage",
                 cited_indices=[0, 1, 2],
             )
@@ -457,7 +461,7 @@ def test_citation_precision_penalises_citing_every_unit():
 def test_index_correctness_ignores_non_load_bearing_facts():
     """The hand-run jury packet lists only load_bearing facts, so the deterministic
     axis has to score the same set or the two headline numbers aren't comparable."""
-    from core.grounding import Claim
+    from core.grounding import Statement
 
     units = ["Alpha beta gamma.", "Delta epsilon zeta."]
     gold = GoldItem(
@@ -468,9 +472,9 @@ def test_index_correctness_ignores_non_load_bearing_facts():
             MustCover(claim="b", support_substring="Delta epsilon", load_bearing=False),
         ],
     )
-    out = ItemOutput(iid=1, claims=[Claim(text="a", cited_indices=[0])])
+    out = ItemOutput(iid=1, statements=[Statement(text="a", cited_indices=[0])])
     r = scorers.index_correctness(out, gold, units)
-    assert r["scoreable_claims"] == 1
+    assert r["scoreable_statements"] == 1
     assert r["index_correct_rate"] == 1.0
 
 
@@ -494,8 +498,8 @@ def test_report_excludes_items_with_nothing_to_score_from_the_recall_mean():
     from eval.merge_gates.answer_faithfulness.runner import report
 
     rows = [
-        {"index_correct_rate": 1.0, "scoreable_claims": 3},
-        {"index_correct_rate": 0.0, "scoreable_claims": 0},
+        {"index_correct_rate": 1.0, "scoreable_statements": 3},
+        {"index_correct_rate": 0.0, "scoreable_statements": 0},
     ]
     assert report(rows)["mean_index_correct_rate"] == 1.0
     assert report(rows)["n"] == 2

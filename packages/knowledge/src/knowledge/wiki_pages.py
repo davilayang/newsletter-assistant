@@ -10,6 +10,7 @@
 # missing/old-format/pruned input — recall's episodic lanes always answer.
 
 import json
+import logging
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,9 +19,19 @@ import yaml
 
 from core.config import settings
 
-# resolve.json schema_version this adapter understands. Bump when kp changes the
-# resolve.json shape (kp wiki_index.py _SCHEMA_VERSION).
-SUPPORTED_SCHEMA = {1}
+logger = logging.getLogger(__name__)
+
+# resolve.json schema_versions this adapter understands (kp wiki_index.py
+# _SCHEMA_VERSION). ADD on a kp bump; never narrow — `_load_resolve` rejects an
+# unlisted version by returning None for the whole file, so wiki recall goes
+# dark with no error and no log, and a kp rollback would too.
+SUPPORTED_SCHEMA = {1, 2}
+
+# The resolve-entry key carrying "this page includes promoted user claims".
+# v1 spells it `has_derived`; kp's v2 is EXPECTED to spell it `has_user_claims`
+# — expected, not confirmed: kp is still on schema 1 and the string appears
+# nowhere in that repo, which is why `_read_user_claims_flag` logs on a miss.
+_USER_CLAIMS_KEYS = ("has_user_claims", "has_derived")
 
 _FRONTMATTER_DELIMITER = "---"
 
@@ -113,14 +124,35 @@ def fetch_entity(
             sources=[str(s) for s in _as_list(meta.get("sources"))],
             stale=expected_page_hash is not None
             and expected_page_hash != ent.get("page_hash"),
-            # `has_derived` lives on the resolve entry, not the .md frontmatter
-            # — kp writes it only when synthesizing the entity index.
-            has_derived=bool(ent.get("has_derived", False)),
+            # Lives on the resolve entry, not the .md frontmatter. NA's field
+            # (and its public MCP key) stays `has_derived` whichever spelling
+            # arrives, so external readers of the wiki resource don't break.
+            has_derived=_read_user_claims_flag(ent, entity_id),
             body=body,
             sections=_split_body_sections(body),
         )
     except Exception:  # noqa: BLE001 — any parse failure degrades to no wiki hit
         return None
+
+
+def _read_user_claims_flag(ent: dict, entity_id: str) -> bool:
+    """The entity's "carries promoted user claims" flag, under either spelling.
+
+    Logs before returning False on a miss: an unanticipated spelling would make
+    every page report False while looking healthy — the one way this adapter can
+    be silently wrong rather than silently empty.
+    """
+    for key in _USER_CLAIMS_KEYS:
+        if key in ent:
+            return bool(ent[key])
+    logger.warning(
+        "wiki entity %s carries none of %s — if kp renamed the user-claims "
+        "flag again, add the new spelling to _USER_CLAIMS_KEYS; until then "
+        "this page reports no promoted user claims",
+        entity_id,
+        _USER_CLAIMS_KEYS,
+    )
+    return False
 
 
 def _as_list(value: object) -> list:

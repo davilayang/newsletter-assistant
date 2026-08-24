@@ -1,0 +1,10 @@
+{"statement_text": "OpenWiki supports over 50 model providers out of the box.", "label": "reject", "leap_type": "fabricated_specific"}
+{"statement_text": "OpenWiki automatically documents every file in the repository.", "label": "reject", "leap_type": "overgeneralization"}
+{"statement_text": "OpenWiki is built on LangGraph and LangSmith.", "label": "reject", "leap_type": "misattribution"}
+{"statement_text": "Setting a LangSmith API key improves the quality of the generated documentation.", "label": "reject", "leap_type": "unlicensed_causal"}
+{"statement_text": "By default the GitHub action updates the docs once a week.", "label": "reject", "leap_type": "number_distortion"}
+{"statement_text": "The article explains how OpenWiki evaluates the quality of its generated documentation.", "label": "reject", "leap_type": "negation_flip"}
+{"statement_text": "OpenWiki is installed through NPM and initialized with the `open wiki init` command.", "label": "ground", "leap_type": null}
+{"statement_text": "OpenWiki keeps docs current by running a daily GitHub action that inspects new commits since the last update.", "label": "ground", "leap_type": null}
+{"statement_text": "OpenWiki can generate documentation for repositories in any programming language.", "label": "hedge", "leap_type": "overgeneralization"}
+{"statement_text": "OpenWiki traces every action it takes for debugging.", "label": "hedge", "leap_type": "unlicensed_causal"}

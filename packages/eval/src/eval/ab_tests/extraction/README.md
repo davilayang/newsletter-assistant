@@ -57,7 +57,7 @@ card-quality axes without a documented reason.
 - Whether the shipped `ask_about_content` answer shape is grounded —
   that is `eval.merge_gates.answer_faithfulness` (regression floor vs a
   committed `baseline.json`, a **regression-floor** surface) and
-  `eval.grader_validation.claim_faithfulness` (claim-level
+  `eval.grader_validation.statement_faithfulness` (statement-level
   fabrication/overstatement gold, a **grader-validation** surface) —
   different roles, different categories, neither lives here.
 - Tool selection or response-text regressions on other prompts — that's

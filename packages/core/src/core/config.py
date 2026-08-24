@@ -189,7 +189,13 @@ class Settings(BaseSettings):
             "Picks which file in "
             "`packages/core/src/core/prompts/ask_about_content/` the "
             "`ask_about_content` tool loads as its source-only base instruction "
-            "(`compose_answer_instruction`)."
+            "(`compose_answer_instruction`). Only `v3` is maintained: `v2` and "
+            "`base_v1` still describe a field named `claims`, which the answer "
+            "schema renamed to `statements`. Their citations do not vanish — "
+            "structured output binds the live schema, so the model emits "
+            "`statements` regardless — but every rule in them that reasons about "
+            '"claims" points at a name the schema no longer uses, and the effect '
+            "on answer quality is unmeasured."
         ),
     )
 

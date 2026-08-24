@@ -16,6 +16,18 @@ citation / judge / card). When a decision changes, **update the Notion row first
 then re-aggregate here. Status vocabulary (from the DB): **Active** (in force),
 **Pending** (agreed, not yet enforced), **Reversed**, **Superseded**.
 
+**Vocabulary note:** the per-answer object `ask_about_content` produces was renamed
+in code from `Claim` to `Statement` (`core.grounding.Claim` → `Statement`,
+`ContentAnswer.claims` → `.statements`). The word "claim" already names
+knowledge-pipeline's durable, content-scoped object — one factual statement a
+source document makes, extracted at ingest whether or not anyone asks, and
+permanently accumulated into entity wiki pages. This repo's object is the
+opposite: ephemeral and question-scoped, generated fresh per `ask_about_content`
+call and never stored past the session. This doc's prose uses the current name,
+`statement`; the bracketed Notion decision titles below (e.g. "claims-first over
+answer-first") are unchanged, since they were written under the old name and are
+quoted, not translated.
+
 ## Decision lineage
 
 The load-bearing arcs — the reversals and retirements are the story, not noise.
@@ -50,15 +62,15 @@ clause](https://app.notion.com/36fd130d61318170811cdf02fb0c2cb5), 2026-05-29). T
 answer then went structured — and an eval **reversed** the ambitious bet: the 3-call
 recall-max pipeline fabricated 5–7× more, so it was cut to a **constrained single
 call** ([answer-architecture reversal](https://app.notion.com/3a3d130d6131819289bcd594b1a76bd6),
-2026-07-20). The load-bearing mechanism is the **claims-first shape** — claims
+2026-07-20). The load-bearing mechanism is the **statements-first shape** — statements
 committed to source indices *before* the spoken prose, so the prose is a projection
-of already-cited claims ([claims-first over answer-first](https://app.notion.com/3a4d130d61318167932fe7617b002715),
+of already-cited statements ([claims-first over answer-first](https://app.notion.com/3a4d130d61318167932fe7617b002715),
 2026-07-21). *Live model is `gpt-4.1-mini`; the eval recommended a `gpt-5`-family
 upgrade — a separate, not-yet-shipped follow-up.*
 
-### 2. Citation contract — *what do claims point at?*
+### 2. Citation contract — *what do statements point at?*
 
-Claims cite **numbered source units by index**, chosen over brittle verbatim-quote
+Statements cite **numbered source units by index**, chosen over brittle verbatim-quote
 matching (fabrication-prone, and it fails on near-punctuation-free transcripts)
 ([cite-by-index + verify](https://app.notion.com/39cd130d6131812f80d7d45101875f33),
 2026-07-13). The numbering function is a single-writer shared by production and the
@@ -67,10 +79,10 @@ offline eval runners, so prod and eval score against identical indices — no dr
 ### 3. The judge — *who checks truth, and is it trusted?*
 
 The semantic check is **one entail primitive**, not a 4-stage chain (decompose is
-free — claims are already atomic; align is settled — entail against raw source;
+free — statements are already atomic; align is settled — entail against raw source;
 aggregate is trivial). The judge is **`claude-sonnet-5`, cross-family** to the
 `gpt-4.1-mini` agent (avoids same-family self-preference; Ollama/Groq/Haiku ruled
-out on evidence). **Calibration cleared** against the 100-claim human gold: binary
+out on evidence). **Calibration cleared** against the 100-statement human gold: binary
 κ 0.716, leak-recall 0.94 (15/16 fabrications caught, zero waved through). All three
 land in one Notion decision ([post-session judge + 3 trust
 scores](https://app.notion.com/3b1d130d613181debd8df08271cca553), 2026-07-30).
@@ -121,7 +133,7 @@ tile, and the structural score moved to the observe drill layer.
 score, surface-neutral:
 
 - **`evidence_grounded`** — *is the committed evidence real?* The committed
-  evidence (drill-down claims today; extraction-narrative claims once theme-7 lands) grounded
+  evidence (drill-down statements today; extraction-narrative statements once theme-7 lands) grounded
   in the fetched source — 1 minus the judge's fabrication rate. Board tile (calibrated
   — κ 0.716).
 - **`spoken_faithful`** — *is what the user heard faithful to that evidence?* The
@@ -151,14 +163,14 @@ absent with an error-level "suppressed: judged N of M" line ⇒ judge outage, no
 regression); **(3) what changed when** — correlate onset against the trace `release` /
 prompt-label / model tags (`spoken_faithful` is a model×prompt-adherence signal, so a dip
 right after a model swap like `gpt-5.6-luna` points at the rephrase step); **(4) the exact
-failing unit** — the drill-down claims + numbered source are persisted to `sessions.db
+failing unit** — the drill-down statements + numbered source are persisted to `sessions.db
 core_llm_calls`, so any flagged answer is re-derivable offline. As of the v1
 `spoken_faithful` build (shipped 2026-08-10, its known holes closed 2026-08-11), the
 `spoken_faithful` judge's own verdicts are **also retained**: each judged turn is written
-as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — claims, extraction
+as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`, premise in — statements, extraction
 narrative, the fixed segment list — labels out), through the same no-new-table path this
 paragraph originally proposed. So a dip on this holder now names the exact segment and its
-`orphan` (ungrounded addition) / `distorted` (overstated a real claim) /
+`orphan` (ungrounded addition) / `distorted` (overstated a real statement) /
 `entailed_by_narrative` (support came only from the unverified extraction narrative) label, not
 just the rate. **What the live holder cannot tell you:
 agent-regression vs content-mix drift** — a pooled live rate drops the same either way;
@@ -178,10 +190,10 @@ or model when the real cause is judge availability. This is a **trend** rule, no
 rule: a gate asks "may this proceed," where unknown must answer no (fail-closed); a trend
 asks "how is the agent doing," where unknown must answer "don't know," not "badly." If
 either of these scores is ever promoted to a gate, its outage handling flips with it. The
-floor value is picked per check, not shared: the `claims→source` check suppresses
+floor value is picked per check, not shared: the `statements→source` check suppresses
 `evidence_grounded` below **0.8** judged-coverage because it counts
-claims — dozens per session, so losing a fifth still leaves a real sample. `spoken_faithful`
-(the `prose→claims` check) counts spoken turns instead — typically 1–3 per session — so its
+statements — dozens per session, so losing a fifth still leaves a real sample. `spoken_faithful`
+(the `prose→statements` check) counts spoken turns instead — typically 1–3 per session — so its
 floor is **every eligible turn**: any loss suppresses the session's score entirely rather
 than posting a fraction computed from one or two survivors.
 
@@ -203,26 +215,26 @@ Verification is scoped to the drill-down today; the open moves:
 
 - **The surface × stage grid — the frame the extensions plug into** *(2026-08-10).*
   A "stage" is a link-type (S1 `evidence→source`, S2 `spoken→evidence`); a "surface" is
-  the artefact (drill-down claims, narrative claims, a future free turn). The two are
-  orthogonal, so the map is a grid, and each **claims-bearing** surface contributes a row:
+  the artefact (drill-down statements, narrative statements, a future free turn). The two are
+  orthogonal, so the map is a grid, and each **statement-bearing** surface contributes a row:
 
   | Surface | S1 `evidence_grounded` | S2 `spoken_faithful` |
   |---|---|---|
-  | Drill-down (`ask_about_content` claims) | ✅ shipped | ✅ shipped, observe-only |
-  | Extraction-narrative (narrative claims) | Phase B | Phase B |
-  | Free main-agent turn (no claims) | ✗ no artefact to ground | ✗ nothing to project against |
+  | Drill-down (`ask_about_content` statements) | ✅ shipped | ✅ shipped, observe-only |
+  | Extraction-narrative (narrative statements) | Phase B | Phase B |
+  | Free main-agent turn (no statements) | ✗ no artefact to ground | ✗ nothing to project against |
 
   Each surface **pools into the existing stage holder**, it does not add tiles. The
-  decisive split: a surface with a committed-claims layer (drill-down; the narrative once it is
+  decisive split: a surface with a committed-statements layer (drill-down; the narrative once it is
   grounded-by-construction) fits both stages directly; a surface **without** one (the free
   turn — the [confabulated-coverage-denial bug](open-problems.md) is exactly this) is not
-  a smaller version of the same problem, it is *blocked on building a claims layer first* —
-  no S1 check exists until the agent commits checkable claims. So "extend verification to
-  the free turn" is a build-a-claims-layer task, not a new verification method.
+  a smaller version of the same problem, it is *blocked on building a statements layer first* —
+  no S1 check exists until the agent commits checkable statements. So "extend verification to
+  the free turn" is a build-a-statements-layer task, not a new verification method.
 - **Extend to the extraction narrative** — the unguarded, most-heard surface; the
   extraction-narrative row above. Favoured: per-thread `cited_indices` on the threads-first
-  narrative (a *lightweight* grounding-by-construction), over a claims-twin (verifies the
-  wrong thing) or a full claims-structure mirror of the drill-down (heaviest — gates
+  narrative (a *lightweight* grounding-by-construction), over a statements-twin (verifies the
+  wrong thing) or a full statements-structure mirror of the drill-down (heaviest — gates
   first-audio). A fidelity grader already exists ([faithful / distorted / absent narrative
   grading](https://app.notion.com/3a6d130d613181d89b9ef1a92653ec2d), 2026-07-23). Hard
   dependency: a shared cross-repo citable-unit chunker. *(Pending.)*

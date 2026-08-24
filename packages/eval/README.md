@@ -13,7 +13,7 @@ for the closed 5-role vocabulary each category owns exactly one of.
 | Category | Role | When | What | Reference |
 |---|---|---|---|---|
 | `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
-| `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `claim_faithfulness` (claim-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-claim gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/claim_faithfulness/README.md`](src/eval/grader_validation/claim_faithfulness/README.md) |
+| `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md) |
 | `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (multi-turn tool arg shape + tool result content + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
@@ -60,7 +60,7 @@ uv run poe test-answer-faithfulness
 # verifier — offline baseline harness for the grounding-verifier lexical check
 uv run poe test-verifier
 
-# session_scores + claim_faithfulness + ab_tests unit tests — plain pytest, no marker/gate, run under `poe test`
+# session_scores + statement_faithfulness + ab_tests unit tests — plain pytest, no marker/gate, run under `poe test`
 uv run pytest tests/eval/ -v
 
 # ab_tests/extraction — A/B a prompt candidate against a held-out corpus (hand-run, no CI gate)
@@ -122,7 +122,7 @@ from eval.merge_gates.answer_faithfulness.runner import check_regression
 
 # grader_validation internals — import directly
 from eval.grader_validation.verifier.lexical_baseline import verify_grounding, classify_outcome
-from eval.grader_validation.claim_faithfulness import explode, label_io
+from eval.grader_validation.statement_faithfulness import explode, label_io
 
 # session_replays substrate
 from eval.session_replays import SessionReplay, run_ab, recorded_tool_result
@@ -154,7 +154,7 @@ packages/eval/
 │   │       ├── fixtures/extraction_golden.yaml
 │   │       └── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
 │   ├── grader_validation/             ← grader checked vs hand labels
-│   │   ├── claim_faithfulness/        ← claim-level fabrication gold
+│   │   ├── statement_faithfulness/    ← statement-level fabrication gold
 │   │   │   ├── fixtures/screen_gold.jsonl
 │   │   │   └── harvest.py, label_io.py, schema.py, calibrate.py, README.md
 │   │   ├── hand_verdicts.jsonl        ← shared calibration corpus

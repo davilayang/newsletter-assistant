@@ -9,6 +9,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.49.1] — 2026-08-24
+
+### Changed
+
+- **The answer-time `Claim` object is now `Statement`, so this repo stops sharing a word with knowledge-pipeline's differently-scoped durable `claim`.** Renamed throughout: `core.grounding.Claim` → `Statement`, `ContentAnswer.claims` → `.statements`, `answer_stats()["claim_count"]` → `["statement_count"]`, `core.verification.ClaimVerdict`/`judge_claim` → `StatementVerdict`/`judge_statement`, the `grader_validation/claim_faithfulness/` eval package → `statement_faithfulness/`, the Langfuse score `answer_claim_count` → `answer_statement_count`, and the observation `ask_about_content_claims` → `ask_about_content_statements`. (`packages/core/src/core/grounding.py`, `packages/core/src/core/verification.py`, `packages/eval/src/eval/`)
+
+- **A `core_llm_calls` row persisted before this rename now silently reads as zero statements, and each of its three downstream readers breaks differently.** `evidence_grounded` posts nothing and logs nothing (its judged-coverage gate short-circuits silently); `spoken_faithful` posts a wrong number (every segment reads as an orphan); the `dump_verify__session` notebook shows the call as a full refusal. Verified against a real persisted row 2026-08-24; only replays and a harvest spanning the cutover are affected — committed gold needs no re-harvesting. (`packages/eval/src/eval/session_scores/SCORE_LEDGER.md`)
+
+- **`answer_faithfulness`'s `MustCover.claim` keeps the old name on purpose.** It records a proposition the *source document* asserts, the same class as knowledge-pipeline's durable claims — the opposite of what `statement` now means (an agent-produced item) — so renaming it would mislabel the field and break every row of the committed gold key it matches.
+
+- **The `ask_about_content` prompt labels `v2` and `base_v1` are now historical record, not A/B arms.** Their prose still names a `claims` field the schema dropped. Citations do not vanish — structured output binds the live schema, so the model emits `statements` whatever the prose calls them (verified through the production path on a real article) — but every rule in them reasoning about "claims" points at a name the schema no longer uses, with unmeasured effect on item count and hedging. (`packages/core/src/core/prompts/ask_about_content/`, `ASK_ABOUT_CONTENT_PROMPT_LABEL`)
+
+- **The wiki sidecar reader accepts knowledge-pipeline's next schema version ahead of it shipping.** `wiki_pages.SUPPORTED_SCHEMA` widens `{1}` → `{1, 2}`, and the one guessed field (`has_user_claims`, falling back to `has_derived`) now logs a warning naming the entity when neither spelling is present, instead of silently reporting no promoted user claims. (`packages/knowledge/src/knowledge/wiki_pages.py`)
+
+- **The grounding judge's rubric no longer uses the same word for two different things.** `STATEMENT` now labels only the answer-side item; the leap-type lines that describe what the *source* asserts say "assertion" instead, so the post-rename rubric can't be misread as the answer widening its own statement. (`packages/core/src/core/verification.py`)
+
+---
+
 ## [0.49.0] — 2026-08-24
 
 ### Changed

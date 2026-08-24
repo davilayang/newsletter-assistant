@@ -103,20 +103,22 @@ def _aggregate_answer_scores(stats: list[dict]) -> dict[str, float]:
     if not stats:
         return {}
     n = len(stats)
-    claim_total = sum(s["claim_count"] for s in stats)
+    statement_total = sum(s["statement_count"] for s in stats)
     return {
         "answer_coverage": sum(s["coverage"] for s in stats) / n,
-        # Claim-weighted across the whole session: a 1-claim call must not
-        # swing the session mean like a 20-claim call.
+        # Statement-weighted across the whole session: a 1-statement call must not
+        # swing the session mean like a 20-statement call.
         "answer_uncited_rate": (
-            sum(s["uncited_count"] for s in stats) / claim_total if claim_total else 0.0
-        ),
-        "answer_dangling_rate": (
-            sum(s["dangling_count"] for s in stats) / claim_total
-            if claim_total
+            sum(s["uncited_count"] for s in stats) / statement_total
+            if statement_total
             else 0.0
         ),
-        "answer_claim_count": claim_total / n,
+        "answer_dangling_rate": (
+            sum(s["dangling_count"] for s in stats) / statement_total
+            if statement_total
+            else 0.0
+        ),
+        "answer_statement_count": statement_total / n,
     }
 
 
@@ -196,9 +198,9 @@ def _post_verification_scores(session_id: str, *, trace_id, langfuse) -> None:
     """Run each post-session verification check and post its scores.
 
     Two independent checks, named for the link each one verifies:
-    `claims→source` (are the sub-agent's committed claims grounded in the
-    fetched article?) and `prose→claims` (is the turn the user heard faithful
-    to those claims?). They share nothing but the session id, so each computes
+    `statements→source` (are the sub-agent's committed statements grounded in the
+    fetched article?) and `prose→statements` (is the turn the user heard faithful
+    to those statements?). They share nothing but the session id, so each computes
     and posts on its own — composing them into one dict would couple them, and
     a failure in either would strand the other's finished work. A failure is an
     error, not a warning: it means this session has no trust reading at all.
@@ -206,8 +208,8 @@ def _post_verification_scores(session_id: str, *, trace_id, langfuse) -> None:
     import asyncio
 
     checks = (
-        ("claims→source", score_answer_verification),
-        ("prose→claims", score_spoken_faithfulness),
+        ("statements→source", score_answer_verification),
+        ("prose→statements", score_spoken_faithfulness),
     )
     for link, check in checks:
         try:
@@ -233,7 +235,7 @@ def spawn_answer_verification(session_id: str) -> None:
     No-op if no live Langfuse trace.
 
     Best-effort: as a daemon thread it is killed if the worker process exits
-    before it posts (no drain/retry). That's acceptable because the claims are
+    before it posts (no drain/retry). That's acceptable because the statements are
     persisted in `core_llm_calls`, so a lost session is re-scorable offline (see
     `eval.session_scores.answer_verification.score_answer_verification`). A
     survive-teardown guarantee would need a subprocess (as the summary path

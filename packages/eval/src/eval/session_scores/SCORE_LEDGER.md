@@ -51,10 +51,10 @@ Posted only when the drilldown tool fired ≥1× in the session.
 
 | Score | Flavor | Plain question | Standing |
 |---|---|---|---|
-| `answer_uncited_rate` | precision | What fraction of the answer's claims had no source pointer? | Half-pass — deterministic, but **gameable alone** (emit fewer/vaguer claims to drop it); must be posted paired with a claim-volume companion. |
+| `answer_uncited_rate` | precision | What fraction of the answer's statements had no source pointer? | Half-pass — deterministic, but **gameable alone** (emit fewer/vaguer statements to drop it); must be posted paired with a statement-volume companion. |
 | `answer_dangling_rate` | precision | What fraction pointed at a source line that doesn't exist? | Half-pass — same pairing caveat. |
 | `answer_coverage` | recall | How much of the source did the answer draw on? | **Violates the rubric today** — recall belongs OFFLINE, not the live board. Slated to move. |
-| `answer_claim_count` | descriptive | How many claims did the answer decompose into? | **Violates today** — a size descriptor, not a health signal (Stage-2 bad-proxy → drop). |
+| `answer_statement_count` | descriptive | How many statements did the answer decompose into? | **Violates today** — a size descriptor, not a health signal (Stage-2 bad-proxy → drop). ⚠️ **Renamed from `answer_claim_count` 2026-08-24** — a Langfuse score name is a timeseries identity, so this starts a new series; the pre-rename history lives under the old name and the two do not join. Accepted deliberately rather than carrying the wrong domain word on a live tile. |
 
 ---
 
@@ -86,13 +86,13 @@ this score to what it measures (`response_verbosity_creep`).
 
 **Faithfulness block — precision live, recall offline (README Stage 1):**
 
-- **Drop `answer_claim_count`** from live (descriptive).
+- **Drop `answer_statement_count`** from live (descriptive).
 - **Move `answer_coverage`** to kp's OFFLINE coverage eval.
 - **Surface-tag** `answer_uncited_rate` + `answer_dangling_rate` so the same
   scores later cover the extraction narrative, not just the drilldown tool.
 - **`leak_rate` — SHIPPED** as the LLM-judged verification block (three scores,
-  below). The judge cleared the reliability gate (Sonnet-5 vs the 100-claim
-  `claim_faithfulness` gold: binary κ 0.716 reject-vs-rest, leak-recall 0.94, 0
+  below). The judge cleared the reliability gate (Sonnet-5 vs the 100-statement
+  `statement_faithfulness` gold: binary κ 0.716 reject-vs-rest, leak-recall 0.94, 0
   fabrications waved through — `grader_validation` E10). Named
   `evidence_grounded` rather than `leak_rate` (1.0 = good; "leak" historically
   meant wrong *or* overstated, this score is fabrication-only). It shipped as
@@ -105,9 +105,9 @@ this score to what it measures (`response_verbosity_creep`).
 
 | Score | Flavor | Plain question | Standing |
 |---|---|---|---|
-| `evidence_grounded` | holder — `claims→source` | What fraction of judged claims were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged claims; **suppressed when under 80% of the claims sent to the judge came back with a verdict**, so a partial judge outage can't inflate it — the shortfall is logged at error level instead of posted as its own score. Overstatements (`hedge`) count as fine — fabrication-only. |
-| `spoken_faithful` | holder — `prose→claims` | What fraction of the sentences the user actually HEARD were backed by the claims established for that article, or by its extraction narrative? | Shipped, `route="observe"` — not calibrated, so nothing gates on it. ⚠️ **Reads low from 0.49.0, known-wrong:** `orphan` is defined to cover "an earlier turn", so main_agent v9's rules to open on already-spoken material and to engage the listener's own analysis both score ungrounded. Correction pending — split `orphan` so fabrication and parametric leakage still cost the score while restatement and marked own-analysis do not. Per-segment verdicts persist with their full premise (`core_llm_calls`, `caller_name='spoken_turn_judge'`), so historical turns can be re-labelled retroactively. Also **not comparable across 0.49.0**: v8's mandated closer scored `not_assertion`, which leaves the denominator entirely, so removing it changed the denominator's composition. |
-| `answer_structural_integrity` | deterministic (observe drill layer) | What fraction of claims are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL claims (the judge cap crops judging only), so it reports even under a total judge outage. Not a board tile — it is the control that separates semantic drift from broken citation plumbing when the holder dips. |
+| `evidence_grounded` | holder — `statements→source` | What fraction of judged statements were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged statements; **suppressed when under 80% of the statements sent to the judge came back with a verdict**, so a partial judge outage can't inflate it — the shortfall is logged at error level instead of posted as its own score. Overstatements (`hedge`) count as fine — fabrication-only. ⚠️ **Goes ABSENT, not wrong, across the `Claim`→`Statement` rename**: `ContentAnswer` declares no `model_config`, so pydantic's default `extra='ignore'` silently drops a pre-rename stored row's `claims` key (the field is now `statements`) while `rendered_answer` still parses — the row looks healthy but decodes to zero statements. Here that yields an empty packet list, `aggregate_verification` gates its whole body behind a non-empty count, and `score_answer_verification` returns `{}` — so **nothing posts at all** rather than a misleadingly low number, and **not even the documented suppression error is logged**, since that log sits inside the same gate. There is no trace to grep, so a pre-rename session is indistinguishable from one where the tool never fired. Consequence worth knowing: `spawn_answer_verification` tolerates a lost live post on the grounds that rows stay "re-scorable offline", and for pre-rename sessions that recovery path is now permanently dead. Read a gap in this score across such a replay as "not measured", never as a regression. (Verified end-to-end 2026-08-24 against a real persisted row.) Affects replays spanning the cutover only; committed gold does not need re-harvesting. |
+| `spoken_faithful` | holder — `prose→statements` | What fraction of the sentences the user actually HEARD were backed by the statements established for that article, or by its extraction narrative? | Shipped, `route="observe"` — not calibrated, so nothing gates on it. ⚠️ **Reads low from 0.49.0, known-wrong:** `orphan` is defined to cover "an earlier turn", so main_agent v9's rules to open on already-spoken material and to engage the listener's own analysis both score ungrounded. Correction pending — split `orphan` so fabrication and parametric leakage still cost the score while restatement and marked own-analysis do not. Per-segment verdicts persist with their full premise (`core_llm_calls`, `caller_name='spoken_turn_judge'`), so historical turns can be re-labelled retroactively. Also **not comparable across 0.49.0**: v8's mandated closer scored `not_assertion`, which leaves the denominator entirely, so removing it changed the denominator's composition. ⚠️ **Also not comparable across the `Claim`→`Statement` rename, and here it DOES post a wrong number**: the same silent-drop described on `evidence_grounded` above means a pre-rename stored row decodes to zero statements. Unlike that score, this one still finds a spoken turn to judge — `rendered_answer` survives the drop, so the row pairs to its turn and counts as eligible — and the judge then runs against an **empty premise**, labelling every segment `orphan`. So a replay spanning the cutover reads as a catastrophic faithfulness drop that never happened. Affects replays only, never live sessions recorded after the rename. |
+| `answer_structural_integrity` | deterministic (observe drill layer) | What fraction of statements are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL statements (the judge cap crops judging only), so it reports even under a total judge outage. Not a board tile — it is the control that separates semantic drift from broken citation plumbing when the holder dips. |
 
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
@@ -115,7 +115,7 @@ taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 Net target: **9 live scores** — the 6 reliability/safety tiles (fixed), plus the
 three verification scores (`evidence_grounded`, `answer_structural_integrity`,
 `spoken_faithful`),
-with `answer_coverage` and `answer_claim_count` retired from the live board,
+with `answer_coverage` and `answer_statement_count` retired from the live board,
 `uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`, and
 judged-coverage folded into the holder's suppression rule rather than posted.
 

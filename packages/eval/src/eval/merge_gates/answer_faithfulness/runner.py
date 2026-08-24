@@ -33,7 +33,7 @@ _LOWER_IS_BETTER = {"cite_leak_rate", "leak_rate", "unscoreable_count"}
 # Axes noisy enough that the default tolerance would fire on run-to-run variance.
 # mean_citation_precision measured a 0.06 standard error of the mean across the 31
 # items, so 0.15 is ~2.5 SE — still far inside the 0.40 gap between a real run
-# (0.51) and the same run with every claim citing every unit (0.11).
+# (0.51) and the same run with every statement citing every unit (0.11).
 _AXIS_TOLERANCE = {"mean_citation_precision": 0.15}
 
 
@@ -57,7 +57,7 @@ async def run_shipped(case: Case) -> ItemOutput:
     return ItemOutput(
         iid=case.row,
         rendered_answer=answer.rendered_answer,
-        claims=answer.claims,
+        statements=answer.statements,
     )
 
 
@@ -76,15 +76,15 @@ async def run_and_score_deterministic() -> list[dict]:
             {
                 "iid": iid,
                 "rendered_answer": out.rendered_answer,
-                "claims": [c.model_dump() for c in out.claims],
+                "statements": [c.model_dump() for c in out.statements],
                 "cite_leak": leak,
                 "dangling": hyg["dangling_count"],
                 "uncited": hyg["uncited_count"],
                 "coverage": hyg["coverage"],
                 "index_correct_rate": idx["index_correct_rate"],
-                "scoreable_claims": idx["scoreable_claims"],
+                "scoreable_statements": idx["scoreable_statements"],
                 "citation_precision": scorers.citation_precision(out, units),
-                "unscoreable_claims": idx["unscoreable_claims"],
+                "unscoreable_statements": idx["unscoreable_statements"],
             }
         )
     OUT_DIR.mkdir(exist_ok=True)
@@ -139,7 +139,9 @@ def report(rows: list[dict]) -> dict:
     # "nothing to score", not "got everything wrong" — averaging them in dragged the
     # committed floor down ~4 points.
     recall_rates = [
-        r.get("index_correct_rate", 0.0) for r in rows if r.get("scoreable_claims", 0)
+        r.get("index_correct_rate", 0.0)
+        for r in rows
+        if r.get("scoreable_statements", 0)
     ]
     return {
         "n": n,
@@ -161,7 +163,7 @@ def report(rows: list[dict]) -> dict:
             if n
             else 0.0
         ),
-        "unscoreable_count": sum(r.get("unscoreable_claims", 0) for r in rows),
+        "unscoreable_count": sum(r.get("unscoreable_statements", 0) for r in rows),
     }
 
 

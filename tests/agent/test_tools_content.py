@@ -283,7 +283,7 @@ async def test_fetch_user_content_cache_hit_via_subscription_no_override_falls_t
 
 @pytest.mark.asyncio
 async def test_ask_about_content_touches_cached_row() -> None:
-    from core.grounding import Claim, ContentAnswer
+    from core.grounding import ContentAnswer, Statement
 
     cached = MagicMock()
     cached.content_id = "medium::https://example.com/article"
@@ -292,7 +292,7 @@ async def test_ask_about_content_touches_cached_row() -> None:
     async def fake_structured(*, content, instruction, schema, caller_name):
         ans = ContentAnswer(
             rendered_answer="answer",
-            claims=[Claim(text="answer", cited_indices=[0])],
+            statements=[Statement(text="answer", cited_indices=[0])],
         )
         return ans, MagicMock()
 
@@ -322,12 +322,12 @@ def _verify_row() -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_ask_about_content_returns_narrative_verbatim() -> None:
-    from core.grounding import Claim, ContentAnswer
+    from core.grounding import ContentAnswer, Statement
 
     async def fake_structured(*, content, instruction, schema, caller_name):
         ans = ContentAnswer(
             rendered_answer="Seven GPUs.",
-            claims=[Claim(text="seven GPUs", cited_indices=[0])],
+            statements=[Statement(text="seven GPUs", cited_indices=[0])],
         )
         return ans, MagicMock()
 
@@ -349,13 +349,15 @@ async def test_ask_about_content_returns_narrative_verbatim() -> None:
 
 @pytest.mark.asyncio
 async def test_ask_about_content_never_suppresses_uncited_claim() -> None:
-    # Observe-only: an uncited/dangling claim is traced, never gated or hedged.
-    from core.grounding import Claim, ContentAnswer
+    # Observe-only: an uncited/dangling statement is traced, never gated or hedged.
+    from core.grounding import ContentAnswer, Statement
 
     async def fake_structured(*, content, instruction, schema, caller_name):
         ans = ContentAnswer(
             rendered_answer="It cost two million dollars.",
-            claims=[Claim(text="It cost two million dollars.", cited_indices=[])],
+            statements=[
+                Statement(text="It cost two million dollars.", cited_indices=[])
+            ],
         )
         return ans, MagicMock()
 

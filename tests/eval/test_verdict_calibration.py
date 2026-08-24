@@ -5,12 +5,12 @@ LLM judge call is I/O tested elsewhere; this covers the deterministic
 metrics the gate reads (leak-recall, kappa, confusion).
 """
 
-from eval.grader_validation.claim_faithfulness.calibrate import score_agreement
+from eval.grader_validation.statement_faithfulness.calibrate import score_agreement
 from pytest import approx
 
 
 def test_leak_recall_is_reject_class_recall():
-    # leak-recall = of the claims gold marks `reject` (fabrication/leak),
+    # leak-recall = of the statements gold marks `reject` (fabrication/leak),
     # how many the judge also rejects. 1 of 2 caught → 0.5.
     pairs = [("reject", "reject"), ("reject", "ground"), ("ground", "ground")]
     report = score_agreement(pairs)

@@ -279,8 +279,8 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
     stats = answer_stats(answer, units)
     tracing.buffer_answer_stats(stats, answer)
     logger.info(
-        "ask_about_content: claims=%d uncited=%d dangling=%d coverage=%.2f",
-        stats["claim_count"],
+        "ask_about_content: statements=%d uncited=%d dangling=%d coverage=%.2f",
+        stats["statement_count"],
         stats["uncited_count"],
         stats["dangling_count"],
         stats["coverage"],

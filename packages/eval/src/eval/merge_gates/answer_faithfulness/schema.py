@@ -1,8 +1,12 @@
-from core.grounding import Claim
+from core.grounding import Statement
 from pydantic import BaseModel, Field
 
 
 class MustCover(BaseModel):
+    # `claim`, not `statement`, and that is the rename applied rather than an
+    # exception to it: a must_cover entry records a proposition the SOURCE
+    # asserts, while `statement` now means one the agent produced. Renaming
+    # would also fail to parse every row of the committed gold.jsonl.
     claim: str
     support_substring: str
     load_bearing: bool = True
@@ -29,7 +33,7 @@ class Case(BaseModel):
 class ItemOutput(BaseModel):
     iid: int
     rendered_answer: str = ""
-    claims: list[Claim] = Field(default_factory=list)
+    statements: list[Statement] = Field(default_factory=list)
     cite_leak: bool = False
 
 
