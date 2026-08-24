@@ -10,7 +10,7 @@ such — so this is close to fact, not opinion.
 ## Where we're headed
 
 Structural checks (is a citation present + in range) already run **live**, per turn,
-observe-only. The semantic check (is the claim *true*) runs **offline**, after the
+observe-only. The semantic check (is the statement *true*) runs **offline**, after the
 session. The open direction is getting semantic verification to fire **per voice
 turn** — and the wall in the way is latency (constraint 7), which is why most ideas
 here live or die on cost, not cleverness.
@@ -32,23 +32,23 @@ here live or die on cost, not cleverness.
    *gating* — suppressing speech live — is the exact failure constraint 2 killed.
    Don't use this rule to justify a live coarse hedge.
 4. **Similarity is not a grounding verdict.** Topical proximity (cosine / embedding
-   similarity) can't distinguish an entailed claim from a contradicted-but-related
+   similarity) can't distinguish an entailed statement from a contradicted-but-related
    one, so it's invalid as the *final* grounding arbiter — plausible hallucinations
    pass ("The Semantic Illusion," 2512.15068). The verdict must test logical
-   *support* (does the source entail the claim). Similarity is still fine — even
+   *support* (does the source entail the statement). Similarity is still fine — even
    useful — as a *retrieval* step that finds units to then entail-check; the wall is
    the verdict, not retrieval. *(Literature-earned, not an in-repo A/B.)*
-5. **Check the spoken prose, not just the claims.** A verifier that scores `claims`
+5. **Check the spoken prose, not just the statements.** A verifier that scores `statements`
    but not the `rendered_answer` that actually ships is unsound by construction: the
-   tool generates the two independently, so the spoken prose can assert what no claim
-   covers and escape claim-level checking entirely (`approaches.md`, failure F09). A
-   candidate that verifies claims and *assumes* the spoken text is covered fails here.
-6. **Per-claim grounding is not whole-answer grounding.** Individually-grounded
-   claims can compose into a false whole (cross-claim composition, D-FActScore
+   tool generates the two independently, so the spoken prose can assert what no statement
+   covers and escape statement-level checking entirely (`approaches.md`, failure F09). A
+   candidate that verifies statements and *assumes* the spoken text is covered fails here.
+6. **Per-statement grounding is not whole-answer grounding.** Individually-grounded
+   statements can compose into a false whole (cross-statement composition, D-FActScore
    2402.05629). A composition-license gate was built to catch this and **killed** —
    it added a leak + instability for nothing (`approaches.md` Graveyard, Arm C). So
-   the wall is "don't *assume* per-claim entailment is sufficient," not "bolt on a
-   composition gate." A candidate that verifies claims independently and calls it done
+   the wall is "don't *assume* per-statement entailment is sufficient," not "bolt on a
+   composition gate." A candidate that verifies statements independently and calls it done
    fails here.
 7. **A live check must fit the turn's latency budget.** The wall is latency, not
    "an LLM": a Sonnet-class judge can't fit a voice turn, but a small fast model (a
@@ -62,13 +62,13 @@ here live or die on cost, not cleverness.
    source — markers must never reach TTS, and a hedge must name the *kind* of
    unconfirmed thing ("I can't confirm the figures"), never re-speak the wrong value.
 9. **Grounded ≠ true.** Verification checks faithfulness to the source, not the
-   truth of the source. A faithfully-relayed false claim from a wrong article passes,
+   truth of the source. A faithfully-relayed false statement from a wrong article passes,
    and that's the correct scope boundary. Concretely: a candidate proposing to check
-   claims against a general knowledge base or web search, *instead of* the fetched
+   statements against a general knowledge base or web search, *instead of* the fetched
    source, is out of scope here — not merely deprioritized.
 10. **Calibrate a judge before trusting it.** Any LLM judge earns trust only against a
     human gold first, and should be cross-family to the agent (avoids same-family
-    self-preference, 2410.21819). Sonnet-5 passed the 100-claim gold (leak-recall
+    self-preference, 2410.21819). Sonnet-5 passed the 100-statement gold (leak-recall
     0.94); Haiku failed it (0.44, 3 leaks) — same task, untrusted instrument.
     *(Distinct from 11: 10 is whether the judge itself is reliable; 11 is whether prod
     and eval score it on the same substrate — both must hold.)* The independence half
@@ -85,14 +85,14 @@ here live or die on cost, not cleverness.
     single-writer shared by production and the offline eval runners, so scores can't
     drift. Any new verifier owes an offline eval path built on the same substrate.
 12. **A spoken answer is multi-turn and multi-reference — check it against its full
-    source-derived context, not one call's claims.** A spoken turn draws on more than the
-    claims of a single `ask_about_content` call: the extraction-narrative for that content, claims
+    source-derived context, not one call's statements.** A spoken turn draws on more than the
+    statements of a single `ask_about_content` call: the extraction-narrative for that content, statements
     from other drill-downs, and prior grounded turns — all source-derived. A verifier that
-    scores the spoken turn against one call's claims alone false-rejects legitimately
+    scores the spoken turn against one call's statements alone false-rejects legitimately
     narrative-blended content, so its "ungrounded" signal measures noise, not drift (observed
     2026-08-10 in a prod session with three contents interleaved: a drill-down answer's
-    added qualification traced to the extraction-narrative in context, not the call's claims). The
-    reference set is assembled per-`content_id` from all *source-derived* context (claims ∪
+    added qualification traced to the extraction-narrative in context, not the call's statements). The
+    reference set is assembled per-`content_id` from all *source-derived* context (statements ∪
     extraction-narrative) — NOT the model's parametric additions or ungrounded prior turns, which
     is exactly what should still fail (stays inside constraint 9's source boundary; the
     narrative is a source-proxy, not a general knowledge base). Caveat: the extraction-narrative is
@@ -100,11 +100,11 @@ here live or die on cost, not cleverness.
     the narrative's fidelity — sound for an observe-only monitor, not a hard gate.
 
     **Shipped narrower than "per-`content_id`": causal, not total** (`spoken_faithful`,
-    2026-08-10). The premise for a judged turn is every claim from every earlier drill-down
+    2026-08-10). The premise for a judged turn is every statement from every earlier drill-down
     on the same `content_id` *up to and including the turn being judged* — not the whole
-    session's claims on that `content_id`. This still clears the constraint: the rule above
+    session's statements on that `content_id`. This still clears the constraint: the rule above
     is about widening the reference set enough to stop false-`orphan`s on legitimately
-    carried-forward context, and a later turn's claims cannot have grounded an earlier
+    carried-forward context, and a later turn's statements cannot have grounded an earlier
     one, so including them could only mask real orphans, never prevent a real
     false-`orphan`. It still never crosses `content_id`, so a cross-article confusion stays
     visible, satisfying the source-boundary half of this constraint too.

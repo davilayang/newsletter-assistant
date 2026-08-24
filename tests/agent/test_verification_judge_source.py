@@ -58,13 +58,13 @@ def test_explicit_model_is_still_guarded(monkeypatch):
     the subject would otherwise self-grade with the registry none the wiser."""
     import core.judges as judges
 
-    from core.verification import judge_claim
+    from core.verification import judge_statement
 
     monkeypatch.setattr(
         judges, "load_models", lambda: {"primary": {"model": "gpt-5.6-luna"}}
     )
     with pytest.raises(ValueError, match="grade its own"):
-        asyncio.run(judge_claim("packet", model="gpt-5.6-luna"))
+        asyncio.run(judge_statement("packet", model="gpt-5.6-luna"))
 
 
 def test_non_anthropic_runtime_judge_is_refused_not_mis_dispatched(monkeypatch):
@@ -72,7 +72,7 @@ def test_non_anthropic_runtime_judge_is_refused_not_mis_dispatched(monkeypatch):
     but would be sent through the wrong SDK — say so instead."""
     import core.judges as judges
 
-    from core.verification import judge_claim
+    from core.verification import judge_statement
 
     monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
     monkeypatch.setattr(
@@ -84,4 +84,4 @@ def test_non_anthropic_runtime_judge_is_refused_not_mis_dispatched(monkeypatch):
         },
     )
     with pytest.raises(ValueError, match="Anthropic"):
-        asyncio.run(judge_claim("packet"))
+        asyncio.run(judge_statement("packet"))

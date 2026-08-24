@@ -127,21 +127,24 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
 
 
 def buffer_answer_stats(stats: dict, answer) -> None:
-    """Buffer a per-call answer_stats dict and export its claims to Langfuse.
+    """Buffer a per-call answer_stats dict and export its statements to Langfuse.
 
-    `answer` is a `core.grounding.ContentAnswer` — its `claims` (text +
+    `answer` is a `core.grounding.ContentAnswer` — its `statements` (text +
     cited_indices) are attached as an observation on the in-flight turn trace
     so the evidence pointers are inspectable in Langfuse without ever
     entering the voice agent's ChatContext (only `rendered_answer` does).
     """
     _pending_answer_stats.append(stats)
-    claims_payload = [
-        {"text": c.text, "cited_indices": c.cited_indices} for c in answer.claims
+    statements_payload = [
+        {"text": c.text, "cited_indices": c.cited_indices} for c in answer.statements
     ]
     _add_observation_to_last_turn(
+        # Name kept while the payload is now `statements`: it is the Langfuse
+        # span label historical traces are searched by, so renaming it would
+        # hide every trace recorded before this change.
         name="ask_about_content_claims",
         input_val=None,
-        output_val=claims_payload,
+        output_val=statements_payload,
         metadata=stats,
     )
 

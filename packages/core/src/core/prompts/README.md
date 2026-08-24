@@ -78,16 +78,19 @@ Versioned markdown prompts shared across the OS. Five families today:
   `packages/eval/src/eval/grader_validation/verifier/` eval so it scores the
   prompt production ships. Labels: `v3` (default —
   `rendered_answer` is a SHORT on-question projection built only from the cited
-  `claims` with no `[i]` markers in speech, and each claim is ONE atomic fact so
+  `statements` with no `[i]` markers in speech, and each statement is ONE atomic fact so
   the grounding judge scores facts in isolation), `v2` (same projection but
-  bundles claims "one per main point" — kept for A/B), and `base_v1` (older
+  bundles statements "one per main point" — kept for A/B), and `base_v1` (older
   free-narrative shape that leaked `[i]` markers into the spoken reply — kept for
-  A/B). Settings field
+  A/B). `v2` and `base_v1` are unchanged on disk since the `core.grounding.Claim` →
+  `Statement` rename (their prose still says "claims") — their design-notes headers
+  now carry a "stale against the current schema" warning rather than being rewritten,
+  since they are A/B baselines, not the shipped behaviour. Settings field
   `ask_about_content_prompt_label`. The body carries both the source-only
   answering guidance AND the structured-emission tail (numbered `[i]` lines,
-  fill `rendered_answer`, list atomic cited `claims`) — the tool always returns
+  fill `rendered_answer`, list atomic cited `statements`) — the tool always returns
   that structured `ContentAnswer`; the voice agent speaks only `rendered_answer`
-  while claims/indices go to Langfuse tracing.
+  while statements/indices go to Langfuse tracing.
 
 
 ## Where an instruction belongs: tool description or main prompt

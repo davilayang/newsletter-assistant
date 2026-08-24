@@ -51,10 +51,10 @@ Posted only when the drilldown tool fired ≥1× in the session.
 
 | Score | Flavor | Plain question | Standing |
 |---|---|---|---|
-| `answer_uncited_rate` | precision | What fraction of the answer's claims had no source pointer? | Half-pass — deterministic, but **gameable alone** (emit fewer/vaguer claims to drop it); must be posted paired with a claim-volume companion. |
+| `answer_uncited_rate` | precision | What fraction of the answer's statements had no source pointer? | Half-pass — deterministic, but **gameable alone** (emit fewer/vaguer statements to drop it); must be posted paired with a statement-volume companion. |
 | `answer_dangling_rate` | precision | What fraction pointed at a source line that doesn't exist? | Half-pass — same pairing caveat. |
 | `answer_coverage` | recall | How much of the source did the answer draw on? | **Violates the rubric today** — recall belongs OFFLINE, not the live board. Slated to move. |
-| `answer_claim_count` | descriptive | How many claims did the answer decompose into? | **Violates today** — a size descriptor, not a health signal (Stage-2 bad-proxy → drop). |
+| `answer_claim_count` | descriptive | How many statements did the answer decompose into? | **Violates today** — a size descriptor, not a health signal (Stage-2 bad-proxy → drop). Score name kept as `answer_claim_count` — a Langfuse score name is a timeseries identity, so renaming it would split the chart instead of continuing it; only the description changed to say "statement". |
 
 ---
 
@@ -91,8 +91,8 @@ this score to what it measures (`response_verbosity_creep`).
 - **Surface-tag** `answer_uncited_rate` + `answer_dangling_rate` so the same
   scores later cover the extraction narrative, not just the drilldown tool.
 - **`leak_rate` — SHIPPED** as the LLM-judged verification block (three scores,
-  below). The judge cleared the reliability gate (Sonnet-5 vs the 100-claim
-  `claim_faithfulness` gold: binary κ 0.716 reject-vs-rest, leak-recall 0.94, 0
+  below). The judge cleared the reliability gate (Sonnet-5 vs the 100-statement
+  `statement_faithfulness` gold: binary κ 0.716 reject-vs-rest, leak-recall 0.94, 0
   fabrications waved through — `grader_validation` E10). Named
   `evidence_grounded` rather than `leak_rate` (1.0 = good; "leak" historically
   meant wrong *or* overstated, this score is fabrication-only). It shipped as
@@ -105,9 +105,9 @@ this score to what it measures (`response_verbosity_creep`).
 
 | Score | Flavor | Plain question | Standing |
 |---|---|---|---|
-| `evidence_grounded` | holder — `claims→source` | What fraction of judged claims were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged claims; **suppressed when under 80% of the claims sent to the judge came back with a verdict**, so a partial judge outage can't inflate it — the shortfall is logged at error level instead of posted as its own score. Overstatements (`hedge`) count as fine — fabrication-only. |
-| `spoken_faithful` | holder — `prose→claims` | What fraction of the sentences the user actually HEARD were backed by the claims established for that article, or by its extraction narrative? | Shipped, `route="observe"` — not calibrated, so nothing gates on it. ⚠️ **Reads low from 0.49.0, known-wrong:** `orphan` is defined to cover "an earlier turn", so main_agent v9's rules to open on already-spoken material and to engage the listener's own analysis both score ungrounded. Correction pending — split `orphan` so fabrication and parametric leakage still cost the score while restatement and marked own-analysis do not. Per-segment verdicts persist with their full premise (`core_llm_calls`, `caller_name='spoken_turn_judge'`), so historical turns can be re-labelled retroactively. Also **not comparable across 0.49.0**: v8's mandated closer scored `not_assertion`, which leaves the denominator entirely, so removing it changed the denominator's composition. |
-| `answer_structural_integrity` | deterministic (observe drill layer) | What fraction of claims are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL claims (the judge cap crops judging only), so it reports even under a total judge outage. Not a board tile — it is the control that separates semantic drift from broken citation plumbing when the holder dips. |
+| `evidence_grounded` | holder — `statements→source` | What fraction of judged statements were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged statements; **suppressed when under 80% of the statements sent to the judge came back with a verdict**, so a partial judge outage can't inflate it — the shortfall is logged at error level instead of posted as its own score. Overstatements (`hedge`) count as fine — fabrication-only. ⚠️ **Not comparable across the `Claim`→`Statement` rename**: `ContentAnswer` declares no `model_config`, so pydantic's default `extra='ignore'` silently drops a pre-rename stored row's `claims` key (the field is now `statements`) while `rendered_answer` still parses — the row looks healthy but decodes to zero statements, so a replay of a session recorded before this rename computes this score over an empty set. Affects replays spanning the cutover only; committed gold does not need re-harvesting. |
+| `spoken_faithful` | holder — `prose→statements` | What fraction of the sentences the user actually HEARD were backed by the statements established for that article, or by its extraction narrative? | Shipped, `route="observe"` — not calibrated, so nothing gates on it. ⚠️ **Reads low from 0.49.0, known-wrong:** `orphan` is defined to cover "an earlier turn", so main_agent v9's rules to open on already-spoken material and to engage the listener's own analysis both score ungrounded. Correction pending — split `orphan` so fabrication and parametric leakage still cost the score while restatement and marked own-analysis do not. Per-segment verdicts persist with their full premise (`core_llm_calls`, `caller_name='spoken_turn_judge'`), so historical turns can be re-labelled retroactively. Also **not comparable across 0.49.0**: v8's mandated closer scored `not_assertion`, which leaves the denominator entirely, so removing it changed the denominator's composition. ⚠️ **Also not comparable across the `Claim`→`Statement` rename**: the same silent-drop described on `evidence_grounded` above means a pre-rename stored row decodes to zero statements, so its judge premise is empty and every spoken segment in that row is labelled `orphan` — affects replays spanning the cutover only. |
+| `answer_structural_integrity` | deterministic (observe drill layer) | What fraction of statements are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL statements (the judge cap crops judging only), so it reports even under a total judge outage. Not a board tile — it is the control that separates semantic drift from broken citation plumbing when the holder dips. |
 
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
 taxonomy) — the slot-2 decision, revisit if the trend earns a board line.

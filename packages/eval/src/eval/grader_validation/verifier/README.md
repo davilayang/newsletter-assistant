@@ -47,15 +47,15 @@ whatever semantic verifier eventually replaces it; it does not block a
 release.
 
 The deterministic lexical guarantees (token boundaries, plural folding, uncited
-claims) are locked separately and precisely in `tests/agent/test_grounding.py`,
+statements) are locked separately and precisely in `tests/agent/test_grounding.py`,
 where they can't flake.
 
 ## Axes
 
 Three outcome classes (from `render_verified_reply`):
-- **grounded** — all claims grounded → speak `rendered_answer` as-is.
-- **hedge** — some claims ungrounded → gap-named hedge.
-- **refuse** — zero claims → source-boundary refusal.
+- **grounded** — all statements grounded → speak `rendered_answer` as-is.
+- **hedge** — some statements ungrounded → gap-named hedge.
+- **refuse** — zero statements → source-boundary refusal.
 
 | Metric (report only) | Fixtures | Failure meaning |
 |---|---|---|
@@ -69,7 +69,7 @@ only scores the Layer-1 lexical baseline above.
 ## Splits
 
 `dev` / `held_out` / `adversarial` mirror the extraction suite. The
-**`layer1_gap`** split (a tokenless claim citing a real unit that passes
+**`layer1_gap`** split (a tokenless statement citing a real unit that passes
 `verify_grounding` *vacuously* — Layer 1 can't judge semantic support, that's
 deferred Layer 2) has **no live item**: an honest sub-agent won't reliably
 produce that shape. A broad "overall takeaway" question was tried and observed
@@ -110,7 +110,7 @@ check for `N passed` (not `N skipped`) for `tests/agent/test_verifier_eval.py`.
 verifier/
 ├── README.md
 ├── schema.py                        VerifierItem, ItemScore, VerifierEvalReport
-├── lexical_baseline.py              verify_grounding, classify_outcome, render_verified_reply, unchecked_claims,
+├── lexical_baseline.py              verify_grounding, classify_outcome, render_verified_reply, unchecked_statements,
 │                                     verify_call_stats, GroundingResult — moved verbatim off the live tool path
 ├── runner.py                        load_verifier_golden, score_item, aggregate, run_one, run_verifier_eval
 └── fixtures/verifier_golden.yaml    VerifierItem corpus (dev / held_out / adversarial / layer1_gap)
@@ -120,6 +120,6 @@ Driver note: unlike the extraction suite (script-driven A/B workbench), this
 suite is **pytest-driven** (`poe test-verifier`, `verifier` marker) — the
 `turn_decisions` / `run_effects` convention, deliberately, even though it lives
 under `grader_validation/` and (with nothing live left to gate) no longer
-needs to fail CI. Deterministic token-boundary / uncited-claim guarantees for
+needs to fail CI. Deterministic token-boundary / uncited-statement guarantees for
 the verifier logic live in `tests/agent/test_grounding.py`; this suite covers
 the real end-to-end behaviour that unit tests can't reach.

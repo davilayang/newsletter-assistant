@@ -189,7 +189,11 @@ class Settings(BaseSettings):
             "Picks which file in "
             "`packages/core/src/core/prompts/ask_about_content/` the "
             "`ask_about_content` tool loads as its source-only base instruction "
-            "(`compose_answer_instruction`)."
+            "(`compose_answer_instruction`). Only `v3` is runnable: `v2` and "
+            "`base_v1` instruct the model to fill a field named `claims`, which "
+            "the answer schema renamed to `statements`, and the mismatch fails "
+            "silently — pydantic drops the unknown key, so those labels return "
+            "answers that parse clean and cite nothing."
         ),
     )
 

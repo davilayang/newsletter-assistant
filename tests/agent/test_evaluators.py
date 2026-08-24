@@ -251,14 +251,24 @@ from agent.evaluators.run import _aggregate_answer_scores  # noqa: E402
 
 def test_answer_scores_coverage_and_claim_weighted_rates():
     stats = [
-        {"claim_count": 10, "uncited_count": 2, "dangling_count": 1, "coverage": 0.8},
-        {"claim_count": 4, "uncited_count": 1, "dangling_count": 0, "coverage": 0.4},
+        {
+            "statement_count": 10,
+            "uncited_count": 2,
+            "dangling_count": 1,
+            "coverage": 0.8,
+        },
+        {
+            "statement_count": 4,
+            "uncited_count": 1,
+            "dangling_count": 0,
+            "coverage": 0.4,
+        },
     ]
     s = _aggregate_answer_scores(stats)
     assert s["answer_coverage"] == (0.8 + 0.4) / 2  # mean coverage
-    assert s["answer_uncited_rate"] == 3 / 14  # claim-weighted: (2+1)/(10+4)
-    assert s["answer_dangling_rate"] == 1 / 14  # claim-weighted: (1+0)/(10+4)
-    assert s["answer_claim_count"] == (10 + 4) / 2  # mean claim_count
+    assert s["answer_uncited_rate"] == 3 / 14  # statement-weighted: (2+1)/(10+4)
+    assert s["answer_dangling_rate"] == 1 / 14  # statement-weighted: (1+0)/(10+4)
+    assert s["answer_claim_count"] == (10 + 4) / 2  # mean statement_count
 
 
 def test_answer_scores_empty_session_posts_nothing():
@@ -267,7 +277,7 @@ def test_answer_scores_empty_session_posts_nothing():
 
 def test_answer_scores_zero_claims_guards_divide_by_zero():
     stats = [
-        {"claim_count": 0, "uncited_count": 0, "dangling_count": 0, "coverage": 0.0}
+        {"statement_count": 0, "uncited_count": 0, "dangling_count": 0, "coverage": 0.0}
     ]
     s = _aggregate_answer_scores(stats)
     assert s["answer_uncited_rate"] == 0.0

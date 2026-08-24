@@ -18,9 +18,12 @@ import yaml
 
 from core.config import settings
 
-# resolve.json schema_version this adapter understands. Bump when kp changes the
-# resolve.json shape (kp wiki_index.py _SCHEMA_VERSION).
-SUPPORTED_SCHEMA = {1}
+# resolve.json schema_versions this adapter understands (kp wiki_index.py
+# _SCHEMA_VERSION). ADD to this set when kp bumps; never narrow it, because
+# `_load_resolve` rejects an unlisted version by returning None for the whole
+# file — wiki recall goes dark with no error and no log. Keeping old versions
+# listed costs nothing and means a kp rollback stays readable.
+SUPPORTED_SCHEMA = {1, 2}
 
 _FRONTMATTER_DELIMITER = "---"
 
@@ -113,9 +116,12 @@ def fetch_entity(
             sources=[str(s) for s in _as_list(meta.get("sources"))],
             stale=expected_page_hash is not None
             and expected_page_hash != ent.get("page_hash"),
-            # `has_derived` lives on the resolve entry, not the .md frontmatter
-            # — kp writes it only when synthesizing the entity index.
-            has_derived=bool(ent.get("has_derived", False)),
+            # Lives on the resolve entry, not the .md frontmatter — kp writes
+            # it only when synthesizing the entity index. kp's schema_version 2
+            # renames the key to `has_user_claims`; read either, and keep NA's
+            # field (and its public MCP key) as `has_derived` so external
+            # readers of the MCP wiki resource don't break.
+            has_derived=bool(ent.get("has_user_claims", ent.get("has_derived", False))),
             body=body,
             sections=_split_body_sections(body),
         )

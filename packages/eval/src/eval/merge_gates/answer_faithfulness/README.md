@@ -12,9 +12,9 @@ conventions this follows.
 One shipped subject, one job: catch a prompt / model / schema change to
 `ask_about_content` that drops the answer `acceptable` rate below the committed
 baseline. No arms, no candidate registry — the answer-shape decision race (a
-narrative-first vs claims-first `ContentAnswer`) is over; production ships the
-claims-first shape (`claims` declared before `rendered_answer`, so under strict
-`json_schema` decoding the model commits cited claims first and the spoken
+narrative-first vs statements-first `ContentAnswer`) is over; production ships the
+statements-first shape (`statements` declared before `rendered_answer`, so under strict
+`json_schema` decoding the model commits cited statements first and the spoken
 narrative is generated conditioned on them — grounding-by-construction). This
 surface scores exactly that one shipped shape.
 
@@ -33,13 +33,13 @@ subject; if prod's prompt or schema changes, this eval follows automatically.
 - **Deterministic (pure, offline):** in `scorers.py` —
   - `cite_leak` (regex — a stray `[i]` citation marker leaking into spoken text).
   - `index_correctness` — **evidence recall**: do the cited unit indices cover the
-    gold `load_bearing` facts. Citations are pooled across claims, so this axis
+    gold `load_bearing` facts. Citations are pooled across statements, so this axis
     alone cannot tell a well-grounded answer from indiscriminate citation; scoped
     to `load_bearing` facts so it counts the same set the jury packet lists.
-  - `citation_precision` — per claim, the share of its cited units that share
-    content vocabulary with the claim text. This is what makes shotgun citation
+  - `citation_precision` — per statement, the share of its cited units that share
+    content vocabulary with the statement text. This is what makes shotgun citation
     lose: on the 31-item gold the real run scores 0.51, the same run with every
-    claim citing every unit scores 0.11, and shifting every citation by five units
+    statement citing every unit scores 0.11, and shifting every citation by five units
     scores 0.19. Lexical, so a faithful paraphrase over different wording also
     scores low — it is a relative floor against `baseline.json`, not an absolute
     grounding rate.

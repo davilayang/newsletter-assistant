@@ -1,23 +1,23 @@
-"""The `prose→claims` check for `ask_about_content`: is the turn the user
-actually HEARD a faithful projection of the claims the sub-agent committed?
+"""The `prose→statements` check for `ask_about_content`: is the turn the user
+actually HEARD a faithful projection of the statements the sub-agent committed?
 
-The sibling `claims→source` check (`answer_verification`) asks whether those
-claims are grounded in the fetched article. This module checks the next link — the main agent rephrases the tool result
+The sibling `statements→source` check (`answer_verification`) asks whether those
+statements are grounded in the fetched article. This module checks the next link — the main agent rephrases the tool result
 before TTS, and that rephrasing can add ungrounded material (orphan) or
-overstate a covered claim (distorted). Posts one observe-only score,
+overstate a covered statement (distorted). Posts one observe-only score,
 `spoken_faithful` = backed / assertion-bearing segments, pooled over every
 drill-down turn in the session; 1.0 = every spoken assertion cleanly backed.
 
-The shape, end to end: each `ask_about_content` claims row is bound to the tool
+The shape, end to end: each `ask_about_content` statements row is bound to the tool
 call that returned it (consuming each call once), the turn it was spoken in is
 found in the event timeline, that turn is split into segments HERE — not by the
 judge, which would otherwise own its own denominator — and judged against every
-claim established about the same article so far in the session, plus the
+statement established about the same article so far in the session, plus the
 extraction narrative. Every eligible turn must come back judged or the session posts nothing:
 a judge outage is a measurement failure, not an agent failure. Each verdict is
 persisted so a dip names the sentence that caused it.
 
-There is no FK between a claims row (`core_llm_calls`) and the spoken turn
+There is no FK between a statements row (`core_llm_calls`) and the spoken turn
 (`events`), so the join is made at score time on the `rendered_answer` string,
 which is stored verbatim on both sides (`core_llm_calls.output` and
 `tool_calls.result`).
@@ -45,7 +45,7 @@ _FILLER_PREFIX = "Let me look that up in the"
 
 # Both count clean in the posted score. `entailed_by_narrative` is split out
 # only so the substitution is visible in the verdicts: the extraction narrative
-# is itself unverified, so an agent drifting off source-checked claims onto
+# is itself unverified, so an agent drifting off source-checked statements onto
 # narrative text is a real degradation — one that a single `entailed` label would hide.
 # Keeping it in the numerator holds the trend continuous across this change.
 _CLEAN_LABELS = frozenset({"entailed", "entailed_by_narrative"})
@@ -53,13 +53,13 @@ _CLEAN_LABELS = frozenset({"entailed", "entailed_by_narrative"})
 
 def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     """Pool per-sentence labels across ALL drill-down turns in the session into
-    the single `spoken_faithful` rate (mirrors the claims→source check pooling every claim,
+    the single `spoken_faithful` rate (mirrors the statements→source check pooling every statement,
     rather than macro-averaging per call). 1.0 = good.
 
     `entailed / n` collapses coverage and faithfulness into one number: an
-    orphan (asserts what neither the claims nor the extraction narrative cover)
+    orphan (asserts what neither the statements nor the extraction narrative cover)
     and a
-    distortion (overstates a covered claim) both cost the same. The
+    distortion (overstates a covered statement) both cost the same. The
     orphan-vs-distorted split is not posted — it stays in the per-sentence
     verdict, read on a dip to tell the two bugs apart.
 
@@ -79,7 +79,7 @@ def aggregate_spoken(labels: list[str]) -> dict[str, float]:
 def pair_rows_to_calls(
     rows, tool_calls
 ) -> list[tuple[ContentAnswer, ToolCallRow | None]]:
-    """Bind each claims row to the tool call that returned it, consuming each
+    """Bind each statements row to the tool call that returned it, consuming each
     call at most once.
 
     The join key is the `rendered_answer` string (stored verbatim on both
@@ -125,7 +125,7 @@ def spoken_turn_for_call(call, events) -> str | None:
             event.seq > result_event.seq
             and event.type == "assistant_msg"
             # Sub-agent turns (agent="coach") share this timeline but are not
-            # the answer this call produced — judging one against these claims
+            # the answer this call produced — judging one against these statements
             # would score the wrong utterance.
             and event.agent is None
             and not (event.content or "").startswith(_FILLER_PREFIX)
@@ -147,13 +147,13 @@ def _matching_call(rendered_answer: str, tool_calls, used: set[int]):
     )
 
 
-def _claims_so_far(pairs, content_id: str | None) -> list[str]:
-    """Every claim established about this article so far in the session — the
-    claims of `pairs`' last entry plus those of all earlier drill-downs on the
+def _statements_so_far(pairs, content_id: str | None) -> list[str]:
+    """Every statement established about this article so far in the session — the
+    statements of `pairs`' last entry plus those of all earlier drill-downs on the
     same `content_id`.
 
     A later answer routinely carries forward what an earlier one established, so
-    judging a turn against only its own call's claims marks that sentence
+    judging a turn against only its own call's statements marks that sentence
     `orphan` by construction — a false-positive class that grows with session
     depth. The union stops at the turn being judged (a later answer cannot have
     grounded an earlier utterance, and including it would only mask real
@@ -164,7 +164,7 @@ def _claims_so_far(pairs, content_id: str | None) -> list[str]:
         c.text
         for answer, call in pairs
         if call is not None and call.content_id == content_id
-        for c in answer.claims
+        for c in answer.statements
     ]
 
 
@@ -172,10 +172,10 @@ def _extraction_narrative(content_id: str | None, tool_calls) -> str | None:
     """The extraction narrative the agent already had for this content: the
     result of the `fetch_*` tool call that opened the same `content_id`.
 
-    Widens the judge's premise beyond the drill-down claims, because a spoken
+    Widens the judge's premise beyond the drill-down statements, because a spoken
     sentence grounded in that narrative is not a hallucination — judging
-    against claims alone would mark it `orphan` and make the score read noise.
-    None when the content was never fetched in this session (claims-only
+    against statements alone would mark it `orphan` and make the score read noise.
+    None when the content was never fetched in this session (statements-only
     premise; the score then reads lower for narrative-grounded sentences).
     """
     if not content_id:
@@ -220,7 +220,9 @@ def _normalise(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _persist_verdict(session_id, claims, narrative, segments, verdict, db_path) -> None:
+def _persist_verdict(
+    session_id, statements, narrative, segments, verdict, db_path
+) -> None:
     """Store one judged turn — premise in, labels out — as a `core_llm_calls`
     row so a dip is diagnosable without re-running the judge.
 
@@ -241,7 +243,7 @@ def _persist_verdict(session_id, claims, narrative, segments, verdict, db_path) 
             caller_name="spoken_turn_judge",
             instruction=SPOKEN_RUBRIC,
             content=json.dumps(
-                {"claims": claims, "narrative": narrative, "segments": segments}
+                {"statements": statements, "narrative": narrative, "segments": segments}
             ),
             output=verdict.model_dump_json(),
             model_label=f"anthropic/{resolve_runtime_judge()}",
@@ -287,9 +289,9 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
         content_id = call.content_id if call else None
         narrative = _extraction_narrative(content_id, tool_calls)
         segments = build_citable_units(spoken)
-        claims = _claims_so_far(pairs[: i + 1], content_id)
+        statements = _statements_so_far(pairs[: i + 1], content_id)
         try:
-            verdict = await judge_spoken_turn(claims, narrative, segments)
+            verdict = await judge_spoken_turn(statements, narrative, segments)
             _check_alignment(verdict, segments)
         except Exception:
             logger.warning(
@@ -297,7 +299,7 @@ async def score_spoken_faithfulness(session_id: str, db_path=None) -> dict[str, 
             )
             continue
         judged += 1
-        _persist_verdict(session_id, claims, narrative, segments, verdict, db_path)
+        _persist_verdict(session_id, statements, narrative, segments, verdict, db_path)
         labels.extend(s.label for s in verdict.sentences)
 
     if judged < eligible:

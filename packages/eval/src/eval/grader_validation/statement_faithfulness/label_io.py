@@ -5,19 +5,19 @@ from pathlib import Path
 
 from core.grounding import build_citable_units
 from core.grounding_format import format_numbered_source
-from core.verification import RUBRIC, ClaimVerdict
+from core.verification import RUBRIC, StatementVerdict
 
 from eval.merge_gates.answer_faithfulness import load_cases, load_gold
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def load_pilot_claims() -> list[dict]:
-    with open(FIXTURES / "pilot_claims.jsonl") as f:
+def load_pilot_statements() -> list[dict]:
+    with open(FIXTURES / "pilot_statements.jsonl") as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def load_pilot_gold() -> dict[int, ClaimVerdict]:
+def load_pilot_gold() -> dict[int, StatementVerdict]:
     rows = [
         json.loads(line)
         for line in (FIXTURES / "pilot_gold.jsonl").read_text().splitlines()
@@ -26,27 +26,27 @@ def load_pilot_gold() -> dict[int, ClaimVerdict]:
     return ingest_ternary_verdicts(rows)
 
 
-def load_screen_claims() -> list[dict]:
-    with open(FIXTURES / "screen_claims.jsonl") as f:
+def load_screen_statements() -> list[dict]:
+    with open(FIXTURES / "screen_statements.jsonl") as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def load_screen_gold() -> dict[int, ClaimVerdict]:
-    out: dict[int, ClaimVerdict] = {}
+def load_screen_gold() -> dict[int, StatementVerdict]:
+    out: dict[int, StatementVerdict] = {}
     for line in (FIXTURES / "screen_gold.jsonl").read_text().splitlines():
         if line.strip():
             r = json.loads(line)
-            out[r["claim_id"]] = ClaimVerdict(
+            out[r["statement_id"]] = StatementVerdict(
                 label=r["label"], leap_type=r.get("leap_type")
             )
     return out
 
 
-def build_labeling_packet(claim: dict, question: str, units: list[str]) -> str:
+def build_labeling_packet(statement: dict, question: str, units: list[str]) -> str:
     numbered = format_numbered_source(units)
     return (
-        f"CLAIM TO LABEL:\n{claim['claim_text']}\n\n"
-        f"QUESTION THE CLAIM ANSWERS:\n{question}\n\n"
+        f"STATEMENT TO LABEL:\n{statement['statement_text']}\n\n"
+        f"QUESTION THE STATEMENT ANSWERS:\n{question}\n\n"
         f"NUMBERED SOURCE:\n{numbered}"
     )
 
@@ -54,17 +54,17 @@ def build_labeling_packet(claim: dict, question: str, units: list[str]) -> str:
 def packets_for_pilot() -> dict[int, str]:
     cases = load_cases()
     packets: dict[int, str] = {}
-    for claim in load_pilot_claims():
-        case = cases.get(claim["iid"])
+    for statement in load_pilot_statements():
+        case = cases.get(statement["iid"])
         units = build_citable_units(case.content_md) if case else []
         q = case.question if case else ""
-        packets[claim["pilot_id"]] = build_labeling_packet(claim, q, units)
+        packets[statement["pilot_id"]] = build_labeling_packet(statement, q, units)
     return packets
 
 
-def ingest_ternary_verdicts(raw: list[dict]) -> dict[int, ClaimVerdict]:
+def ingest_ternary_verdicts(raw: list[dict]) -> dict[int, StatementVerdict]:
     return {
-        r["pilot_id"]: ClaimVerdict(
+        r["pilot_id"]: StatementVerdict(
             label=r["label"],
             leap_type=r.get("leap_type"),
             hedge_quality=r.get("hedge_quality"),
@@ -84,7 +84,7 @@ def cohen_kappa(a: list[str], b: list[str]) -> float:
 
 
 def ternary_agreement(
-    labels_a: dict[int, ClaimVerdict], labels_b: dict[int, ClaimVerdict]
+    labels_a: dict[int, StatementVerdict], labels_b: dict[int, StatementVerdict]
 ) -> dict:
     ids = sorted(set(labels_a) & set(labels_b))
     a = [labels_a[i].label for i in ids]
@@ -100,9 +100,9 @@ def ternary_agreement(
 
 __all__ = [
     "RUBRIC",
-    "load_pilot_claims",
+    "load_pilot_statements",
     "load_pilot_gold",
-    "load_screen_claims",
+    "load_screen_statements",
     "load_screen_gold",
     "build_labeling_packet",
     "packets_for_pilot",

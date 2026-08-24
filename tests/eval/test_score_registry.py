@@ -39,8 +39,8 @@ def test_registry_matches_posted_scores():
 
 def test_the_board_carries_exactly_the_two_stage_holders():
     # The holder model puts ONE surface-neutral score on the board per
-    # verification link: evidence_grounded (claims->source, calibrated) and
-    # spoken_faithful (prose->claims, observe-only until its gold clears). Every
+    # verification link: evidence_grounded (statements->source, calibrated) and
+    # spoken_faithful (prose->statements, observe-only until its gold clears). Every
     # per-surface subscore, including the deterministic structural one, sits on
     # the observe drill layer — a new answer_* tile on online_trend means the
     # board grew a second headline for the same link.
@@ -75,6 +75,11 @@ def test_run_answer_scores_declared():
     # actually emits for them is declared in the registry.
     from agent.evaluators.run import _aggregate_answer_scores
 
-    stat = {"coverage": 0.0, "uncited_count": 0, "dangling_count": 0, "claim_count": 1}
+    stat = {
+        "coverage": 0.0,
+        "uncited_count": 0,
+        "dangling_count": 0,
+        "statement_count": 1,
+    }
     posted = _aggregate_answer_scores([stat])
     assert set(posted) <= SCORE_NAMES

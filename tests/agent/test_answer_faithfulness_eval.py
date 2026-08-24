@@ -1,7 +1,7 @@
 """Regression floor for the shipped ask_about_content answer shape.
 
 Runs the REAL shipped answer path (compose_answer_instruction -> call_structured
--> ContentAnswer, claims-first) over the committed 31-item gold and asserts the
+-> ContentAnswer, statements-first) over the committed 31-item gold and asserts the
 DETERMINISTIC axes (cite-leak, index-correctness) have not regressed past
 tolerance vs baseline.json. The full `acceptable` gate needs the hand-run
 cross-family jury merged in (see packages/eval/src/eval/merge_gates/answer_faithfulness/README.md)

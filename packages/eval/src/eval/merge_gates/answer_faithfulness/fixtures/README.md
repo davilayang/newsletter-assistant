@@ -5,7 +5,7 @@ shipped `ask_about_content` answer shape (the voice-agent tool that answers
 deep-dive follow-up questions about a fetched article, defined in
 `agent/tools/content.py` in the `services/agent` package, over grounding
 primitives in `core/grounding.py`). One shipped
-subject — the production `ContentAnswer` shape (claims committed before the
+subject — the production `ContentAnswer` shape (statements committed before the
 spoken narrative — grounding-by-construction) — scored against this gold to
 catch prompt / model / schema regressions.
 
@@ -34,7 +34,7 @@ the jury described below, catches future prompt or model changes to
 `ask_about_content` that drop the `acceptable` pass rate below the shipped
 shape's committed baseline — a regression, not a stylistic tweak. (It also
 settled a one-time answer-shape decision race — a narrative-first vs a
-claims-first `ContentAnswer`, plus a rejected 3-call pipeline — preserved as a
+statements-first `ContentAnswer`, plus a rejected 3-call pipeline — preserved as a
 separate decision-support record, not maintained here.)
 
 It does **not** decide whether the *citations* inside an answer are
@@ -108,7 +108,15 @@ Each row is one `(article, question)` pair with these fields:
   — still `answerability: answerable` (see tie-break 3a).
 
 - **`must_cover`** — the list of facts a passing answer **must** include.
-  Each entry is `{claim, support_substring, load_bearing}`:
+  Each entry is `{claim, support_substring, load_bearing}`. The key here
+  stays `claim`, even though the answer-time object the agent emits is now
+  called a `statement`: a `must_cover` entry is a fact the *source document*
+  makes, hand-authored by a human — the same source-scoped sense
+  knowledge-pipeline uses for its durable extracted claims. It is also a key
+  in the committed `gold.jsonl`, so renaming it would silently fail to parse
+  every gold row.
+
+  The fields:
   - `claim` — the fact in plain language.
   - `support_substring` — the verbatim span of the source article text that
     backs the claim (used to check the claim is actually grounded, not
@@ -126,9 +134,9 @@ Each row is one `(article, question)` pair with these fields:
   *not* in `must_cover`, this gold alone cannot tell you whether that claim
   is a legitimate extra detail pulled faithfully from the source, or a
   fabrication — the two look identical from `must_cover`'s point of view.
-  Judging that distinction (claim-by-claim faithfulness / citation
-  structure fidelity of *every* emitted claim, not just the required ones)
-  needs a separate claim-faithfulness gold, which is a future project this
+  Judging that distinction (statement-by-statement faithfulness / citation
+  structure fidelity of *every* emitted statement, not just the required
+  ones) needs a separate statement-faithfulness gold, which is a future project this
   gold does not attempt.
 
   Example: for the eval-suite-construction question above, one
@@ -237,19 +245,20 @@ answer that's honestly incomplete.
 This gold checks whether an answer's *content* is faithful, complete
 enough, and on-topic. It does **not** check:
 
-- **Claim-by-claim faithfulness of every emitted claim** — only the
-  required (`must_cover`) claims are checked for presence, and only the
+- **Statement-by-statement faithfulness of every emitted statement** — only
+  the required (`must_cover`) facts are checked for presence, and only the
   named (`forbidden`) fabrications are checked for absence. An emitted
-  claim outside both lists is not adjudicated (see the `must_cover`
+  statement outside both lists is not adjudicated (see the `must_cover`
   floor-not-ceiling note above).
-- **Citation-structure fidelity** — whether each spoken claim's citation
+- **Citation-structure fidelity** — whether each spoken statement's citation
   correctly points at the source span it should. The only citation-related
   checks in this gold are deterministic and structural: `cite_leak` (does
   a raw `[i]`-style marker leak into spoken text — a formatting bug, not a
   grounding judgment) and general structural hygiene. Verifying that a
   citation actually points at the right source unit (an "artifact axis" of
-  quality) is out of scope here and needs a separate claim-faithfulness
-  gold.
+  quality) is out of scope here and is covered by the separate
+  statement-faithfulness gold in
+  `packages/eval/src/eval/grader_validation/statement_faithfulness/`.
 
 ## Known gold-quality note: straddling `support_substring`s
 

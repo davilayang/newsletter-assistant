@@ -10,13 +10,13 @@ from collections import Counter
 from dataclasses import dataclass
 
 from core.grounding import build_citable_units
-from core.verification import judge_claim
+from core.verification import judge_statement
 
-from eval.grader_validation.claim_faithfulness.label_io import (
+from eval.grader_validation.statement_faithfulness.label_io import (
     build_labeling_packet,
     cohen_kappa,
-    load_screen_claims,
     load_screen_gold,
+    load_screen_statements,
 )
 from eval.merge_gates.answer_faithfulness import load_cases
 
@@ -36,7 +36,7 @@ class CalibrationReport:
 
 
 def score_agreement(pairs: list[tuple[str, str]]) -> CalibrationReport:
-    """`pairs` = (gold_label, judge_label) per claim. Kappa reuses the
+    """`pairs` = (gold_label, judge_label) per statement. Kappa reuses the
     canonical `label_io.cohen_kappa` the gold was validated with."""
     gold_reject = [(g, j) for g, j in pairs if g == "reject"]
     caught = sum(1 for _, j in gold_reject if j == "reject")
@@ -56,23 +56,23 @@ def score_agreement(pairs: list[tuple[str, str]]) -> CalibrationReport:
 async def _judge_all(
     model: str | None = None, concurrency: int = 8
 ) -> list[tuple[str, str]]:
-    """Judge every screen claim, return (gold_label, judge_label) pairs.
+    """Judge every screen statement, return (gold_label, judge_label) pairs.
     Reuses the exact packet + rubric the gold was adjudicated under."""
-    claims = load_screen_claims()
+    statements = load_screen_statements()
     gold = load_screen_gold()
     cases = load_cases()
     sem = asyncio.Semaphore(concurrency)
     kw = {"model": model} if model else {}
 
-    async def one(claim: dict) -> tuple[str, str]:
-        case = cases[claim["iid"]]
+    async def one(statement: dict) -> tuple[str, str]:
+        case = cases[statement["iid"]]
         units = build_citable_units(case.content_md)
-        packet = build_labeling_packet(claim, case.question, units)
+        packet = build_labeling_packet(statement, case.question, units)
         async with sem:
-            verdict = await judge_claim(packet, **kw)
-        return gold[claim["claim_id"]].label, verdict.label
+            verdict = await judge_statement(packet, **kw)
+        return gold[statement["statement_id"]].label, verdict.label
 
-    return await asyncio.gather(*(one(c) for c in claims))
+    return await asyncio.gather(*(one(c) for c in statements))
 
 
 def _format(report: CalibrationReport, n: int) -> str:

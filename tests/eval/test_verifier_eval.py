@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from core.grounding import Claim, ContentAnswer
+from core.grounding import ContentAnswer, Statement
 from eval.grader_validation.verifier.runner import (
     aggregate,
     load_verifier_golden,
@@ -50,7 +50,7 @@ def test_load_verifier_golden_parses_items():
 def test_score_item_flags_over_refusal():
     # expect=grounded but the (authored) answer verifies to refuse → over-refusal.
     item = VerifierItem(content_id="c", question="q", expect="grounded", split="dev")
-    score = score_item(item, ContentAnswer(claims=[]), _UNITS)
+    score = score_item(item, ContentAnswer(statements=[]), _UNITS)
     assert score.outcome == "refuse"
     assert score.matched_expectation is False
     assert score.is_over_refusal is True
@@ -63,7 +63,7 @@ def test_score_item_grounded_but_empty_render_is_not_a_pass():
     # must catch a broken spoken reply, not just the right bucket.
     item = VerifierItem(content_id="c", question="q", expect="grounded", split="dev")
     ans = ContentAnswer(
-        rendered_answer="   ", claims=[Claim(text="8 GPUs", cited_indices=[0])]
+        rendered_answer="   ", statements=[Statement(text="8 GPUs", cited_indices=[0])]
     )
     score = score_item(item, ans, _UNITS)
     assert score.outcome == "grounded"
@@ -72,12 +72,13 @@ def test_score_item_grounded_but_empty_render_is_not_a_pass():
 
 
 def test_score_item_flags_refusal_miss():
-    # expect=refuse but the answer speaks a grounded claim → refusal-miss.
+    # expect=refuse but the answer speaks a grounded statement → refusal-miss.
     item = VerifierItem(
         content_id="c", question="q", expect="refuse", split="adversarial"
     )
     ans = ContentAnswer(
-        rendered_answer="8 GPUs", claims=[Claim(text="8 GPUs", cited_indices=[0])]
+        rendered_answer="8 GPUs",
+        statements=[Statement(text="8 GPUs", cited_indices=[0])],
     )
     score = score_item(item, ans, _UNITS)
     assert score.outcome == "grounded"
@@ -91,7 +92,7 @@ def test_score_item_layer1_gap_counts_toward_neither_rate():
     item = VerifierItem(
         content_id="c", question="q", expect="grounded", split="layer1_gap"
     )
-    score = score_item(item, ContentAnswer(claims=[]), _UNITS)
+    score = score_item(item, ContentAnswer(statements=[]), _UNITS)
     assert score.matched_expectation is False
     assert score.is_over_refusal is False
     assert score.is_refusal_miss is False

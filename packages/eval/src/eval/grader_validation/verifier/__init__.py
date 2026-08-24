@@ -2,7 +2,7 @@
 grounding check.
 
 The `ask_about_content` tool is observe-only in production (it always narrates
-and traces claims/indices; no in-tool gate). The old lexical check
+and traces statements/indices; no in-tool gate). The old lexical check
 (`verify_grounding → render_verified_reply`) is reparked here in
 `lexical_baseline.py`: this suite runs it against real content + a real
 sub-agent and scores the rendered outcome per-item against a hand-labelled

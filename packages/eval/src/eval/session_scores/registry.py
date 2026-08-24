@@ -110,7 +110,7 @@ _ANSWER = [
         description=(
             "Mean, across ask_about_content calls this session, of the "
             "fraction of source citable units (sentences/windows) that at "
-            "least one claim cited. Higher = the answer drew on more of the "
+            "least one statement cited. Higher = the answer drew on more of the "
             "source, not just one spot."
         ),
     ),
@@ -118,10 +118,10 @@ _ANSWER = [
         name="answer_uncited_rate",
         route="observe",
         description=(
-            "Fraction of claims, across all ask_about_content calls this "
+            "Fraction of statements, across all ask_about_content calls this "
             "session, that carried no cited_indices at all. WATCH metric — "
-            "higher = more claims with zero evidence pointer attached. "
-            "Claim-weighted (sum of uncited claims over sum of all claims), "
+            "higher = more statements with zero evidence pointer attached. "
+            "Statement-weighted (sum of uncited statements over sum of all statements), "
             "not a mean of per-call rates."
         ),
     ),
@@ -129,21 +129,26 @@ _ANSWER = [
         name="answer_dangling_rate",
         route="observe",
         description=(
-            "Fraction of claims, across all ask_about_content calls this "
+            "Fraction of statements, across all ask_about_content calls this "
             "session, whose cited_indices pointed outside the source's "
             "citable-unit range (an out-of-bounds index). WATCH metric — "
             "higher = the model is citing indices that don't exist. "
-            "Claim-weighted, not a mean of per-call rates."
+            "Statement-weighted, not a mean of per-call rates."
         ),
     ),
     ScoreConfig(
+        # Keeps `claim` in the name while the object it counts is now a
+        # `Statement`: a posted score name is a Langfuse timeseries identity,
+        # and renaming it splits the chart rather than continuing it. The
+        # vocabulary change is worth taking on a score that is already slated
+        # to drop only when someone is willing to own the split.
         name="answer_claim_count",
         route="observe",
         max_value=None,
         description=(
-            "Mean number of claims per ask_about_content call this session. "
+            "Mean number of statements per ask_about_content call this session. "
             "Purely descriptive (no watch direction) — tracks how much the "
-            "sub-agent is decomposing answers into individually-cited claims."
+            "sub-agent is decomposing answers into individually-cited statements."
         ),
     ),
 ]
@@ -158,25 +163,25 @@ _ANSWER = [
 #     ONE holder score per link, surface-neutral, is what reaches the board —
 #     the "two stage-holders, surface-pooled" model in
 #     docs/verification/decisions.md. A holder pools every surface that measures
-#     its link (drill-down claims today, extraction-narrative claims later), so the board
+#     its link (drill-down statements today, extraction-narrative statements later), so the board
 #     stays at two verification tiles no matter how many surfaces exist. Naming
 #     convention: holder = surface-neutral verb-clause (evidence_grounded,
 #     spoken_faithful); subscore = surface-prefixed (answer_*), and subscores live
 #     on the observe drill layer, never the board.
 #
-#     `claims→source` → `evidence_grounded` — are the sub-agent's committed claims
+#     `statements→source` → `evidence_grounded` — are the sub-agent's committed statements
 #       grounded in the fetched article? A Sonnet-5 judge (cross-family to the
-#       gpt-4.1-mini SUT; calibrated leak-recall 0.94 / 0 leaks vs the 100-claim
-#       human gold, docs/verification/evaluations.md E10) labels each claim
+#       gpt-4.1-mini SUT; calibrated leak-recall 0.94 / 0 leaks vs the 100-statement
+#       human gold, docs/verification/evaluations.md E10) labels each statement
 #       ground/hedge/reject. Calibrated, so this is the per-session trust line.
-#     `prose→claims` → `spoken_faithful` — is the turn the user actually HEARD
-#       faithful to those claims? A separate judge labels each spoken segment
+#     `prose→statements` → `spoken_faithful` — is the turn the user actually HEARD
+#       faithful to those statements? A separate judge labels each spoken segment
 #       entailed/orphan/distorted. NOT calibrated yet, so it ships observe-only
 #       and promotes to a board tile once its gold clears.
 #
 #     Judged-coverage is deliberately NOT a score here: it is the suppression
 #     input for evidence_grounded (floor 0.8), and an outage announces itself by
-#     an error-level log, matching how the prose→claims check handles the same
+#     an error-level log, matching how the prose→statements check handles the same
 #     failure. answer_structural_integrity keeps posting on the drill layer as the
 #     deterministic control — clean-while-the-holder-drops means the regression is
 #     semantic, not citation plumbing.
@@ -186,12 +191,12 @@ _VERIFICATION = [
         route="online_trend",
         description=(
             "Is the evidence the agent committed to real? 1 minus the fabrication "
-            "rate: fraction of this session's judged ask_about_content claims a "
+            "rate: fraction of this session's judged ask_about_content statements a "
             "cross-family LLM judge (Sonnet-5) did NOT label a fabrication "
             "(reject). 1.0 = nothing was spoken as fact that the source doesn't "
-            "support. The precision-first trust headline for the claims-to-source "
+            "support. The precision-first trust headline for the statements-to-source "
             "link — a dip means a false memory was voiced to the user. Suppressed "
-            "(and logged at error) when under 80% of the claims sent to the judge "
+            "(and logged at error) when under 80% of the statements sent to the judge "
             "came back with a verdict, since a rate computed on a partial subset "
             "would mislead the trend. Overstatements (hedge) count as fine here — "
             "this measures fabrication only, not over-reach."
@@ -201,11 +206,11 @@ _VERIFICATION = [
         name="answer_structural_integrity",
         route="observe",
         description=(
-            "Fraction of this session's ask_about_content claims that are "
+            "Fraction of this session's ask_about_content statements that are "
             "structurally clean: carry an in-range cited_indices pointer AND "
             "their answer leaked no [i] citation marker into the spoken text. "
             "1.0 = citation plumbing intact. Deterministic — no LLM, computed "
-            "over ALL claims, so it still reports even if the judge is unavailable."
+            "over ALL statements, so it still reports even if the judge is unavailable."
         ),
     ),
     ScoreConfig(
@@ -213,12 +218,12 @@ _VERIFICATION = [
         route="observe",
         description=(
             "Fraction of the assertion-bearing sentences the user actually HEARD "
-            "that a cross-family LLM judge (Sonnet-5) found backed by the claims "
+            "that a cross-family LLM judge (Sonnet-5) found backed by the statements "
             "established about that article so far in the session, or by its "
             "extraction narrative. Catches drift the main agent adds when it "
             "rephrases "
             "the tool result before TTS: both an orphan (asserts what neither "
-            "covers) and a distortion (overstates a covered claim) pull it down. "
+            "covers) and a distortion (overstates a covered statement) pull it down. "
             "Questions back to the user are labelled not_assertion and leave the "
             "denominator, so probing the user never costs the score. 1.0 = every "
             "spoken assertion cleanly backed. Pooled over every drill-down turn "

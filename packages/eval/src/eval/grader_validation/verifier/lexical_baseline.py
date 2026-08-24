@@ -4,16 +4,16 @@ from dataclasses import dataclass
 from typing import Literal
 
 from core.grounding import (
-    Claim,
     ContentAnswer,
+    Statement,
     build_citable_units,  # noqa: F401 — re-exported
 )
 
 
 @dataclass(frozen=True)
 class GroundingResult:
-    grounded_claims: list[Claim]
-    ungrounded_claims: list[Claim]
+    grounded_statements: list[Statement]
+    ungrounded_statements: list[Statement]
 
 
 # Hard tokens (numbers + quoted spans): exact substring. Entity words
@@ -22,7 +22,7 @@ class GroundingResult:
 # preceding decimal point, so a version/identifier ("v0.1", "IPv6", "GPT-4") yields
 # NO hard token instead of a false-rejecting partial ("v0.1" → stray "1"). Ceiling:
 # such identifiers aren't positively anchored (they pass Layer 1 vacuously, like any
-# tokenless claim) and formats like "GPT-4"/"$1.2B"/"10-20" stay un-anchored — a
+# tokenless statement) and formats like "GPT-4"/"$1.2B"/"10-20" stay un-anchored — a
 # tracked Layer-1 gap, not chased here since false-reject (not false-pass) is the risk.
 _HARD_RE = re.compile(r'"[^"]+"|(?<![A-Za-z.])\b\d[\d,.]*\b')
 _ENTITY_RE = re.compile(r"\b[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*")
@@ -37,11 +37,11 @@ _ENTITY_RE = re.compile(r"\b[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*")
 # (not load-bearing), so the cheap heuristic is proportionate. Don't over-invest here.
 #
 # Capitalized function words that are NOT entities — they appear capitalized only
-# because a claim is a sentence and they start it (or a clause). POC 2026-07-12:
+# because a statement is a sentence and they start it (or a clause). POC 2026-07-12:
 # WITHOUT this filter, sentence-initial capitals ("They", "Search", "Two",
 # "Connections", "State"…) counted as entities and false-rejected 43% (9/21) of
-# true conceptual claims — every one an R3 false-reject (L2 confirmed entailed).
-# Filtering these + the claim's own first word collapsed false-reject to ~0 (1/20)
+# true conceptual statements — every one an R3 false-reject (L2 confirmed entailed).
+# Filtering these + the statement's own first word collapsed false-reject to ~0 (1/20)
 # with zero loss of true catch (adversarial still 5/5 refused, 0 false-pass).
 _CAP_STOP = frozenset(
     {
@@ -90,11 +90,13 @@ def _hard_tokens(text: str) -> list[str]:
     return [t.strip('"').strip() for t in _HARD_RE.findall(text)]
 
 
-def unchecked_claims(claims: list[Claim]) -> list[Claim]:
-    # Grounded claims Layer 1 could not actually check: no hard token (number/quote)
+def unchecked_statements(statements: list[Statement]) -> list[Statement]:
+    # Grounded statements Layer 1 could not actually check: no hard token (number/quote)
     # AND no entity word. verify_grounding's `all()` over empty token lists returns
     # True, so these pass vacuously. The auto-pass bucket the shadow-dump audits.
-    return [c for c in claims if not _hard_tokens(c.text) and not _entity_words(c.text)]
+    return [
+        c for c in statements if not _hard_tokens(c.text) and not _entity_words(c.text)
+    ]
 
 
 def verify_call_stats(res: "GroundingResult") -> dict:
@@ -103,9 +105,9 @@ def verify_call_stats(res: "GroundingResult") -> dict:
     # actually spoke.
     return {
         "outcome": classify_outcome(res),
-        "grounded": len(res.grounded_claims),
-        "ungrounded": len(res.ungrounded_claims),
-        "unchecked": len(unchecked_claims(res.grounded_claims)),
+        "grounded": len(res.grounded_statements),
+        "ungrounded": len(res.ungrounded_statements),
+        "unchecked": len(unchecked_statements(res.grounded_statements)),
     }
 
 
@@ -123,8 +125,8 @@ def _hard_present(cited: str, tok: str) -> bool:
 def _word_present(cited: str, word: str) -> bool:
     # Word-boundary match (codex 2026-07-12): entity "Ada" must not match inside
     # "Adaptive". Both sides on \b. Tolerant of simple singular/plural drift
-    # (2026-07-13): a claim's fluent "SDKs" must match source "SDK" — same entity,
-    # over-refusal-only (an adversarial claim has no entity to fold, so no false-pass).
+    # (2026-07-13): a statement's fluent "SDKs" must match source "SDK" — same entity,
+    # over-refusal-only (an adversarial statement has no entity to fold, so no false-pass).
     stem = word[:-1] if word.endswith("s") and len(word) > 1 else word
     return re.search(rf"\b{re.escape(stem)}s?\b", cited) is not None
 
@@ -142,14 +144,16 @@ def _entity_words(text: str) -> list[str]:
 
 
 def verify_grounding(answer: ContentAnswer, units: list[str]) -> GroundingResult:
-    grounded: list[Claim] = []
-    ungrounded: list[Claim] = []
-    for claim in answer.claims:
-        if not claim.cited_indices:
-            ungrounded.append(claim)  # uncited claim — nothing to ground against
+    grounded: list[Statement] = []
+    ungrounded: list[Statement] = []
+    for statement in answer.statements:
+        if not statement.cited_indices:
+            ungrounded.append(
+                statement
+            )  # uncited statement — nothing to ground against
             continue
-        if any(i < 0 or i >= len(units) for i in claim.cited_indices):
-            ungrounded.append(claim)  # dangling pointer
+        if any(i < 0 or i >= len(units) for i in statement.cited_indices):
+            ungrounded.append(statement)  # dangling pointer
             continue
         # Strip markdown emphasis before matching: Medium/markdown source wraps
         # identifiers and versions in italic/bold ("_LLMSchemaCompareOperator_",
@@ -157,23 +161,27 @@ def verify_grounding(answer: ContentAnswer, units: list[str]) -> GroundingResult
         # boundary and the number right-guard — a real prod false-reject (whole
         # cited answer refused). Comparison-only; the sub-agent still sees clean units.
         cited = re.sub(
-            r"[_*]", " ", " ".join(units[i] for i in claim.cited_indices)
+            r"[_*]", " ", " ".join(units[i] for i in statement.cited_indices)
         ).lower()
-        hard_ok = all(_hard_present(cited, t.lower()) for t in _hard_tokens(claim.text))
-        ent_ok = all(_word_present(cited, w.lower()) for w in _entity_words(claim.text))
+        hard_ok = all(
+            _hard_present(cited, t.lower()) for t in _hard_tokens(statement.text)
+        )
+        ent_ok = all(
+            _word_present(cited, w.lower()) for w in _entity_words(statement.text)
+        )
         if hard_ok and ent_ok:
-            grounded.append(claim)  # incl. tokenless claims (Layer 2 deferred)
+            grounded.append(statement)  # incl. tokenless statements (Layer 2 deferred)
         else:
-            ungrounded.append(claim)
+            ungrounded.append(statement)
     return GroundingResult(grounded, ungrounded)
 
 
-def _gap_hedge(ungrounded: list[Claim]) -> str:
+def _gap_hedge(ungrounded: list[Statement]) -> str:
     # Gap-named hedge (framing §9 Q5: name the specific gap, not a blank "part of
     # that"). Names WHAT KIND of thing couldn't be backed — a figure / a name —
     # NOT the unconfirmed value: echoing "64 GPUs, unconfirmed" would still plant
     # the wrong number in the listener's ear, defeating a verifier meant to keep
-    # bad specifics out of memory. Kind derived from the failed claim's token class.
+    # bad specifics out of memory. Kind derived from the failed statement's token class.
     kinds: set[str] = set()
     for c in ungrounded:
         if _hard_tokens(c.text):
@@ -194,16 +202,16 @@ def classify_outcome(result: GroundingResult) -> Literal["grounded", "hedge", "r
     # Single source of truth for the three render outcomes — reused by
     # render_verified_reply (production) and the verifier benchmark eval, so the
     # eval scores exactly what ships.
-    if not result.grounded_claims and not result.ungrounded_claims:
+    if not result.grounded_statements and not result.ungrounded_statements:
         return "refuse"
-    if result.ungrounded_claims:
+    if result.ungrounded_statements:
         return "hedge"
     return "grounded"
 
 
 def render_verified_reply(answer: ContentAnswer, result: GroundingResult) -> str:
     # Three outcomes:
-    #  - zero claims → the sub-agent grounded NOTHING (its own "not in source"
+    #  - zero statements → the sub-agent grounded NOTHING (its own "not in source"
     #    signal, or an uncited assertion — Case 8b). Refuse uniformly on the
     #    source's boundary; never trust an uncited rendered_answer.
     #  - some ungrounded → gap-named hedge (names the KIND of unconfirmed thing).
@@ -214,5 +222,5 @@ def render_verified_reply(answer: ContentAnswer, result: GroundingResult) -> str
     if outcome == "refuse":
         return _NO_GROUNDING
     if outcome == "hedge":
-        return _gap_hedge(result.ungrounded_claims)
+        return _gap_hedge(result.ungrounded_statements)
     return answer.rendered_answer

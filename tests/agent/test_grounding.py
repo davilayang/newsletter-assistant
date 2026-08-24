@@ -1,6 +1,6 @@
 from core.grounding import (
-    Claim,
     ContentAnswer,
+    Statement,
     answer_stats,
     build_citable_units,
     compose_answer_instruction,
@@ -11,14 +11,14 @@ def test_answer_stats_counts_and_coverage():
     units = ["u0", "u1", "u2", "u3"]
     ans = ContentAnswer(
         rendered_answer="x",
-        claims=[
-            Claim(text="a", cited_indices=[0, 1]),
-            Claim(text="b", cited_indices=[]),  # uncited
-            Claim(text="c", cited_indices=[99]),  # dangling
+        statements=[
+            Statement(text="a", cited_indices=[0, 1]),
+            Statement(text="b", cited_indices=[]),  # uncited
+            Statement(text="c", cited_indices=[99]),  # dangling
         ],
     )
     s = answer_stats(ans, units)
-    assert s["claim_count"] == 3
+    assert s["statement_count"] == 3
     assert s["uncited_count"] == 1
     assert s["dangling_count"] == 1
     assert s["coverage"] == 0.5  # distinct valid cited units {0,1} / 4
@@ -28,7 +28,7 @@ def test_answer_instruction_has_question_and_schema_markers():
     out = compose_answer_instruction("How many GPUs?")
     assert "Question: How many GPUs?" in out
     assert "rendered_answer" in out
-    assert "claims" in out
+    assert "statements" in out
     assert "[i]" in out
     assert out.startswith("Answer the user")  # source-answer shaping still leads
 

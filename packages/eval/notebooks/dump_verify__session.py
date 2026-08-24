@@ -44,7 +44,7 @@
 # **Faithful:** imports the real production `verify_grounding` +
 # `render_verified_reply`, and loads via the shared `sub_agent_lookup` /
 # `session_store` readers — no forked verifier logic. The one recomputation is
-# the per-claim *diagnostic trace* (which token missed which cited unit), which
+# the per-statement *diagnostic trace* (which token missed which cited unit), which
 # mirrors `verify_grounding`'s cited-join line; it explains the verdict but does
 # not decide it (the verdict is read from the real `GroundingResult`).
 
@@ -149,24 +149,24 @@ display(
 )
 
 # %% tags=["adapter"]
-# Per-claim diagnostic trace. Recomputes token/entity presence against the SAME
+# Per-statement diagnostic trace. Recomputes token/entity presence against the SAME
 # markdown-stripped cited join production uses (see `verify_grounding`'s
 # `cited = re.sub(r"[_*]"," ", ...)` line in grounding.py) — diagnostic only; the
 # grounded/ungrounded verdict itself is read from the real GroundingResult.
 _MD = re.compile(r"[_*]")
 
 
-def claim_trace(claim, units, grounded: bool) -> dict:
-    cited = _MD.sub(" ", " ".join(units[i] for i in claim.cited_indices)).lower()
+def statement_trace(statement, units, grounded: bool) -> dict:
+    cited = _MD.sub(" ", " ".join(units[i] for i in statement.cited_indices)).lower()
     return {
-        "text": claim.text,
+        "text": statement.text,
         "grounded": grounded,
-        "cited": list(claim.cited_indices),
+        "cited": list(statement.cited_indices),
         "missing_entities": [
-            w for w in _entity_words(claim.text) if w.lower() not in cited
+            w for w in _entity_words(statement.text) if w.lower() not in cited
         ],
         "missing_tokens": [
-            t for t in _hard_tokens(claim.text) if t.lower() not in cited
+            t for t in _hard_tokens(statement.text) if t.lower() not in cited
         ],
     }
 
@@ -175,27 +175,27 @@ def claim_trace(claim, units, grounded: bool) -> dict:
 # Run the production verifier over each recorded answer. No LLM.
 for c in _calls:
     res = verify_grounding(c["answer"], c["units"])
-    grounded_set = {id(x) for x in res.grounded_claims}
+    grounded_set = {id(x) for x in res.grounded_statements}
     RESULTS[c["id"]] = {
         "ask": c["ask"],
         "outcome": classify_outcome(res),
         "spoken": render_verified_reply(c["answer"], res),
-        "n_grounded": len(res.grounded_claims),
-        "n_ungrounded": len(res.ungrounded_claims),
+        "n_grounded": len(res.grounded_statements),
+        "n_ungrounded": len(res.ungrounded_statements),
         "duration_ms": c["duration_ms"],
         "traces": [
-            claim_trace(cl, c["units"], id(cl) in grounded_set)
-            for cl in c["answer"].claims
+            statement_trace(cl, c["units"], id(cl) in grounded_set)
+            for cl in c["answer"].statements
         ],
     }
 print(f"Replayed {len(RESULTS)} verify call(s) through production verify_grounding.")
 
 # %% [markdown]
-# ## Per-call outcomes + claim trace
+# ## Per-call outcomes + statement trace
 #
 # One card per recorded verify call: the question, the outcome the tool would
 # speak (`grounded` / `hedge` / `refuse`), the actual spoken string, and a
-# per-claim table. A red claim row names *what* failed the lexical check — the
+# per-statement table. A red statement row names *what* failed the lexical check — the
 # missing entity or number, against its cited units. That's where a markdown /
 # boundary / under-citation cause shows itself.
 
@@ -244,7 +244,7 @@ for cid, r in RESULTS.items():
 
 # %% tags=["score"]
 # Outcome mix across the session — the eyeball soak. A high hedge/refuse share
-# on answerable questions is over-refusal; drill into the red claim rows above
+# on answerable questions is over-refusal; drill into the red statement rows above
 # for the cause (markdown, boundary, under-citation).
 from collections import Counter
 
@@ -276,5 +276,5 @@ display(
 #   # then set SESSIONS_DB = "/tmp/sessions.db"  (sqlite merges the WAL on open)
 #   ```
 #
-# - The `traces` in `RESULTS` are the artefact — copy a red claim's cited units
+# - The `traces` in `RESULTS` are the artefact — copy a red statement's cited units
 #   out of the source to confirm a suspected false-reject by hand.

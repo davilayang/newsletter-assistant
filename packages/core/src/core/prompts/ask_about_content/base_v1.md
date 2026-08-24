@@ -1,5 +1,17 @@
 # base_v1 — ask_about_content single instruction (source-answer + structured emission)
 
+> **Stale against the current schema.** This file instructs the model to fill a
+> field named `claims`. `core.grounding.ContentAnswer` no longer has one — it was
+> renamed to `statements` so this repo's ephemeral, question-scoped object stops
+> sharing a word with knowledge-pipeline's durable, content-scoped `claim`. The
+> break is silent: `ContentAnswer` sets no `model_config`, so pydantic's default
+> `extra='ignore'` drops the unknown key and yields zero statements without
+> raising. Selecting this label via `ASK_ABOUT_CONTENT_PROMPT_LABEL` would
+> produce answers that parse clean and cite nothing. Kept as the historical
+> record of the shape, not as a runnable A/B arm. This warning sits in the
+> design-notes header, which `strip_design_notes()` removes before the prompt
+> reaches the model — it costs nothing at runtime.
+
 The complete sub-agent instruction for the `ask_about_content` tool: answer the
 user's question from the fetched source only (shaped by question type), AND
 emit the structured `rendered_answer` + cited `claims` the lexical check parses.

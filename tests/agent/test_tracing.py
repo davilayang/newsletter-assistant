@@ -1019,41 +1019,41 @@ class TestDisabledTracing:
             assert len(traces) == 0
 
 
-class _FakeClaim:
+class _FakeStatement:
     def __init__(self, text: str, cited_indices: list[int]) -> None:
         self.text = text
         self.cited_indices = cited_indices
 
 
 class _FakeAnswer:
-    def __init__(self, claims: list[_FakeClaim]) -> None:
-        self.claims = claims
+    def __init__(self, statements: list[_FakeStatement]) -> None:
+        self.statements = statements
 
 
 class TestAnswerStatsBuffer:
     """Per-session answer_stats buffer: bridges per-call structural stats to
-    the per-session score post at session end, and exports claims+indices to
+    the per-session score post at session end, and exports statements+indices to
     Langfuse as a trace observation."""
 
     def test_answer_stats_buffer_accumulates_and_drains(self, _setup_tracing):
         tracing.set_session_id("s1")
         tracing.buffer_answer_stats(
             {
-                "claim_count": 2,
+                "statement_count": 2,
                 "uncited_count": 0,
                 "dangling_count": 0,
                 "coverage": 1.0,
             },
-            _FakeAnswer([_FakeClaim("a", [0]), _FakeClaim("b", [1])]),
+            _FakeAnswer([_FakeStatement("a", [0]), _FakeStatement("b", [1])]),
         )
         tracing.buffer_answer_stats(
             {
-                "claim_count": 1,
+                "statement_count": 1,
                 "uncited_count": 1,
                 "dangling_count": 0,
                 "coverage": 0.0,
             },
-            _FakeAnswer([_FakeClaim("c", [])]),
+            _FakeAnswer([_FakeStatement("c", [])]),
         )
         drained = tracing.drain_answer_stats()
         assert len(drained) == 2
@@ -1066,21 +1066,21 @@ class TestAnswerStatsBuffer:
         tracing.emit_turn_trace(role="user", content="what does it say?")
         tracing.buffer_answer_stats(
             {
-                "claim_count": 1,
+                "statement_count": 1,
                 "uncited_count": 0,
                 "dangling_count": 0,
                 "coverage": 1.0,
             },
-            _FakeAnswer([_FakeClaim("the article says X", [3])]),
+            _FakeAnswer([_FakeStatement("the article says X", [3])]),
         )
 
         obs = _get_observation_calls(_setup_tracing)
-        claim_obs = [o for o in obs if o["name"] == "ask_about_content_claims"]
-        assert len(claim_obs) == 1
-        assert claim_obs[0]["output"] == [
+        statement_obs = [o for o in obs if o["name"] == "ask_about_content_claims"]
+        assert len(statement_obs) == 1
+        assert statement_obs[0]["output"] == [
             {"text": "the article says X", "cited_indices": [3]}
         ]
-        assert claim_obs[0]["metadata"]["claim_count"] == 1
+        assert statement_obs[0]["metadata"]["statement_count"] == 1
 
 
 # ---------------------------------------------------------------------------

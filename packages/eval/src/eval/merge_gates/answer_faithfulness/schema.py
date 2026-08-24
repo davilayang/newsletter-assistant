@@ -1,8 +1,12 @@
-from core.grounding import Claim
+from core.grounding import Statement
 from pydantic import BaseModel, Field
 
 
 class MustCover(BaseModel):
+    # Stays `claim` while the answer-time object is `Statement`: this is a
+    # human-authored fact the SOURCE makes, matching knowledge-pipeline's
+    # source-scoped `claim` — and it is a key in the committed gold.jsonl, so
+    # renaming it would silently fail to parse every gold row.
     claim: str
     support_substring: str
     load_bearing: bool = True
@@ -29,7 +33,7 @@ class Case(BaseModel):
 class ItemOutput(BaseModel):
     iid: int
     rendered_answer: str = ""
-    claims: list[Claim] = Field(default_factory=list)
+    statements: list[Statement] = Field(default_factory=list)
     cite_leak: bool = False
 
 
