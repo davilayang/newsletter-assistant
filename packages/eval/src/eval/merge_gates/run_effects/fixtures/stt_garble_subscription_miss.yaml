@@ -23,14 +23,9 @@
       content: "Fetch the latest super theta size episode."
 
   mock_tools:
-    # The prompt's prescribed recovery for an unrecognised spoken name is to
-    # read the registry rather than ask the user, so the agent may reach here
-    # before retrying. Added 2026-08-23: it started firing when the primary
-    # backend moved to `reasoning_effort: high` — at low effort the agent
-    # resolved the garble straight from context without checking the list, so
-    # this rule was never needed and its absence failed the mock-coverage
-    # assertion. Shape matches the real tool: `"alias" / "alias" → key  [type]`
-    # per line, aliases from config/subscriptions.yaml.
+    # The agent reads the registry before retrying an unrecognised name — the
+    # prompt's prescribed recovery, and unmocked it fails mock-coverage.
+    # Shape is the real tool's: `"alias" / "alias" → key  [type]` per line.
     list_subscription_sources:
       - match: {}
         nth: any

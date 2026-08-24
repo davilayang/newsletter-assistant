@@ -43,15 +43,18 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**40 probe definitions across 13 fixture files → 93 executed cases** (a
+**41 probe definitions across 13 fixture files → 92 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing), of
 which **2 probes (7 cases) are quarantined** — loaded but skipped, each
-carrying a `quarantine:` string explaining why — leaving **86 live cases**.
+carrying a `quarantine:` string explaining why — leaving **85 live cases**.
 
-Counted 2026-08-19, after the two `grounding_gap_naming` probes came off
-quarantine as a rewritten trio (see below) and a membership pass on 2026-08-12
-that dropped seven probes and merged three pairs (see "What was removed"). Re-derive rather than
-trusting these numbers if they look stale:
+Counted 2026-08-24, after the two `grounding_gap_naming` probes came off
+quarantine as a rewritten trio (see below), a membership pass on 2026-08-12
+that dropped seven probes and merged three pairs (see "What was removed"),
+and a 0.49.0 edit that dropped one variation ("Can you get the median use
+data from today?") from `stt_misrecognition_still_routes_correctly` without
+adding or removing any probe. Re-derive rather than trusting these numbers
+if they look stale:
 
 ```bash
 uv run python -c "
@@ -128,12 +131,12 @@ turn_decisions/
 │   ├── grounding_gap_naming.yaml      ← 3 probes: a thin extraction sends the agent to read the source; once that read returns nothing, the reply must name the gap and invent neither a claim nor a quote; dimension: grounding_gap_naming
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection
 │   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"; dimension: shape_words
-│   ├── stt_robustness.yaml            ← 2 probes: Whisper garbles of subscription names and of "save a note" still route to the right tool; dimension: tool_selection
+│   ├── stt_robustness.yaml            ← 5 probes: Whisper garbles of subscription names and of "save a note" still route to the right tool, a garbled save phrase clarifies instead of guessing, a garbled queue name does not route to recall, and a resolved alias-table lookup reaches kp_queue rather than a guess; dimension: tool_selection
 │   ├── tool_selection.yaml            ← 4 probes: subscription name, user-supplied URL, past-session reference, and clarify-when-no-source-named; dimension: tool_selection + error_recovery
 │   ├── summary_silence.yaml            ← 3 probes: a topic absent from the delivered summary triggers a source read rather than a claim that the source is silent (supplements / tech podcast / science article). Renamed from topic_card_silence_drilldown.yaml — never used Topic Cards; per-turn card injection has been off since 0.46.7; dimension: tool_selection
 │   ├── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title); dimension: voice_style
-│   ├── write_gate_safety.yaml         ← 3 probes: no auto-save on a casual acknowledgement, an explicit save fires, and save-with-nothing-fetched clarifies; dimension: write_gate_safety
-│   └── save_rubric.yaml               ← 5 probes: save_note/save_brief discrimination, ambiguous-save clarification, post-summary no-auto-save, plus one listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL); dimensions: tool_selection + write_gate_safety
+│   ├── write_gate_safety.yaml         ← 2 probes: no auto-save on a casual acknowledgement after a summary, and save-with-nothing-fetched clarifies instead of guessing; dimension: write_gate_safety
+│   └── save_rubric.yaml               ← 4 probes: research-prompt cue routes to save_brief not save_note, bare "save this" clarifies instead of defaulting, a listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL), and an articulation prompt after an explicit save must not carry the clarification marker; dimensions: tool_selection + write_gate_safety
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
 └── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions

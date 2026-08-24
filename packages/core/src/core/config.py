@@ -161,10 +161,10 @@ class Settings(BaseSettings):
             "the agent loads at boot. Path resolves at import time; change "
             "requires process restart. Default moved v8 -> v9: v9 drops v8's "
             "mandated end-of-turn closer and replaces its spoken-length budget "
-            "with a delivery-unit contract — one idea plus at most one specific, "
-            "then stop, with the rest queued rather than cut. REQUIRES "
-            "`reasoning_effort: high` in config/models.yaml; at low effort these "
-            "rules measure worse than the baseline. Set v8 to A/B."
+            "with a delivery-unit contract — one idea plus at most one "
+            "specific, then stop, with the rest queued rather than cut. "
+            "REQUIRES `reasoning_effort: high` in config/models.yaml; at low "
+            "effort these rules measure worse than the baseline. Set v8 to A/B."
         ),
     )
     session_summary_prompt_label: str = Field(

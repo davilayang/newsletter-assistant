@@ -18,11 +18,9 @@ primary:
   # the only surface where a reasoning model can call tools. Removing the key
   # reverts to Chat Completions.
   #
-  # "high" is load-bearing for the main_agent v9 delivery rules, not a
-  # quality dial: rationing material across turns needs deliberation
-  # budget. The same rules at "low" measured worse than the baseline they
-  # replace, so do not lower this without also reverting
-  # MAIN_AGENT_PROMPT_LABEL to v8. Numbers in CHANGELOG.
+  # "high" is load-bearing for the main_agent v9 delivery rules: rationing
+  # material across turns needs deliberation budget, and the same rules at
+  # "low" measured worse than the baseline. Revert with v9, not alone.
   reasoning_effort: high
 
 fallback:
