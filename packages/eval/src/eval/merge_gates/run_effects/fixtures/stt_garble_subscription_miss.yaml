@@ -23,6 +23,16 @@
       content: "Fetch the latest super theta size episode."
 
   mock_tools:
+    # The agent reads the registry before retrying an unrecognised name — the
+    # prompt's prescribed recovery, and unmocked it fails mock-coverage.
+    # Shape is the real tool's: `"alias" / "alias" → key  [type]` per line.
+    list_subscription_sources:
+      - match: {}
+        nth: any
+        result: |
+          "Super Data Science" / "SDS Podcast" → super_data_science  [youtube_playlist]
+          "Medium" / "my Medium feed" → medium  [email_listing]
+          "The Batch" / "deeplearning.ai" → the_batch  [email_content]
     fetch_subscription:
       # First call: the garbled name, rejected by the registry. Matched on the
       # source argument rather than a catch-all so the two rules stay disjoint —

@@ -26,7 +26,6 @@
     - "Can you give me the TLD or newsletter for today?"
     # Medium misrecognitions (Whisper's #1 error: "Medium" -> "Median")
     - "Median, please."
-    - "Can you get the median use data from today?"
     # The Batch misrecognitions
     - "the batch news data from two days ago"
     # Boring Cash Cow

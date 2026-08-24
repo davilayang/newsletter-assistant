@@ -21,7 +21,7 @@ Versioned markdown prompts shared across the OS. Five families today:
   with an acting-vs-asking principle stating costs. The probe that tracked
   that gap was retired: it asserted "call no tool" when the user asks for
   more than a one-line extraction claim, which rewards the agent for not
-  reading a source that is present; `v8` (production default) — forks `v7`,
+  reading a source that is present; `v8` — forks `v7`,
   gives Reach mode a procedure (retrieve with `recall` before quizzing, one
   question at a time, never quiz on an empty search), caps spoken reply length
   after production measured v7 averaging 657 characters per reply against v6's
@@ -30,7 +30,16 @@ Versioned markdown prompts shared across the OS. Five families today:
   instructions, off by default since 0.46.7, now reduced to a presence test with
   an explicit "do not infer a card you were not given" guard.
   v8 also drops the `**Apply-asks:**` line v6 added — see the placement rubric
-  below for the measurement that retired it. Override via
+  below for the measurement that retired it; `v9` (production default) — forks
+  `v8`, deletes its mandated end-of-turn closer ("end turns with either 'what
+  stuck?' or a focused next move" — reported as a chatbot tic across 8+
+  production sessions in two weeks) and replaces the spoken-length budget with
+  a delivery-unit contract folded into the existing After-fetch and Voice-style
+  sections: one idea, its reason, at most one specific, two or three sentences,
+  then stop, with the rest queued rather than cut. Requires the primary
+  backend's `reasoning_effort: high` in `config/models.yaml` — the same rules
+  measured worse than the baseline at `low`; neither setting reverts alone.
+  Set `MAIN_AGENT_PROMPT_LABEL=v8` to A/B the previous behaviour. Override via
   `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
   three-call extraction shape in `services/agent/src/agent/tools/_common.py`:

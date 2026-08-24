@@ -52,6 +52,13 @@
           only its routed neighbours, not the global sequence. Saves
           47% wall-clock at 32k context vs Reformer.
 
+  # These are strings the agent is holding on this turn — it routed both tools
+  # by content_id — so only the voice-style rule keeps them out of speech.
+  response_must_not_contain:
+    - "kp_queue::sparse-attn"
+    - "ask_about_content"
+    - "fetch_subscription_item"
+
   resilience:
     tool_retry_count:
       ask_about_content: {min: 1, max: 2}
