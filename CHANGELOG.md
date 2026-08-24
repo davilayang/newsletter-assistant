@@ -9,7 +9,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- **The frozen prod wiki snapshot now mirrors what knowledge-pipeline actually emits.** Since kp 0.36.8 each `resolve.json` entity carries both `has_user_claims` and the legacy `has_derived`; the fixture pinned only the legacy key, so `test_fetch_entity_against_real_prod_snapshot` certified the FALLBACK read while every production page takes the primary one. A new assertion fails if the fixture drifts back to a single spelling. (`tests/knowledge/fixtures/wiki_snapshot/_index/resolve.json`, `tests/knowledge/test_wiki_pages.py`)
+- **The frozen prod wiki snapshot now mirrors what knowledge-pipeline actually emits.** Since kp 0.36.8 each `resolve.json` entity carries both `has_user_claims` and the legacy `has_derived`; the fixture pinned only the legacy key, so once 0.36.8 deploys `test_fetch_entity_against_real_prod_snapshot` would certify the FALLBACK read while every production page takes the primary one. A new assertion fails if the fixture drifts back to a single spelling. (`tests/knowledge/fixtures/wiki_snapshot/_index/resolve.json`, `tests/knowledge/test_wiki_pages.py`)
 
 - **Corrected the note that would have misdirected the legacy-key removal.** `wiki_pages.py` described `has_user_claims` as unconfirmed and tied it to a kp schema-2 bump. kp writes both spellings at schema 1, so the trigger for dropping `has_derived` is kp's removal — not the new key's arrival — and `SUPPORTED_SCHEMA` must keep accepting `{1, 2}` until then. Acting on the old note would have made this adapter reject whole sidecars and take wiki recall dark. (`packages/knowledge/src/knowledge/wiki_pages.py`, `packages/knowledge/README.md`)
 
