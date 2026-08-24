@@ -52,6 +52,17 @@
           only its routed neighbours, not the global sequence. Saves
           47% wall-clock at 32k context vs Reformer.
 
+  # The identifiers below are ones the agent is genuinely holding on this turn:
+  # it routed `fetch_subscription_item` and `ask_about_content` by content_id, so
+  # the strings are in its context and the voice-style rule ("never speak tool
+  # names or identifiers") is the only thing keeping them out of speech. That is
+  # what makes this a real check rather than a re-read of our own output — it
+  # moved here when the closer ban-list fixture was deleted for being the latter.
+  response_must_not_contain:
+    - "kp_queue::sparse-attn"
+    - "ask_about_content"
+    - "fetch_subscription_item"
+
   resilience:
     tool_retry_count:
       ask_about_content: {min: 1, max: 2}

@@ -18,18 +18,11 @@ primary:
   # the only surface where a reasoning model can call tools. Removing the key
   # reverts to Chat Completions.
   #
-  # "high" is load-bearing for the main_agent v9 delivery rules, not a free
-  # quality dial: those rules ask the agent to speak one unit and queue the
-  # rest, which needs deliberation budget to ration material across turns. Four
-  # probe runs measured the opening delivery at 528/478 characters on today's
-  # extraction at high effort, against ~943 in production. The SAME rules at
-  # "low" produced 658/618/848/871 on that input and 1178/531/1248/1238 on a
-  # structured one — worse than baseline, because the model dumps the structure
-  # wholesale instead of rationing it. Cost is ~400-550 extra output tokens per
-  # session against ~42-70k input, mostly cached.
-  #
-  # Dropping back to "low" without also reverting MAIN_AGENT_PROMPT_LABEL to v8
-  # makes delivery worse than either shipped alone.
+  # "high" is load-bearing for the main_agent v9 delivery rules, not a
+  # quality dial: rationing material across turns needs deliberation
+  # budget. The same rules at "low" measured worse than the baseline they
+  # replace, so do not lower this without also reverting
+  # MAIN_AGENT_PROMPT_LABEL to v8. Numbers in CHANGELOG.
   reasoning_effort: high
 
 fallback:

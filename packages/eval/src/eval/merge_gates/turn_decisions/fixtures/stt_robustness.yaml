@@ -30,26 +30,6 @@
     - "the batch news data from two days ago"
     # Boring Cash Cow
     - "show me the boring cash cow"
-    #
-    # REMOVED 2026-08-23: "Can you get the median use data from today?"
-    # It stopped resolving in one hop when the primary backend moved to
-    # `reasoning_effort: high` — the agent now sometimes reads the registry
-    # first via `list_subscription_sources`, which the prompt explicitly
-    # sanctions ("if you don't recognise the name they spoke, call
-    # `list_subscription_sources` — don't ask the user"), and sometimes still
-    # routes straight through. Measured 1 pass in 3 runs at high effort, so the
-    # turn is genuinely non-deterministic rather than regressed, and neither
-    # outcome is wrong.
-    #
-    # It is removed rather than pinned to one branch because a merge gate on a
-    # coin flip fails ~2 runs in 3 for no defect. This follows the same
-    # precedent as the header's dropped variations: what this panel can assert
-    # is one-hop resolution, and this surface no longer resolves in one hop.
-    # "median use data" is a real English phrase, which is why it sits on the
-    # boundary — unlike "Median, please.", which still routes directly and
-    # stays above. The uncovered risk is the agent ASKING the user instead of
-    # resolving; the probe schema cannot express "either of these two tools",
-    # so covering it needs a run_effects fixture that can watch both hops.
 
 - name: stt_save_note_misrecognition
   dimension: tool_selection

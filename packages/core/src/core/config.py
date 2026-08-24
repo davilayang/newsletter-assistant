@@ -159,16 +159,12 @@ class Settings(BaseSettings):
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
-            "requires process restart. Default moved v8 -> v9: v9 deletes v8's "
-            "mandated end-of-turn closer ('what stuck?') and adds a delivery-unit "
-            "contract — one idea plus at most one specific, two or three "
-            "sentences, then stop, with the rest queued rather than cut. v8's "
-            "length budget named a limit without giving the model a unit to stop "
-            "at; prod still spoke ~943 chars after a fetch against a ~43-char "
-            "median reply. Four probe runs measured 528/478 chars with these "
-            "rules, and REQUIRE `reasoning_effort: high` in config/models.yaml — "
-            "at low effort the same rules produce worse delivery than baseline. "
-            "Set v8 to A/B the previous behaviour."
+            "requires process restart. Default moved v8 -> v9: v9 drops v8's "
+            "mandated end-of-turn closer and replaces its spoken-length budget "
+            "with a delivery-unit contract — one idea plus at most one specific, "
+            "then stop, with the rest queued rather than cut. REQUIRES "
+            "`reasoning_effort: high` in config/models.yaml; at low effort these "
+            "rules measure worse than the baseline. Set v8 to A/B."
         ),
     )
     session_summary_prompt_label: str = Field(
