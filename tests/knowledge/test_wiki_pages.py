@@ -388,3 +388,17 @@ def test_fetch_entity_against_real_prod_snapshot(
     assert "from_my_notes" in page.sections
     assert "reported" in page.sections
     assert page.summary.startswith("An agent harness is")
+
+
+def test_prod_snapshot_mirrors_the_current_producer_shape() -> None:
+    # The frozen snapshot exists to catch kp shape drift, so it has to track what
+    # kp ACTUALLY emits. Since kp 0.36.8 that is both spellings of the
+    # user-claims flag — `has_user_claims` plus the legacy `has_derived`, same
+    # value. If the fixture keeps only the legacy key, every prod-shaped
+    # assertion below exercises the FALLBACK branch while 100% of production
+    # takes the primary one, and the branch that actually runs has no
+    # prod-shaped coverage at all.
+    resolve = json.loads((_SNAPSHOT_DIR / "_index" / "resolve.json").read_text())
+    ent = resolve["entities"][_SNAPSHOT_ENTITY_ID]
+    assert "has_user_claims" in ent, "fixture predates kp 0.36.8's dual-key sidecar"
+    assert ent["has_user_claims"] == ent["has_derived"]

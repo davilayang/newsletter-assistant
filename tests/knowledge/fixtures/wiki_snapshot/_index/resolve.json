@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "aliases": {
     "agent harness": "e_3ddfee787f164aa2",
     "agent harnesses": "e_3ddfee787f164aa2",
@@ -11,11 +10,13 @@
     "e_3ddfee787f164aa2": {
       "file": "agent_harness-3ddfee78.md",
       "has_derived": true,
+      "has_user_claims": true,
       "name": "Agent harness",
       "num_sources": 6,
       "page_hash": "4eb849e7c26a054e5f609471c73adee95a34be358bcf294928a453fc8034a9e7",
       "type": "concept"
     }
   },
+  "schema_version": 1,
   "snapshot_id": "ad609ed808c9270127299d400088a2edc614c9777aa63650e8e0bcf087bbdfd4"
 }

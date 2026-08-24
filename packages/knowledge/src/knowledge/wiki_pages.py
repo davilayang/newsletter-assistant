@@ -28,9 +28,18 @@ logger = logging.getLogger(__name__)
 SUPPORTED_SCHEMA = {1, 2}
 
 # The resolve-entry key carrying "this page includes promoted user claims".
-# v1 spells it `has_derived`; kp's v2 is EXPECTED to spell it `has_user_claims`
-# — expected, not confirmed: kp is still on schema 1 and the string appears
-# nowhere in that repo, which is why `_read_user_claims_flag` logs on a miss.
+# Since kp 0.36.8 BOTH spellings are written, with the same value, AT schema
+# version 1: `has_user_claims` (the name that says what the flag means) and the
+# legacy `has_derived`. Adding a key is additive, so kp deliberately did NOT
+# bump its schema for it.
+#
+# That matters for whoever removes the legacy key: the trigger is kp dropping
+# `has_derived`, which is when its schema goes to 2 — NOT the arrival of
+# `has_user_claims`, which is already here at schema 1. Read in that order, and
+# keep accepting BOTH schema versions until the drop has shipped: this adapter
+# rejects a whole resolve.json on an unrecognised version, silently, taking the
+# wiki recall lane dark. `_read_user_claims_flag` logs when neither spelling is
+# present, which is the only case that should ever be a surprise.
 _USER_CLAIMS_KEYS = ("has_user_claims", "has_derived")
 
 _FRONTMATTER_DELIMITER = "---"
