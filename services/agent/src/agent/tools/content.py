@@ -43,7 +43,7 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
 
     Returns a structured extraction: Core idea, What's new or non-obvious, and
     Named concepts and entities are always present; Mechanism, Actionable
-    takeaways, Key statements with supporting data, Notable quotes, and Concrete
+    takeaways, Key claims with supporting data, Notable quotes, and Concrete
     examples or use cases appear when the source supports them.
 
     For specifics the extraction doesn't have (exact quotes, named examples,

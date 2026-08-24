@@ -83,9 +83,13 @@ Versioned markdown prompts shared across the OS. Five families today:
   bundles statements "one per main point" — kept for A/B), and `base_v1` (older
   free-narrative shape that leaked `[i]` markers into the spoken reply — kept for
   A/B). `v2` and `base_v1` are unchanged on disk since the `core.grounding.Claim` →
-  `Statement` rename (their prose still says "claims") — their design-notes headers
-  now carry a "stale against the current schema" warning rather than being rewritten,
-  since they are A/B baselines, not the shipped behaviour. Settings field
+  `Statement` rename, so their prose still names a `claims` field the schema no longer
+  has. Their citations do not vanish — `call_structured` binds the live schema, so the
+  model emits `statements` whatever the prose calls them (verified 2026-08-24 through
+  the production path) — but every rule in them that reasons about "claims" points at a
+  name the schema does not use, and the effect on answer quality is unmeasured. Their
+  design-notes headers carry that warning rather than being rewritten; read them as the
+  historical record of each shape, not as maintained A/B arms. Settings field
   `ask_about_content_prompt_label`. The body carries both the source-only
   answering guidance AND the structured-emission tail (numbered `[i]` lines,
   fill `rendered_answer`, list atomic cited `statements`) — the tool always returns
