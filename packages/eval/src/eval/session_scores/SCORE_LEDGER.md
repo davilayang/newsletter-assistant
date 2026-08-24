@@ -106,6 +106,7 @@ this score to what it measures (`response_verbosity_creep`).
 | Score | Flavor | Plain question | Standing |
 |---|---|---|---|
 | `evidence_grounded` | holder — `claims→source` | What fraction of judged claims were NOT fabrications (`reject`)? | Shipped. 1 − reject-rate over judged claims; **suppressed when under 80% of the claims sent to the judge came back with a verdict**, so a partial judge outage can't inflate it — the shortfall is logged at error level instead of posted as its own score. Overstatements (`hedge`) count as fine — fabrication-only. |
+| `spoken_faithful` | holder — `prose→claims` | What fraction of the sentences the user actually HEARD were backed by the claims established for that article, or by its extraction narrative? | Shipped, `route="observe"` — not calibrated, so nothing gates on it. ⚠️ **Reads low from 0.49.0, known-wrong:** `orphan` is defined to cover "an earlier turn", so main_agent v9's rules to open on already-spoken material and to engage the listener's own analysis both score ungrounded. Correction pending — split `orphan` so fabrication and parametric leakage still cost the score while restatement and marked own-analysis do not. Per-segment verdicts persist with their full premise (`core_llm_calls`, `caller_name='spoken_turn_judge'`), sohistorical  turns can be re-labelled retroactively. Also **not comparable across 0.49.0**: v8's mandated closer scored `not_assertion`, which leaves the denominator entirely, so removing it changed the denominator's composition. |
 | `answer_structural_integrity` | deterministic (observe drill layer) | What fraction of claims are cited + in-range with no `[i]` marker leak? | Shipped. Over ALL claims (the judge cap crops judging only), so it reports even under a total judge outage. Not a board tile — it is the control that separates semantic drift from broken citation plumbing when the holder dips. |
 
 Deferred (not emitted yet): the **overstatement/`hedge`** signal (F7 + leap
@@ -117,50 +118,6 @@ three verification scores (`evidence_grounded`, `answer_structural_integrity`,
 with `answer_coverage` and `answer_claim_count` retired from the live board,
 `uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`, and
 judged-coverage folded into the holder's suppression rule rather than posted.
-
----
-
-## Trend discontinuities — read before calling a dip a regression
-
-A score can move because the thing it measures got worse, or because **what it is
-measuring changed shape**. The second kind is not a regression and must not be
-investigated as one. Entries here name the date, the cause, and the direction.
-
-### 2026-08-23 — `main_agent` v9 ships the delivery-unit contract
-
-Two scores break comparability at this date. Both are compositional. Neither
-indicates a quality drop, and a dip in either is **expected**.
-
-**`spoken_faithful` — denominator composition changed.** v8 mandated an
-end-of-turn closer ("what stuck?"). Closers label `not_assertion`, which leaves
-the denominator entirely (`spoken_faithfulness.py`, `aggregate_spoken`) — so on
-almost every turn the old prompt contributed one free, uncounted segment. v9
-deletes the mandate. The surviving segments are a different mix, weighted more
-toward assertion-bearing content. **The score is not comparable across this
-date**; check composition (the per-segment verdicts persisted to `core_llm_calls`
-under `caller_name='spoken_turn_judge'`) before treating a drop as drift.
-
-**`spoken_faithful` — a known mislabel, correction pending.** v9 adds two rules
-that the current `orphan` definition penalises by construction: rule 4 opens each
-answer on already-spoken material, and rule 2 engages the listener's own reading
-with the agent's own analysis. `orphan` is defined as covering "parametric
-knowledge, **an earlier turn**, or a fabrication" — so both wanted behaviours
-score as ungrounded. **This is a known-wrong number, and it is expected to be
-corrected in a follow-up** that separates fabrication and parametric leakage
-(which must cost the score) from own-analysis and restatement (which must not).
-Until then the number reads low for a benign reason. It is `route="observe"`, so
-nothing gates on it. Per-segment verdicts persist with their full premise, so
-historical turns can be re-labelled retroactively rather than lost.
-
-**`context_pressure` — baseline collapsed, and the score is mislabelled anyway.**
-Despite the name it does not measure context-window occupancy; it compares
-average assistant reply length in the first half of a session to the second half
-and marks down on growth. Production's ~943-character post-fetch delivery landed
-in the first half and inflated that baseline enough to pin the score near 1.0.
-v9 cuts the opener to ~500 characters, so ordinary later replies now read as
-growth. **The score will dip while reporting long-windedness in a change whose
-entire purpose is to say less.** See the mislabel entry under Planned changes —
-this change is what makes deferring that fix expensive.
 
 ---
 
