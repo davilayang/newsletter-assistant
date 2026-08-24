@@ -6,6 +6,7 @@
 # the adapter's `_wiki_dir` seam at it — no network, no kp import.
 
 import json
+import logging
 
 from pathlib import Path
 
@@ -298,6 +299,35 @@ def test_fetch_entity_surfaces_has_derived_true(
     page = wiki_pages.fetch_entity("e_ah")
     assert page is not None
     assert page.has_derived is True
+
+
+def test_fetch_entity_warns_when_no_user_claims_key_is_recognised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The one way this adapter can be silently WRONG rather than silently empty.
+    # knowledge-pipeline's schema 2 is expected to spell the flag
+    # `has_user_claims`, but that is unconfirmed — kp is still on schema 1. If it
+    # ships a third spelling, every page would report no promoted user claims
+    # while looking otherwise healthy, and recall would quietly stop advertising
+    # user synthesis. The page must still serve (a missing flag is not a reason
+    # to lose wiki recall), but it must say so in the log.
+    wiki = _build_derived_wiki(tmp_path)
+    resolve_path = wiki / "_index" / "resolve.json"
+    resolve = json.loads(resolve_path.read_text(encoding="utf-8"))
+    resolve["schema_version"] = 2
+    del resolve["entities"]["e_ah"]["has_derived"]
+    resolve["entities"]["e_ah"][
+        "has_promoted_notes"
+    ] = True  # a spelling we did not anticipate
+    resolve_path.write_text(json.dumps(resolve), encoding="utf-8")
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    with caplog.at_level(logging.WARNING):
+        page = wiki_pages.fetch_entity("e_ah")
+
+    assert page is not None  # still serves the page
+    assert page.has_derived is False  # honest about what it could not read
+    assert "e_ah" in caplog.text and "user-claims" in caplog.text
 
 
 def test_fetch_entity_reads_v2_has_user_claims_key(

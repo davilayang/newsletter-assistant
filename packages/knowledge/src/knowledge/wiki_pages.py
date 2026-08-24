@@ -10,6 +10,7 @@
 # missing/old-format/pruned input — recall's episodic lanes always answer.
 
 import json
+import logging
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,12 +19,27 @@ import yaml
 
 from core.config import settings
 
+logger = logging.getLogger(__name__)
+
 # resolve.json schema_versions this adapter understands (kp wiki_index.py
 # _SCHEMA_VERSION). ADD to this set when kp bumps; never narrow it, because
 # `_load_resolve` rejects an unlisted version by returning None for the whole
 # file — wiki recall goes dark with no error and no log. Keeping old versions
 # listed costs nothing and means a kp rollback stays readable.
+#
+# 2 is accepted BEFORE kp emits it, which trades one silent failure for a
+# quieter one: an unlisted version blacks recall out entirely (loud in effect,
+# if not in logs), whereas an accepted-but-unexpected shape can be misread
+# field by field. Only one field is a guess — the user-claims flag below — and
+# it logs when it cannot find either spelling, so the guess announces itself
+# instead of degrading to a plausible False.
 SUPPORTED_SCHEMA = {1, 2}
+
+# The resolve-entry key carrying "this page includes promoted user claims".
+# v1 spells it `has_derived`. kp's v2 is EXPECTED to spell it `has_user_claims`
+# — expected, not confirmed: at the time of writing kp is still on schema 1 and
+# the string appears nowhere in that repo. Both are read, newest first.
+_USER_CLAIMS_KEYS = ("has_user_claims", "has_derived")
 
 _FRONTMATTER_DELIMITER = "---"
 
@@ -117,16 +133,38 @@ def fetch_entity(
             stale=expected_page_hash is not None
             and expected_page_hash != ent.get("page_hash"),
             # Lives on the resolve entry, not the .md frontmatter — kp writes
-            # it only when synthesizing the entity index. kp's schema_version 2
-            # renames the key to `has_user_claims`; read either, and keep NA's
-            # field (and its public MCP key) as `has_derived` so external
-            # readers of the MCP wiki resource don't break.
-            has_derived=bool(ent.get("has_user_claims", ent.get("has_derived", False))),
+            # it only when synthesizing the entity index. NA's field (and its
+            # public MCP key) stays `has_derived` whichever spelling arrives,
+            # so external readers of the MCP wiki resource don't break.
+            has_derived=_read_user_claims_flag(ent, entity_id),
             body=body,
             sections=_split_body_sections(body),
         )
     except Exception:  # noqa: BLE001 — any parse failure degrades to no wiki hit
         return None
+
+
+def _read_user_claims_flag(ent: dict, entity_id: str) -> bool:
+    """The entity's "carries promoted user claims" flag, under either spelling.
+
+    Returns False when neither key is present — but logs first, because that is
+    the one way this adapter can be silently wrong rather than silently empty:
+    if kp's schema 2 named the flag something we did not anticipate, every page
+    would report False while looking otherwise healthy, and recall would stop
+    advertising user synthesis with nothing to show for it. A warning here turns
+    that into a grep-able signal.
+    """
+    for key in _USER_CLAIMS_KEYS:
+        if key in ent:
+            return bool(ent[key])
+    logger.warning(
+        "wiki entity %s carries none of %s — if kp renamed the user-claims "
+        "flag again, add the new spelling to _USER_CLAIMS_KEYS; until then "
+        "this page reports no promoted user claims",
+        entity_id,
+        _USER_CLAIMS_KEYS,
+    )
+    return False
 
 
 def _as_list(value: object) -> list:

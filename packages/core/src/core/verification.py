@@ -2,6 +2,11 @@
 ground/hedge/reject via a cross-family Anthropic judge (Sonnet-5, chosen by
 the 2026-07-30 calibration).
 
+Two nouns do different jobs in `RUBRIC` and must not be collapsed: STATEMENT is
+the answer-side item being labelled, while "assertion" is a fact the source puts
+forward. The leap-type lines deliberately say "assertion" for that reason — do
+not "finish the rename" on them.
+
 `RUBRIC` is the rubric the human gold was adjudicated under, so judge-vs-gold
 disagreement reflects the judge rather than a rubric mismatch — with one caveat
 since 2026-08-24: the rubric's noun changed from CLAIM to STATEMENT with the
@@ -82,9 +87,11 @@ RUBRIC = """Label each STATEMENT against the NUMBERED SOURCE with one ternary ve
             past what the source licenses (e.g. drops a stated condition, widens scope).
 - reject  — unsupported / fabricated / contradicted: a leap or a manufacture.
 
-For every non-ground statement, tag ONE leap type:
+For every non-ground statement, tag ONE leap type. ("Assertion" below means a
+fact the SOURCE puts forward — distinct from the STATEMENT being labelled, which
+is what the answer put forward.)
 1. fabricated_specific — an entity/name/number the source never states.
-2. overgeneralization  — a bounded source statement widened to a universal.
+2. overgeneralization  — a bounded assertion in the source widened to a universal.
 3. misattribution      — a real assertion assigned to the wrong actor/paper/system.
 4. unlicensed_causal   — asserts X causes Y where the source only co-mentions them.
 5. number_distortion   — a figure altered, rounded-wrong, or unit-swapped.
