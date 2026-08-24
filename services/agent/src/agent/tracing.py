@@ -139,10 +139,10 @@ def buffer_answer_stats(stats: dict, answer) -> None:
         {"text": c.text, "cited_indices": c.cited_indices} for c in answer.statements
     ]
     _add_observation_to_last_turn(
-        # Name kept while the payload is now `statements`: it is the Langfuse
-        # span label historical traces are searched by, so renaming it would
-        # hide every trace recorded before this change.
-        name="ask_about_content_claims",
+        # Renamed from `ask_about_content_claims` (2026-08-24). Traces recorded
+        # before that date carry the old span label — search both when looking
+        # across the cutover.
+        name="ask_about_content_statements",
         input_val=None,
         output_val=statements_payload,
         metadata=stats,

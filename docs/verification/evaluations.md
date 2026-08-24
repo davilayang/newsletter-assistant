@@ -95,7 +95,7 @@ recall proxies offline.
 
 Structural tripwires cover F3/F4/F8/F14. The **2026-07-25 precision-first
 decision** sharpens the live board to **precision-only**: drop `answer_coverage`
-(a length-confounded recall proxy → kp's offline eval) and `answer_claim_count`
+(a length-confounded recall proxy → kp's offline eval) and `answer_statement_count`
 (informational), keep uncited/dangling. Rationale: "recall miss = missed
 opportunity, self-correcting; precision failure = false memory, silently
 corrupting." **As shipped (E10):** uncited/dangling folded into one

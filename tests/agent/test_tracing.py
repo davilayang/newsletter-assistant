@@ -1075,7 +1075,7 @@ class TestAnswerStatsBuffer:
         )
 
         obs = _get_observation_calls(_setup_tracing)
-        statement_obs = [o for o in obs if o["name"] == "ask_about_content_claims"]
+        statement_obs = [o for o in obs if o["name"] == "ask_about_content_statements"]
         assert len(statement_obs) == 1
         assert statement_obs[0]["output"] == [
             {"text": "the article says X", "cited_indices": [3]}

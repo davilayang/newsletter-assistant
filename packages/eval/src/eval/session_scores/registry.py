@@ -102,7 +102,7 @@ _GATE = [
 #     refuses or hedges; posted only when the session had >=1 call). Per the
 #     precision-vs-recall rule, only the precision pair (uncited/dangling)
 #     belongs live long-term; answer_coverage is slated OFFLINE and
-#     answer_claim_count to drop — tracked in the score refactor, not here. ---
+#     answer_statement_count to drop — tracked in the score refactor, not here. ---
 _ANSWER = [
     ScoreConfig(
         name="answer_coverage",
@@ -137,12 +137,12 @@ _ANSWER = [
         ),
     ),
     ScoreConfig(
-        # Keeps `claim` in the name while the object it counts is now a
-        # `Statement`: a posted score name is a Langfuse timeseries identity,
-        # and renaming it splits the chart rather than continuing it. The
-        # vocabulary change is worth taking on a score that is already slated
-        # to drop only when someone is willing to own the split.
-        name="answer_claim_count",
+        # Renamed from `answer_claim_count` (2026-08-24). A Langfuse score name
+        # is a timeseries identity, so this starts a new series rather than
+        # continuing the old one — accepted deliberately: the score is a size
+        # descriptor already slated to drop, and carrying the wrong domain word
+        # on a live tile costs more than the broken chart.
+        name="answer_statement_count",
         route="observe",
         max_value=None,
         description=(

@@ -118,7 +118,7 @@ def _aggregate_answer_scores(stats: list[dict]) -> dict[str, float]:
             if statement_total
             else 0.0
         ),
-        "answer_claim_count": statement_total / n,
+        "answer_statement_count": statement_total / n,
     }
 
 

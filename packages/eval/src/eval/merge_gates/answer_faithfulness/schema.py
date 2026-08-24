@@ -3,10 +3,14 @@ from pydantic import BaseModel, Field
 
 
 class MustCover(BaseModel):
-    # Stays `claim` while the answer-time object is `Statement`: this is a
-    # human-authored fact the SOURCE makes, matching knowledge-pipeline's
-    # source-scoped `claim` — and it is a key in the committed gold.jsonl, so
-    # renaming it would silently fail to parse every gold row.
+    # `claim`, not `statement`, and that is the rename applied rather than an
+    # exception to it. A must_cover entry records a proposition the SOURCE
+    # asserts — source-provenance, the same class as knowledge-pipeline's
+    # claims, differing only in being hand-authored rather than extracted at
+    # ingest. `statement` now means an assertion the agent produced, which is
+    # exactly what this is not. (It is also a key in the committed gold.jsonl,
+    # so renaming would fail to parse every gold row — a constraint, not the
+    # reason.)
     claim: str
     support_substring: str
     load_bearing: bool = True

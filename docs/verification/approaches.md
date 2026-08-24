@@ -142,7 +142,7 @@ and posts them observe-only; the tool never gates in production. Catches the
 structural failures (F03/F04/F08/F14), never semantic ones. As shipped these fold
 into one deterministic **`answer_structural_integrity`** score (uncited ∨ dangling
 ∨ marker-leak, over all statements); the length-confounded recall proxies
-(`answer_coverage`, `answer_claim_count`) dropped off the live board per the
+(`answer_coverage`, `answer_statement_count`) dropped off the live board per the
 2026-07-25 precision-first decision. Detail in `evaluations.md` (E5, E10) and the
 tracked `SCORE_LEDGER.md`.
 

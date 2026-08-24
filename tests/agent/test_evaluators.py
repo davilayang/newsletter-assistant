@@ -268,7 +268,7 @@ def test_answer_scores_coverage_and_claim_weighted_rates():
     assert s["answer_coverage"] == (0.8 + 0.4) / 2  # mean coverage
     assert s["answer_uncited_rate"] == 3 / 14  # statement-weighted: (2+1)/(10+4)
     assert s["answer_dangling_rate"] == 1 / 14  # statement-weighted: (1+0)/(10+4)
-    assert s["answer_claim_count"] == (10 + 4) / 2  # mean statement_count
+    assert s["answer_statement_count"] == (10 + 4) / 2  # mean statement_count
 
 
 def test_answer_scores_empty_session_posts_nothing():
@@ -283,4 +283,4 @@ def test_answer_scores_zero_claims_guards_divide_by_zero():
     assert s["answer_uncited_rate"] == 0.0
     assert s["answer_dangling_rate"] == 0.0
     assert s["answer_coverage"] == 0.0
-    assert s["answer_claim_count"] == 0.0
+    assert s["answer_statement_count"] == 0.0

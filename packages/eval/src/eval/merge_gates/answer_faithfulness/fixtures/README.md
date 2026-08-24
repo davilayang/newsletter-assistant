@@ -108,13 +108,15 @@ Each row is one `(article, question)` pair with these fields:
   — still `answerability: answerable` (see tie-break 3a).
 
 - **`must_cover`** — the list of facts a passing answer **must** include.
-  Each entry is `{claim, support_substring, load_bearing}`. The key here
-  stays `claim`, even though the answer-time object the agent emits is now
-  called a `statement`: a `must_cover` entry is a fact the *source document*
-  makes, hand-authored by a human — the same source-scoped sense
-  knowledge-pipeline uses for its durable extracted claims. It is also a key
-  in the committed `gold.jsonl`, so renaming it would silently fail to parse
-  every gold row.
+  Each entry is `{claim, support_substring, load_bearing}`. The key is
+  `claim`, not `statement`, and that is the naming rule applied rather than an
+  exception to it: a `must_cover` entry records a proposition the *source
+  document* asserts, which is source-provenance — the same class as
+  knowledge-pipeline's durable claims, differing only in being hand-authored
+  here rather than extracted at ingest. `statement` now names an assertion the
+  *agent* produced, which is precisely what a `must_cover` fact is not.
+  (Renaming would also fail to parse every row of the committed `gold.jsonl`,
+  but that is a constraint, not the reason.)
 
   The fields:
   - `claim` — the fact in plain language.

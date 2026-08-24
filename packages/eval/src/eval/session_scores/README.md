@@ -71,11 +71,11 @@ section recording what was dropped and why.
   here; posted only when the tool fired ≥1× in the session):
   `answer_uncited_rate` + `answer_dangling_rate` (**precision** — statements
   with no citation / an out-of-range citation), `answer_coverage`
-  (**recall** — fraction of source units cited), `answer_claim_count`
+  (**recall** — fraction of source units cited), `answer_statement_count`
   (descriptive). Per the precision-vs-recall rule (Stage 1), only the
   precision pair belongs on the live board (surface-tagged, alongside the
   semantic verification block below); `answer_coverage` is slated OFFLINE
-  and `answer_claim_count` to drop — not yet done.
+  and `answer_statement_count` to drop — not yet done.
 - **LLM-judged verification block** (`answer_verification.py` —
   `spawn_answer_verification` in `run.py`, background daemon thread, reads
   `sessions.db core_llm_calls`, not `evaluate_session`'s sync path):

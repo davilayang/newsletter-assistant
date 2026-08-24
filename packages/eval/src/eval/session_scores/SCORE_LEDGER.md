@@ -54,7 +54,7 @@ Posted only when the drilldown tool fired ≥1× in the session.
 | `answer_uncited_rate` | precision | What fraction of the answer's statements had no source pointer? | Half-pass — deterministic, but **gameable alone** (emit fewer/vaguer statements to drop it); must be posted paired with a statement-volume companion. |
 | `answer_dangling_rate` | precision | What fraction pointed at a source line that doesn't exist? | Half-pass — same pairing caveat. |
 | `answer_coverage` | recall | How much of the source did the answer draw on? | **Violates the rubric today** — recall belongs OFFLINE, not the live board. Slated to move. |
-| `answer_claim_count` | descriptive | How many statements did the answer decompose into? | **Violates today** — a size descriptor, not a health signal (Stage-2 bad-proxy → drop). Score name kept as `answer_claim_count` — a Langfuse score name is a timeseries identity, so renaming it would split the chart instead of continuing it; only the description changed to say "statement". |
+| `answer_statement_count` | descriptive | How many statements did the answer decompose into? | **Violates today** — a size descriptor, not a health signal (Stage-2 bad-proxy → drop). ⚠️ **Renamed from `answer_claim_count` 2026-08-24** — a Langfuse score name is a timeseries identity, so this starts a new series; the pre-rename history lives under the old name and the two do not join. Accepted deliberately rather than carrying the wrong domain word on a live tile. |
 
 ---
 
@@ -86,7 +86,7 @@ this score to what it measures (`response_verbosity_creep`).
 
 **Faithfulness block — precision live, recall offline (README Stage 1):**
 
-- **Drop `answer_claim_count`** from live (descriptive).
+- **Drop `answer_statement_count`** from live (descriptive).
 - **Move `answer_coverage`** to kp's OFFLINE coverage eval.
 - **Surface-tag** `answer_uncited_rate` + `answer_dangling_rate` so the same
   scores later cover the extraction narrative, not just the drilldown tool.
@@ -115,7 +115,7 @@ taxonomy) — the slot-2 decision, revisit if the trend earns a board line.
 Net target: **9 live scores** — the 6 reliability/safety tiles (fixed), plus the
 three verification scores (`evidence_grounded`, `answer_structural_integrity`,
 `spoken_faithful`),
-with `answer_coverage` and `answer_claim_count` retired from the live board,
+with `answer_coverage` and `answer_statement_count` retired from the live board,
 `uncited_rate` / `dangling_rate` folded into `answer_structural_integrity`, and
 judged-coverage folded into the holder's suppression rule rather than posted.
 
