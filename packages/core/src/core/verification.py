@@ -1,8 +1,16 @@
 """The verdict primitive: label one statement against its numbered source as
 ground/hedge/reject via a cross-family Anthropic judge (Sonnet-5, chosen by
-the 2026-07-30 calibration). Uses the same `RUBRIC` the human gold was
-adjudicated under, so judge-vs-gold disagreement reflects the judge, not a
-rubric mismatch.
+the 2026-07-30 calibration).
+
+`RUBRIC` is the rubric the human gold was adjudicated under, so judge-vs-gold
+disagreement reflects the judge rather than a rubric mismatch — with one caveat
+since 2026-08-24: the rubric's noun changed from CLAIM to STATEMENT with the
+`Claim` -> `Statement` rename. The labels themselves (ground/hedge/reject) and
+the leap taxonomy are untouched, but the calibration numbers (binary κ 0.716,
+leak-recall 0.94) were measured under the older wording. Re-running the
+calibration against the current wording is tracked separately; until then, treat
+those figures as evidence about the judge under near-identical instructions, not
+under the exact string it now receives.
 
 Lives in core (not core.llm, whose chain factory is ChatOpenAI-only) so both
 the offline calibration harness and the post-session scorer
@@ -77,7 +85,7 @@ RUBRIC = """Label each STATEMENT against the NUMBERED SOURCE with one ternary ve
 For every non-ground statement, tag ONE leap type:
 1. fabricated_specific — an entity/name/number the source never states.
 2. overgeneralization  — a bounded source statement widened to a universal.
-3. misattribution      — a real assertion applied to the wrong actor/paper/system.
+3. misattribution      — a real assertion assigned to the wrong actor/paper/system.
 4. unlicensed_causal   — asserts X causes Y where the source only co-mentions them.
 5. number_distortion   — a figure altered, rounded-wrong, or unit-swapped.
 6. negation_flip       — source says "no/doesn't", statement says "yes/does".
