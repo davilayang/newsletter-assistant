@@ -8,12 +8,12 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 |---|---|---|
 | `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings; also exposes `fetch_feed()` for the RSS-XML HTTP wrapper | (returned as Python objects) |
 | `fetcher/`  | URL classification + dispatch to kp's standalone fetcher service over the shared `kos-network` (plus one local tier, `kp_queue_cache`) | `data/corpus.db` (auto-cached) |
-| `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities` tables) | `data/corpus.db` |
+| `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities`, `topic_attrs` tables) | `data/corpus.db` |
 | `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, policy log, core.llm call payloads (input + output); `lens_log` table is frozen as of v0.31.0 (no new rows written) | `data/sessions.db` |
-| `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/sessions.db` |
-| `_db.py` | `make_lazy_connect` factory (lazy DDL init + migrations, one lock per store) + `_connect` context manager (WAL + FK pragmas, per-call connection) + four shared helpers (`now_iso`, `parse_iso`, `json_encode_optional`, `json_decode_optional`). Used by all five stores. | — |
+| `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/user_model.db` |
+| `_db.py` | `make_lazy_connect` factory (lazy DDL init + migrations, one lock per store) + `_connect` context manager (WAL + FK pragmas, per-call connection) + four shared helpers (`now_iso`, `parse_iso`, `json_encode_optional`, `json_decode_optional`). Used by the three SQLite-backed stores (`store.py`, `session_store.py`, `user_store.py`). | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
-| `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/sessions.db` (`profile_attrs`) |
+| `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/user_model.db` (`profile_attrs`) |
 | `vector_store.py` | Read-only consumer of the shared knowledge-pipeline Chroma (HTTP); five collections: `contents`, `conversations`, `notes`, `wiki`, `briefings`; queries embed with OpenAI `text-embedding-3-small` via `query_embeddings=`; `enrich_articles()` fills `url`/`author` from corpus by `content_id` (producer omits them); `search_wiki()` returns `WikiHit` objects over kp's entity-summary collection — uses `get_collection` (not `get_or_create`) so a missing collection degrades to no hits rather than silently creating an empty one; `search_briefings()` returns `SearchResult` objects from kp's `briefings` collection (chunked brief markdown); the producer stamps the brief filename into `source_ref` as `local:<file>` — the recall consumer maps this back to a `BriefRow` to recover title + status | shared Chroma server (owned by knowledge-pipeline) |
 | `wiki_pages.py` | Read-only adapter over kp's synthesized entity wiki on the RO `/kp-data` bind mount; `fetch_entity(entity_id, expected_page_hash)` resolves an entity via `_index/resolve.json`, reads the rendered `.md` frontmatter into a `WikiPage` (summary + related-title tie-backs); the user-claims flag is sourced from the `resolve.json` entity entry, not the `.md` frontmatter (kp stamps it there, not on the page), reading `has_user_claims` first and falling back to the legacy `has_derived`; returns `None` on any missing/malformed/pruned input; never reads `wiki.db` | (returned as Python objects) |
 
@@ -23,10 +23,10 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 packages/knowledge/
 ├── README.md                          ← this file
 ├── src/knowledge/
-│   ├── store.py                       ← corpus.db (newsletters + contents + entities)
-│   ├── _db.py                         ← make_lazy_connect factory + _connect primitive + shared helpers (now_iso / parse_iso / json_encode_optional / json_decode_optional); used by all five stores
+│   ├── store.py                       ← corpus.db (newsletters + contents + entities + topic_attrs)
+│   ├── _db.py                         ← make_lazy_connect factory + _connect primitive + shared helpers (now_iso / parse_iso / json_encode_optional / json_decode_optional); used by the three SQLite-backed stores (store.py, session_store.py, user_store.py)
 │   ├── session_store.py               ← sessions.db audit side (sessions, events, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0; legacy turns cut over to events — readers get the old shape via get_session_turns)
-│   ├── user_store.py                  ← sessions.db user side (facts, facts_history, profile_attrs)
+│   ├── user_store.py                  ← user_model.db (facts, facts_history, profile_attrs)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
 │   ├── vector_store.py                ← read-only ChromaDB HTTP consumer (contents / conversations / notes / wiki / briefings; producer: knowledge-pipeline); WikiHit dataclass + search_wiki(); search_briefings()
@@ -71,7 +71,7 @@ from knowledge.parsers import tldr, medium, rss_feed, youtube_playlist, the_batc
 
 Consumers:
 - **`services/agent/`** — every store, all parsers, `fetch_and_cache`
-- **`packages/mcp/`** — `vector_store.search_*`, `store.get_content_by_id`, `session_store.get_session*`
+- **`packages/mcp/`** — `vector_store.search_*`, `store.get_content_by_id`, `session_store.get_session*`, `wiki_pages.fetch_entity`
 - **`scripts/`** — `fetch_and_cache`, `store` upsert helpers (re-embed, backfill jobs)
 
 ## Fetcher dispatch
@@ -107,7 +107,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 
 **Query content:**
 - By URL/ID: `store.get_content_by_id()` / `store.get_content_by_url()`
-- By semantic similarity: `vector_store.search_content()`
+- By semantic similarity: `vector_store.search()`
 - By brief content: `vector_store.search_briefings()` → `list[SearchResult]`; `source_ref` in each result carries `local:<filename>` to map back to a `BriefRow` for title + status
 - By entity wiki: `vector_store.search_wiki()` → `list[WikiHit]` (summary-only hits); then `wiki_pages.fetch_entity(entity_id, expected_page_hash)` → `WikiPage` for the full page (related titles, sources, stale flag)
 - Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row.
@@ -122,6 +122,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 
 ## Data files managed
 
-- `data/corpus.db` — newsletters + contents + entities (back up regularly)
-- `data/sessions.db` — voice transcripts + facts
+- `data/corpus.db` — newsletters + contents + entities + topic_attrs (back up regularly)
+- `data/sessions.db` — voice transcripts + per-session audit
+- `data/user_model.db` — facts + facts_history + canonical Profile Card (`profile_attrs`)
 - shared Chroma server (knowledge-pipeline) — vector indexes for all five collections (`contents`, `conversations`, `notes`, `wiki`, `briefings`); not owned or written by this package
