@@ -11,6 +11,12 @@ from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
 
+from ._import_guard import preimport_langchain_without_transformers
+
+# Must run before the first import below that reaches langchain — see the
+# function's docstring for what it saves and why it is safe.
+preimport_langchain_without_transformers()
+
 from core.config import settings
 from core.prompts import get_prompt
 from knowledge import session_store, user_store
@@ -394,6 +400,13 @@ def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
 
 server = AgentServer(
     setup_fnc=prewarm,
+    # livekit's default is 10.0s, and prod init measured 9.7s on 2026-08-24 —
+    # 0.3s of margin. On 2026-08-25 it crossed, and every pool refill then
+    # failed on timeout, was SIGUSR1-killed, and respawned every 10.5s
+    # forever (each attempt burning a core re-importing the module tree, which
+    # kept the next attempt over the line). 60s is slack, not a fix: the import
+    # cost itself is trimmed below.
+    initialize_process_timeout=60.0,
     job_memory_warn_mb=1500,  # default 500; baseline ~1 GB with VAD + STT + TTS
     job_memory_limit_mb=2500,  # hard kill if leak; Docker mem_limit=3g is the last resort
     # Cap idle workers. livekit defaults to one per vCPU (8 on Hetzner
