@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.49.3] — 2026-08-25
+
+### Changed
+
+- **The voice agent's worker pool now survives a slow process start instead of respawn-looping into an outage.** LiveKit's default `initialize_process_timeout` is 10s and production startup measured 9.7s; when it crossed on 2026-08-25 every pool refill timed out, was SIGUSR1-killed, and respawned 10.5s later for five minutes (live sessions were unaffected — only refill breaks). Raised to 30s, and no further: `ProcPool.start()` also spends that long blocking worker registration on a genuinely failing boot. (`services/agent/src/agent/agent.py`)
+
+- **Worker startup no longer loads `transformers` and `torch` for a tokenizer nothing here calls.** `langchain_core` optionally imports `GPT2TokenizerFast` at module scope, which succeeds because livekit-plugins-turn-detector installs `transformers` — dragging in 748 `torch.*` submodules. `preimport_langchain_without_transformers()` imports langchain's chat-model base behind a `sys.meta_path` finder that hides it, then removes the finder so the turn detector's own lazy import still works. Measured in the production container, a cold `import agent.agent` drops 13.5s to 6.8s. (`services/agent/src/agent/_import_guard.py`, `tests/agent/test_import_weight.py`)
+
+---
+
 ## [0.49.2] — 2026-08-25
 
 ### Changed

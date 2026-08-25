@@ -11,6 +11,12 @@ from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
 
+from ._import_guard import preimport_langchain_without_transformers
+
+# Must run before the first import below that reaches langchain — see the
+# function's docstring for what it saves and why it is safe.
+preimport_langchain_without_transformers()
+
 from core.config import settings
 from core.prompts import get_prompt
 from knowledge import session_store, user_store
@@ -394,6 +400,13 @@ def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
 
 server = AgentServer(
     setup_fnc=prewarm,
+    # default 10.0s; prod init measured 9.7s and the pool respawn-looped once
+    # it crossed. Measured in the prod container, the guard above halves the
+    # import behind that init (13.5s -> 6.8s cold), so ~5s is the expectation
+    # and 30s is ~6x it. No higher: ProcPool.start() blocks worker
+    # registration for this + 2s, so it is also how long a genuinely failing
+    # boot looks hung.
+    initialize_process_timeout=30.0,
     job_memory_warn_mb=1500,  # default 500; baseline ~1 GB with VAD + STT + TTS
     job_memory_limit_mb=2500,  # hard kill if leak; Docker mem_limit=3g is the last resort
     # Cap idle workers. livekit defaults to one per vCPU (8 on Hetzner
