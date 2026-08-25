@@ -1,18 +1,10 @@
-# Guards the agent worker's process-init budget.
+# Guards the agent worker's process-init budget: `langchain_core` optionally
+# imports a GPT-2 tokenizer at module scope, which drags in torch and doubles
+# `import agent.agent` — an import every LiveKit worker re-pays under
+# `initialize_process_timeout`. See agent/_import_guard.py.
 #
-# LiveKit forks every idle/job worker from a forkserver that does not preload
-# this repo's entrypoint, so each child re-imports `agent.agent` and pays that
-# import inside `initialize_process_timeout`. On 2026-08-25 that budget was
-# blown and the idle pool respawn-looped for five minutes.
-#
-# `langchain_core.language_models.base` does a module-scope
-# `try: from transformers import GPT2TokenizerFast`, which succeeds here
-# (transformers is a hard dependency of livekit-plugins-turn-detector) and
-# eagerly drags in torch — ~1.3s locally, ~5s on the production VM — for a
-# GPT-2 tokenizer fallback ChatOpenAI never reaches (it counts with tiktoken).
-#
-# The checks run in a fresh interpreter: the pytest process has already
-# imported half of this graph, so in-process assertions would prove nothing.
+# Checks run in a fresh interpreter; the pytest process has already imported
+# half this graph, so in-process assertions would prove nothing.
 
 import subprocess
 import sys
@@ -24,9 +16,7 @@ def _run(src: str) -> subprocess.CompletedProcess[str]:
         [sys.executable, "-c", textwrap.dedent(src)],
         capture_output=True,
         text=True,
-        # The child does a full `import agent.agent`, which constructs
-        # AgentServer at module scope. Turn a hang into a failure.
-        timeout=120,
+        timeout=120,  # a blocked child must fail, not hang CI
     )
 
 
