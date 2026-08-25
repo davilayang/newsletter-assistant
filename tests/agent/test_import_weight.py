@@ -24,6 +24,9 @@ def _run(src: str) -> subprocess.CompletedProcess[str]:
         [sys.executable, "-c", textwrap.dedent(src)],
         capture_output=True,
         text=True,
+        # The child does a full `import agent.agent`, which constructs
+        # AgentServer at module scope. Turn a hang into a failure.
+        timeout=120,
     )
 
 

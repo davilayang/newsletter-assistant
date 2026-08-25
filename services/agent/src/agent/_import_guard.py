@@ -32,9 +32,22 @@ def preimport_langchain_without_transformers() -> None:
     `langchain_core/language_models/base.py` runs an OPTIONAL module-scope
     `try: from transformers import GPT2TokenizerFast / except ImportError:
     _HAS_TRANSFORMERS = False`. It only feeds `_get_token_ids_default_method`,
-    a GPT-2 fallback tokenizer that `ChatOpenAI` never reaches — ChatOpenAI
-    overrides token counting with tiktoken, and every backend in
-    `config/models.yaml` is OpenAI-compatible.
+    a GPT-2 fallback tokenizer nothing in this repo reaches: `ChatOpenAI`
+    overrides token counting with tiktoken, and no code here calls
+    `get_token_ids` / `get_num_tokens` on any model.
+
+    That second half is the load-bearing one, and it is narrower than
+    "OpenAI-only". The `judges:` block of `config/models.yaml` declares
+    `merge_gates` / `grader_validation` / `session_scores` on Anthropic, and
+    `core.verification` builds a `ChatAnthropic` inside this very process —
+    `spawn_answer_verification` is called from `agent.memory.context`.
+    `ChatAnthropic` overrides `get_num_tokens_from_messages` but NOT
+    `get_token_ids` / `get_num_tokens`, so those still fall through to the
+    GPT-2 fallback. Calling either on a non-OpenAI model from a worker
+    process would now raise langchain's `ImportError: Could not import
+    transformers python package` — loudly, and confusingly, since the package
+    IS installed. Nothing calls them today. If something needs to, count
+    tokens with the provider's own API instead of reviving this fallback.
 
     `transformers` is installed regardless (a hard dependency of
     livekit-plugins-turn-detector), so without this the optional import

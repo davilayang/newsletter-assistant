@@ -404,9 +404,15 @@ server = AgentServer(
     # 0.3s of margin. On 2026-08-25 it crossed, and every pool refill then
     # failed on timeout, was SIGUSR1-killed, and respawned every 10.5s
     # forever (each attempt burning a core re-importing the module tree, which
-    # kept the next attempt over the line). 60s is slack, not a fix: the import
-    # cost itself is trimmed below.
-    initialize_process_timeout=60.0,
+    # kept the next attempt over the line). Slack, not a fix: the import cost
+    # itself is cut by `preimport_langchain_without_transformers` above, to a
+    # measured ~4.7s on this hardware — so 30s is ~6x margin.
+    # Not raised further because this doubles as a startup-blocking wait:
+    # `ProcPool.start()` awaits the first idle processes for
+    # `initialize_process_timeout + 2`, before the worker registers with
+    # LiveKit. When init genuinely fails (missing model files, bad
+    # models.yaml, OOM), that wait is how long a boot looks hung.
+    initialize_process_timeout=30.0,
     job_memory_warn_mb=1500,  # default 500; baseline ~1 GB with VAD + STT + TTS
     job_memory_limit_mb=2500,  # hard kill if leak; Docker mem_limit=3g is the last resort
     # Cap idle workers. livekit defaults to one per vCPU (8 on Hetzner
