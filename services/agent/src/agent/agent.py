@@ -401,9 +401,11 @@ def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
 server = AgentServer(
     setup_fnc=prewarm,
     # default 10.0s; prod init measured 9.7s and the pool respawn-looped once
-    # it crossed. ~6x the ~4.7s post-guard init. No higher: ProcPool.start()
-    # blocks worker registration for this + 2s, so it is also how long a
-    # genuinely failing boot looks hung.
+    # it crossed. Measured in the prod container, the guard above halves the
+    # import behind that init (13.5s -> 6.8s cold), so ~5s is the expectation
+    # and 30s is ~6x it. No higher: ProcPool.start() blocks worker
+    # registration for this + 2s, so it is also how long a genuinely failing
+    # boot looks hung.
     initialize_process_timeout=30.0,
     job_memory_warn_mb=1500,  # default 500; baseline ~1 GB with VAD + STT + TTS
     job_memory_limit_mb=2500,  # hard kill if leak; Docker mem_limit=3g is the last resort
