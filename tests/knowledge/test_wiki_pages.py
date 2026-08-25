@@ -228,8 +228,9 @@ def test_fetch_entity_malformed_resolve_entry_returns_none(
 
 # ── Derived-bearing pages ────────────────────────────────────────────────────
 #
-# Fixture mirrors the kp wiki-render shape for entities carrying a promoted-
-# note `derived` claim: `has_derived: true` on the resolve.json entity entry
+# Fixture mirrors the kp wiki-render shape for entities carrying a promoted
+# user note. It pins the LEGACY single-key form — `has_derived: true` on the
+# resolve.json entity entry
 # and a `## From my notes` body section on the .md. NA reads them so recall +
 # MCP surface the user's own synthesis, typed-separate from Reported/Opinion
 # (framing §7). A companion drift-guard against a real prod snapshot lives at
@@ -305,9 +306,9 @@ def test_fetch_entity_warns_when_no_user_claims_key_is_recognised(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     # The one way this adapter can be silently WRONG rather than silently empty.
-    # knowledge-pipeline's schema 2 is expected to spell the flag
-    # `has_user_claims`, but that is unconfirmed — kp is still on schema 1. If it
-    # ships a third spelling, every page would report no promoted user claims
+    # kp writes `has_user_claims` and the legacy `has_derived` today, both at
+    # schema 1. If it ever ships a THIRD spelling, every page would report no
+    # promoted user claims
     # while looking otherwise healthy, and recall would quietly stop advertising
     # user synthesis. The page must still serve (a missing flag is not a reason
     # to lose wiki recall), but it must say so in the log.
@@ -330,14 +331,15 @@ def test_fetch_entity_warns_when_no_user_claims_key_is_recognised(
     assert "e_ah" in caplog.text and "user-claims" in caplog.text
 
 
-def test_fetch_entity_reads_v2_has_user_claims_key(
+def test_fetch_entity_reads_has_user_claims_after_the_legacy_key_is_dropped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # knowledge-pipeline's schema_version 2 renames the resolve.json flag
-    # `has_derived` -> `has_user_claims`. NA keeps its own field and its public
-    # MCP key named `has_derived`, and reads whichever key the sidecar carries,
-    # so a v2 page still advertises its user-authored synthesis instead of
-    # silently reading as source-only.
+    # The POST-DROP shape. kp added `has_user_claims` at schema 1 alongside
+    # `has_derived` — it never renamed anything — and reserves the schema 2 bump
+    # for the release that DROPS the legacy key. This pins that future sidecar:
+    # new key only, version 2. NA keeps its own field and its public MCP key
+    # named `has_derived`, so the page still advertises user-authored synthesis
+    # instead of silently reading as source-only.
     wiki = _build_derived_wiki(tmp_path)
     resolve_path = wiki / "_index" / "resolve.json"
     resolve = json.loads(resolve_path.read_text(encoding="utf-8"))
@@ -372,6 +374,14 @@ def test_fetch_entity_splits_body_into_sections(
 # Frozen copy of one prod entity carrying a promoted note. Guards against
 # silent kp-side render-shape drift breaking NA's parser. Refresh via ssh
 # pull when kp changes the render contract.
+#
+# PROVENANCE CAVEAT: the entity entry's `has_user_claims` key was added BY HAND
+# to track kp 0.36.8, which is merged but not yet deployed — so this file now
+# predicts the producer shape rather than purely recording it. Re-pull once
+# 0.36.8 is live and this becomes evidence again. `snapshot_id` is left exactly
+# as prod emitted it: the file is a one-entity slice of a many-entity payload,
+# so the hash never reproduced from these contents anyway, and nothing in this
+# repo reads it.
 
 _SNAPSHOT_DIR = Path(__file__).parent / "fixtures" / "wiki_snapshot"
 _SNAPSHOT_ENTITY_ID = "e_3ddfee787f164aa2"
@@ -388,3 +398,41 @@ def test_fetch_entity_against_real_prod_snapshot(
     assert "from_my_notes" in page.sections
     assert "reported" in page.sections
     assert page.summary.startswith("An agent harness is")
+
+
+def test_prod_snapshot_mirrors_the_current_producer_shape() -> None:
+    # The frozen snapshot exists to catch kp shape drift, so it has to track what
+    # kp ACTUALLY emits. Since kp 0.36.8 that is both spellings of the
+    # user-claims flag — `has_user_claims` plus the legacy `has_derived`, same
+    # value. If the fixture keeps only the legacy key, every prod-shaped
+    # assertion below exercises the FALLBACK branch while 100% of production
+    # takes the primary one, and the branch that actually runs has no
+    # prod-shaped coverage at all.
+    # Scope: the ENTITY ENTRY's flag keys. kp also writes a top-level
+    # `generated_at` this slice omits; nothing reads it, so it is not guarded.
+    resolve = json.loads((_SNAPSHOT_DIR / "_index" / "resolve.json").read_text())
+    ent = resolve["entities"][_SNAPSHOT_ENTITY_ID]
+    assert "has_user_claims" in ent, "fixture predates kp 0.36.8's dual-key sidecar"
+    assert ent["has_user_claims"] == ent["has_derived"]
+
+
+def test_has_user_claims_wins_when_the_two_spellings_disagree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `_USER_CLAIMS_KEYS` is an ORDERED preference, not a set: `has_user_claims`
+    # is the name that says what the flag means, `has_derived` only survives so a
+    # producer rollback still finds a key. Production writes both with the same
+    # value, so nothing else can distinguish the branches — reverse the tuple and
+    # every other test still passes. This makes them disagree, which is the only
+    # way the precedence is pinned at all.
+    wiki = _build_derived_wiki(tmp_path)
+    resolve_path = wiki / "_index" / "resolve.json"
+    resolve = json.loads(resolve_path.read_text(encoding="utf-8"))
+    resolve["entities"]["e_ah"]["has_user_claims"] = True
+    resolve["entities"]["e_ah"]["has_derived"] = False
+    resolve_path.write_text(json.dumps(resolve), encoding="utf-8")
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    page = wiki_pages.fetch_entity("e_ah")
+    assert page is not None
+    assert page.has_derived is True  # the primary key won, not the legacy one
