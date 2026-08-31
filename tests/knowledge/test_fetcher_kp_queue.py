@@ -689,7 +689,7 @@ def test_load_kp_extraction_artifacts_renders_a_json_narrative_back_to_text(
         (
             "p-JN",
             "narrative",
-            "narrative_v2_json",
+            "narrative_v2",
             "0" * 64,
             "Narrative",
             "gpt-5-mini",
@@ -759,7 +759,7 @@ def test_load_kp_extraction_artifacts_skips_a_narrative_that_claims_json_but_is_
         (
             "p-BAD",
             "narrative",
-            "narrative_v2_json",
+            "narrative_v2",
             "0" * 64,
             "Narrative",
             "gpt-5-mini",
