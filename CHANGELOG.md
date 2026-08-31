@@ -7,11 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.49.4] — 2026-08-31
+
 ### Changed
 
-- **The kp narrative loader now reads both shapes knowledge-pipeline can write it in, so the voice agent keeps getting prose after kp switches to json.** kp is moving the narrative call onto the same `[shared system, article, task]` prefix its topic-card and follow-ups siblings use, so all three share the article's prompt cache — OpenAI partitions that cache by `response_format`, so a call returning markdown could never join it. The narrative therefore becomes json, one key per section. Nothing on NA's side validated the shape before this: `load_kp_extraction_artifacts_by_page_id` called `.strip()`, checked the string was non-empty, and injected it whole, so a json row would have passed every check and put raw braces and escapes into the agent's context. `extraction_calls.schema_name` is the discriminator — NULL on every narrative row kp wrote before the change, the schema's name after it — and the loader renders the json straight back into the same headed sections, so what reaches the model is byte-identical to today. This ships **before** the kp change and is inert until it lands: no production row carries a narrative `schema_name` yet, and old rows keep taking the markdown path indefinitely, so no backfill of kp's existing narrative rows is needed. A row that claims json but will not parse returns no narrative rather than a broken one, sending the caller to NA's own extraction. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`, `tests/knowledge/test_fetcher_kp_queue.py`)
-
-- **The renderer is deliberately generic over whatever keys the json carries**, deriving each section header from its key (`core_idea` → `Core idea:`) instead of holding a list of section names. kp's narrative is about to grow four more sections (speakers, structure, load-bearing claims, delivery beats); a hard-coded list here — or pydantic validation against a mirrored `Narrative` model, which drops undeclared keys by default — would silently swallow them, and the missing sections would look like a source that simply had nothing to say. Generic means that reshape ships from kp alone with no matching release here. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **The kp narrative loader now reads both shapes knowledge-pipeline writes the narrative in, so the voice agent keeps getting prose after kp's narrative call switches to json.** `extraction_calls.schema_name` is the discriminator — NULL means markdown (every row written so far), a schema name means json, rendered back into the same headed sections generically so kp can add sections without a matching release here. A row that claims json but will not parse yields no narrative rather than a broken one, sending the caller to NA's own extraction. Ships ahead of kp's cutover and is inert until it lands. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
 
 ---
 

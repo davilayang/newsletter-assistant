@@ -223,18 +223,14 @@ def load_kp_extraction_artifacts_by_page_id(
 def _narrative_text(output: str | None, schema_name: str | None) -> str:
     """The narrative row's stored text, whichever shape kp wrote it in.
 
-    kp originally stored the narrative as the plain headed text the voice agent
-    reads. It now stores json instead — one key per section — so that call can
-    lead the same `[shared system, article, task]` prefix its topic-card and
-    follow-ups siblings use and share the article's prompt cache with them;
-    OpenAI partitions that cache by `response_format`, so a call returning
-    markdown could never share one. The agent still reads prose, so the json is
-    rendered straight back into the same headed sections here.
+    kp wrote the narrative as the plain headed text the voice agent reads, and
+    now writes json instead — one key per section. The agent still reads prose,
+    so the json is rendered straight back into the same headed sections here.
 
-    `extraction_calls.schema_name` is the discriminator, and it needs no
-    coordination to interpret: it is NULL on every narrative row kp wrote before
-    the change and carries the schema's name after it. Returns "" when there is
-    no usable narrative, which the caller treats as no narrative at all.
+    `extraction_calls.schema_name` is the discriminator and needs no coordination
+    to interpret: NULL on every narrative row kp wrote before the change, the
+    schema's name after it. Returns "" when there is no usable narrative, which
+    the caller treats as no narrative at all.
     """
     if not isinstance(output, str):
         return ""
@@ -262,13 +258,13 @@ def _render_sections(sections: dict[str, Any]) -> str:
     """`{"core_idea": "..."}` -> `"Core idea:\n..."`, one section per key.
 
     Deliberately generic over whatever keys are present, deriving each header
-    from its key rather than holding a list of section names. kp's narrative is
-    about to grow four more sections, and a hard-coded list here would silently
-    drop them — pydantic-style validation against a mirrored model has the same
-    fault. Generic means that change ships from kp alone.
+    from its key rather than holding a list of section names: kp's narrative is
+    about to grow four more sections, and a hard-coded list — or pydantic
+    validation against a mirrored model, which drops undeclared keys — would
+    silently swallow them.
 
-    A list value renders one entry per line and a scalar renders as-is, matching
-    how kp renders the same model on its side.
+    The list-per-line / scalar-as-is split must match how kp renders the same
+    model on its side, or the two repos emit different text for one narrative.
     """
     rendered = []
     for key, value in sections.items():
