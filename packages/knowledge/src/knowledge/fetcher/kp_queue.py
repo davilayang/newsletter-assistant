@@ -156,7 +156,12 @@ SELECT
       WHERE ec.notion_page_id = q.notion_page_id
         AND ec.call_kind = 'narrative'
       ORDER BY ec.extracted_at DESC, ec.id DESC
-      LIMIT 1) AS narrative_output
+      LIMIT 1) AS narrative_output,
+    (SELECT ec.schema_name FROM extraction_calls ec
+      WHERE ec.notion_page_id = q.notion_page_id
+        AND ec.call_kind = 'narrative'
+      ORDER BY ec.extracted_at DESC, ec.id DESC
+      LIMIT 1) AS narrative_schema_name
   FROM queue_items q
  WHERE q.notion_page_id = ?
    AND q.extracted_at IS NOT NULL
@@ -196,12 +201,12 @@ def load_kp_extraction_artifacts_by_page_id(
         return None
     if row is None:
         return None
-    # Narrative is stored as plain markdown (not JSON) — no schema to validate.
-    # It is the required artifact: no narrative row means there is nothing to
-    # speak, so return None and let the caller fall through to NA's own
-    # extraction rather than surfacing the terse Topic Card.
-    narrative_raw = row["narrative_output"]
-    narrative_md = narrative_raw.strip() if isinstance(narrative_raw, str) else ""
+    # The narrative is the required artifact: no narrative row means there is
+    # nothing to speak, so return None and let the caller fall through to NA's
+    # own extraction rather than surfacing the terse Topic Card.
+    narrative_md = _narrative_text(
+        row["narrative_output"], row["narrative_schema_name"]
+    )
     if not narrative_md:
         return None
     # Topic Card + Followups are best-effort — either may be None (missing or
@@ -213,6 +218,62 @@ def load_kp_extraction_artifacts_by_page_id(
         topic_card=topic_card,
         followups=followups,
     )
+
+
+def _narrative_text(output: str | None, schema_name: str | None) -> str:
+    """The narrative row's stored text, whichever shape kp wrote it in.
+
+    kp wrote the narrative as the plain headed text the voice agent reads, and
+    now writes json instead — one key per section. The agent still reads prose,
+    so the json is rendered straight back into the same headed sections here.
+
+    `extraction_calls.schema_name` is the discriminator and needs no coordination
+    to interpret: NULL on every narrative row kp wrote before the change, the
+    schema's name after it. Returns "" when there is no usable narrative, which
+    the caller treats as no narrative at all.
+    """
+    if not isinstance(output, str):
+        return ""
+    if not schema_name:
+        return output.strip()
+    try:
+        sections = json.loads(output)
+    except json.JSONDecodeError as exc:
+        # Speaking raw json would be worse than speaking nothing: the caller
+        # falls through to NA's own extraction, which still produces a narrative.
+        logger.warning(
+            "kp_queue_cache: narrative claims %s but is not json — %s", schema_name, exc
+        )
+        return ""
+    if not isinstance(sections, dict):
+        logger.warning(
+            "kp_queue_cache: narrative json is a %s, expected an object",
+            type(sections).__name__,
+        )
+        return ""
+    return _render_sections(sections)
+
+
+def _render_sections(sections: dict[str, Any]) -> str:
+    """`{"core_idea": "..."}` -> `"Core idea:\n..."`, one section per key.
+
+    Deliberately generic over whatever keys are present, deriving each header
+    from its key rather than holding a list of section names: kp's narrative is
+    about to grow four more sections, and a hard-coded list — or pydantic
+    validation against a mirrored model, which drops undeclared keys — would
+    silently swallow them.
+
+    The list-per-line / scalar-as-is split must match how kp renders the same
+    model on its side, or the two repos emit different text for one narrative.
+    """
+    rendered = []
+    for key, value in sections.items():
+        header = key.replace("_", " ").capitalize()
+        body = (
+            "\n".join(str(v) for v in value) if isinstance(value, list) else str(value)
+        )
+        rendered.append(f"{header}:\n{body}")
+    return "\n\n".join(rendered)
 
 
 def _validate_topic_card(output: str | None) -> TopicCard | None:

@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.49.4] — 2026-08-31
+
+### Changed
+
+- **The kp narrative loader now reads both shapes knowledge-pipeline writes the narrative in, so the voice agent keeps getting prose after kp's narrative call switches to json.** `extraction_calls.schema_name` is the discriminator — NULL means markdown (every row written so far), a schema name means json, rendered back into the same headed sections generically so kp can add sections without a matching release here. A row that claims json but will not parse yields no narrative rather than a broken one, sending the caller to NA's own extraction. Ships ahead of kp's cutover and is inert until it lands. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+---
+
 ## [0.49.3] — 2026-08-25
 
 ### Changed

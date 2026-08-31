@@ -637,3 +637,140 @@ def test_kp_queue_cache_tier_dropped_when_path_unset(monkeypatch):
 
     monkeypatch.setattr(settings, "sibling_data_dir", None)
     assert _is_tier_available("kp_queue_cache") is False
+
+
+def test_load_kp_extraction_artifacts_renders_a_json_narrative_back_to_text(
+    monkeypatch, tmp_path: Path
+):
+    """kp stores the narrative as json so that call can share the article's
+    prompt cache with the topic-card and follow-ups calls. The voice agent still
+    reads prose, so the loader renders it back into the headed sections the
+    markdown rows carried — `schema_name` on the row is what says which it is."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        ("p-JN", "https://jn.example/", "https://jn.example/", "body", "t"),
+    )
+    narrative_json = json.dumps(
+        {
+            "salient_threads": [
+                "Model routing - a router beats one large model",
+                "Latency budget - 400ms end to end",
+            ],
+            "core_idea": "Routing to small specialists beats scaling one model.",
+            "named_concepts_and_entities": "OpenAI, vLLM, Ray Serve",
+        }
+    )
+    conn.execute(
+        "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+        "prompt_sha256, schema_name, model, output, tokens_in, tokens_out, extracted_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "p-JN",
+            "narrative",
+            "narrative_v2",
+            "0" * 64,
+            "Narrative",
+            "gpt-5-mini",
+            narrative_json,
+            1,
+            1,
+            "t",
+        ),
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    artifacts = load_kp_extraction_artifacts_by_page_id("p-JN")
+
+    assert artifacts is not None
+    assert artifacts.narrative_md == (
+        "Salient threads:\n"
+        "Model routing - a router beats one large model\n"
+        "Latency budget - 400ms end to end\n"
+        "\n"
+        "Core idea:\n"
+        "Routing to small specialists beats scaling one model.\n"
+        "\n"
+        "Named concepts and entities:\n"
+        "OpenAI, vLLM, Ray Serve"
+    )
+
+
+def test_load_kp_extraction_artifacts_skips_a_narrative_that_claims_json_but_is_not(
+    monkeypatch, tmp_path: Path
+):
+    """A row whose `schema_name` is set but whose output will not parse is a
+    producer bug. Returning it would put raw braces and escapes into the voice
+    agent's context and it would speak them; returning nothing sends the caller
+    to NA's own extraction, which still produces a narrative."""
+    from core.config import settings
+    from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
+
+    db_path = tmp_path / "queue.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE queue_items (
+            notion_page_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+            canonical_url TEXT, raw_content TEXT, extracted_at TEXT
+        );
+        CREATE TABLE extraction_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            notion_page_id TEXT NOT NULL, call_kind TEXT NOT NULL,
+            prompt_label TEXT NOT NULL, prompt_sha256 TEXT NOT NULL,
+            schema_name TEXT, model TEXT NOT NULL, output TEXT NOT NULL,
+            tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL,
+            cached_tokens INTEGER, duration_ms REAL,
+            extracted_at TEXT NOT NULL, node_metadata TEXT
+        );
+        """
+    )
+    conn.execute(
+        "INSERT INTO queue_items VALUES (?, ?, ?, ?, ?)",
+        ("p-BAD", "https://bad.example/", "https://bad.example/", "body", "t"),
+    )
+    conn.execute(
+        "INSERT INTO extraction_calls (notion_page_id, call_kind, prompt_label, "
+        "prompt_sha256, schema_name, model, output, tokens_in, tokens_out, extracted_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "p-BAD",
+            "narrative",
+            "narrative_v2",
+            "0" * 64,
+            "Narrative",
+            "gpt-5-mini",
+            '{"salient_threads": ["cut off mid-',
+            1,
+            1,
+            "t",
+        ),
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
+
+    assert load_kp_extraction_artifacts_by_page_id("p-BAD") is None
