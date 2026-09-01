@@ -674,12 +674,12 @@ def test_load_kp_extraction_artifacts_renders_a_json_narrative_back_to_text(
     )
     narrative_json = json.dumps(
         {
-            "salient_threads": [
+            "a_list_section": [
                 "Model routing - a router beats one large model",
                 "Latency budget - 400ms end to end",
             ],
-            "core_idea": "Routing to small specialists beats scaling one model.",
-            "named_concepts_and_entities": "OpenAI, vLLM, Ray Serve",
+            "a_scalar_section": "Routing to small specialists beats scaling one model.",
+            "another_scalar_section": "OpenAI, vLLM, Ray Serve",
         }
     )
     conn.execute(
@@ -707,14 +707,14 @@ def test_load_kp_extraction_artifacts_renders_a_json_narrative_back_to_text(
 
     assert artifacts is not None
     assert artifacts.narrative_md == (
-        "Salient threads:\n"
-        "Model routing - a router beats one large model\n"
-        "Latency budget - 400ms end to end\n"
+        "A list section (2):\n"
+        "1. Model routing - a router beats one large model\n"
+        "2. Latency budget - 400ms end to end\n"
         "\n"
-        "Core idea:\n"
+        "A scalar section:\n"
         "Routing to small specialists beats scaling one model.\n"
         "\n"
-        "Named concepts and entities:\n"
+        "Another scalar section:\n"
         "OpenAI, vLLM, Ray Serve"
     )
 
@@ -763,7 +763,7 @@ def test_load_kp_extraction_artifacts_skips_a_narrative_that_claims_json_but_is_
             "0" * 64,
             "Narrative",
             "gpt-5-mini",
-            '{"salient_threads": ["cut off mid-',
+            '{"a_list_section": ["cut off mid-',
             1,
             1,
             "t",
@@ -774,3 +774,45 @@ def test_load_kp_extraction_artifacts_skips_a_narrative_that_claims_json_but_is_
     monkeypatch.setattr(settings, "sibling_data_dir", db_path.parent)
 
     assert load_kp_extraction_artifacts_by_page_id("p-BAD") is None
+
+
+def test_a_narrative_json_carrying_out_of_contract_values_yields_no_narrative():
+    """The producer validates its own model; nothing validated it on arrival.
+
+    A row can only be written by a producer whose schema rejects these — but the
+    row is also just a sqlite value, and this side is the last thing between it
+    and a voice agent that will read whatever it is handed. An empty list renders
+    a header with nothing under it, which the agent reads as a source that had
+    nothing to say rather than as a broken row; a null renders the word `None`; a
+    nested object renders a Python dict repr, quotes and all.
+
+    Handled the same way as json that will not parse at all: return nothing, so
+    the caller falls through to this repo's own extraction and the listener gets
+    a real narrative instead of a plausible-sounding wrong one.
+    """
+    from knowledge.fetcher.kp_queue import _narrative_text
+
+    for case in (
+        '{"a_list_section": []}',
+        '{"a_scalar_section": null}',
+        '{"a_scalar_section": 3}',
+        '{"a_scalar_section": true}',
+        '{"a_scalar_section": {"nested": "object"}}',
+        '{"a_list_section": ["fine", 7]}',
+        '{"a_scalar_section": "   "}',
+    ):
+        assert _narrative_text(case, "Narrative") == "", f"rendered anyway: {case}"
+
+
+def test_a_well_formed_narrative_json_still_renders():
+    """The guard above must not reject the shape the producer actually writes."""
+    from knowledge.fetcher.kp_queue import _narrative_text
+
+    rendered = _narrative_text(
+        '{"a_scalar_section": "one sentence.", "a_list_section": ["first", "second"]}',
+        "Narrative",
+    )
+
+    assert rendered == (
+        "A scalar section:\none sentence.\n\nA list section (2):\n1. first\n2. second"
+    )

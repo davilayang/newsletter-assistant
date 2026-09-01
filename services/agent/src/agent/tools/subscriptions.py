@@ -186,10 +186,10 @@ async def fetch_subscription_item(
     pass a URL here. For URLs the user supplies directly (arbitrary article,
     PDF, YouTube link), call `fetch_user_content` instead.
 
-    Returns a structured extraction: Core idea, What's new or non-obvious, and
-    Named concepts and entities are always present; Mechanism, Actionable
-    takeaways, Key claims with supporting data, Notable quotes, and Concrete
-    examples or use cases appear when the source supports them.
+    Returns a structured extraction. Which sections it carries depends on which
+    extractor produced it, so read the headers you are given rather than
+    assuming a section is there. A header carrying a parenthesised number states
+    how many entries follow it, and the entries under it are numbered.
 
     For specifics the extraction doesn't have (exact quotes, named examples,
     gaps, tradeoffs), call `ask_about_content` with the same content_id.

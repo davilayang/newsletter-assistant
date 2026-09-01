@@ -251,27 +251,63 @@ def _narrative_text(output: str | None, schema_name: str | None) -> str:
             type(sections).__name__,
         )
         return ""
+    off_contract = [k for k, v in sections.items() if not _is_renderable(v)]
+    if off_contract:
+        logger.warning(
+            "kp_queue_cache: narrative sections %s are not text the agent can read",
+            ", ".join(sorted(off_contract)),
+        )
+        return ""
     return _render_sections(sections)
 
 
+def _is_renderable(value: Any) -> bool:
+    """Is this a value the cross-repo contract allows — text with something in it?
+
+    The contract admits two wire types: a non-blank string, or a non-empty list
+    of them. The producer's own model enforces that before writing, so nothing
+    else should ever arrive — but the row is a sqlite value and this is the last
+    thing between it and an agent that reads aloud whatever it is handed. The
+    failures are not loud: an empty list renders a header with nothing under it,
+    which the agent reads as a source that had nothing to say rather than as a
+    broken row, and a null renders as the word `None` in the middle of prose.
+    """
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return bool(value) and all(isinstance(v, str) and v.strip() for v in value)
+    return False
+
+
 def _render_sections(sections: dict[str, Any]) -> str:
-    """`{"core_idea": "..."}` -> `"Core idea:\n..."`, one section per key.
+    """`{"some_section": "..."}` -> `"Some section:\n..."`, one section per key.
 
     Deliberately generic over whatever keys are present, deriving each header
-    from its key rather than holding a list of section names: kp's narrative is
-    about to grow four more sections, and a hard-coded list — or pydantic
-    validation against a mirrored model, which drops undeclared keys — would
-    silently swallow them.
+    from its key rather than holding a list of section names. The producer owns
+    which sections exist and changes them without a release here; a hard-coded
+    list — or pydantic validation against a mirrored model, which drops
+    undeclared keys — would silently swallow a new one. Which sections there are
+    and what each guarantees is the cross-repo narrative contract, in the
+    data-context-builder hub under `documents/knowledge-os/contracts/`. This
+    repo names sections in exactly one place, the main agent prompt, and nowhere
+    in code.
 
-    The list-per-line / scalar-as-is split must match how kp renders the same
-    model on its side, or the two repos emit different text for one narrative.
+    Two rules, both keyed on the value's type and never on a section name: a
+    list is numbered and its header carries the entry count, a scalar renders
+    as-is. knowledge-pipeline applies the same two when rendering its own model,
+    and the repos share no code for it — the rules matching is the only thing
+    stopping one narrative coming out as two different texts. The count is what
+    the agent subtracts against, so that a walkthrough of part of a section is
+    not delivered as the whole of it.
     """
     rendered = []
     for key, value in sections.items():
         header = key.replace("_", " ").capitalize()
-        body = (
-            "\n".join(str(v) for v in value) if isinstance(value, list) else str(value)
-        )
+        if isinstance(value, list):
+            header = f"{header} ({len(value)})"
+            body = "\n".join(f"{i}. {v}" for i, v in enumerate(value, 1))
+        else:
+            body = str(value)
         rendered.append(f"{header}:\n{body}")
     return "\n\n".join(rendered)
 
