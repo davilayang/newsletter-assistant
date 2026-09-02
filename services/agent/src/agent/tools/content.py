@@ -232,14 +232,13 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
 async def ask_about_content(context: RunContext, content_id: str, question: str) -> str:
     """Drill-down tool — answer a question about the piece in hand from its full text.
 
-    The extraction is reliable for what it contains, so where it already answers,
-    answer from it and make no call. Reach for this tool when the question goes
-    past what it carries — a quote, a figure, how a named example actually ran —
-    and always before telling the user the source lacks something, since the
-    extraction's silence is not evidence of the source's.
+    The extraction is reliable for what it contains: where it answers, answer
+    from it. Use this when the question goes past what it carries, and always
+    before telling the user the source lacks something — the extraction's
+    silence is not the source's.
 
-    A question about how the piece's author did something is this tool; a request
-    to do that in the user's own work is `start_apply_coaching`.
+    How the author did something is this tool; doing it in the user's own work
+    is `start_apply_coaching`.
 
     Each call is a fresh sub-agent invocation — call once per distinct user
     question. The thing to avoid is calling repeatedly for the SAME question;
