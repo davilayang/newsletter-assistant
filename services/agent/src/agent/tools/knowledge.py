@@ -168,10 +168,14 @@ async def save_brief(
     """Save an exit-ramp brief — a structured open question to pick up later
     in an agentic-CLI research session.
 
-    ONLY call when the user's phrase carries the word "brief", or asks to queue
-    a question for later research — "save this as a brief", "I want to dig into
-    this in code", "park this as a research question" — or when they accept a
-    brief you just offered. NEVER call automatically after fetching or summarising.
+    Use this when the user asks for a brief by name, or wants an open question
+    kept for a separate research session at the keyboard — the answer is not
+    wanted now, and not from this source. Where they do not name it, that timing
+    is the test: wanting more from the piece in hand is a drill-down, and
+    `ask_about_content` answers it now.
+
+    Offering counts only when they take it up; reaching for it after a fetch or
+    a summary is not the user asking.
 
     A brief is NOT a note. A note is a saved document for re-reading; a
     brief is a starting prompt for a separate research session — it should
