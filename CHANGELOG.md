@@ -37,6 +37,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   nothing to say, not as a broken row — and a null rendered as the word `None`
   mid-prose. kp's own model rejects these before writing; nothing checked them on
   arrival, and this is the last step before a voice agent reads them aloud.
+- **Only a missing shape-discriminator now reads a narrative row as the older
+  markdown.** A blank one took that branch, which returns the stored column
+  verbatim — so a json row carrying one would have reached the voice agent as
+  braces and quotes to read aloud.
 
 ---
 
