@@ -816,3 +816,23 @@ def test_a_well_formed_narrative_json_still_renders():
     assert rendered == (
         "A scalar section:\none sentence.\n\nA list section (2):\n1. first\n2. second"
     )
+
+
+def test_only_a_missing_discriminator_takes_the_verbatim_markdown_branch():
+    """A blank discriminator must not put a json row on the speak-it-raw path.
+
+    The markdown branch returns the column verbatim, so which values reach it
+    decides whether a voice agent can end up reading braces and quotes aloud. The
+    producer writes NULL for markdown and a schema name for json and nothing
+    else, but the column is a sqlite value: a blank one is read as json, where a
+    row that will not parse fails closed like any other.
+    """
+    from knowledge.fetcher.kp_queue import _narrative_text
+
+    assert (
+        _narrative_text('{"a_list_section": ["x"]}', "") == "A list section (1):\n1. x"
+    )
+    assert _narrative_text("Core idea:\nnot json at all.", "") == ""
+    assert _narrative_text("Core idea:\nthe older shape.", None) == (
+        "Core idea:\nthe older shape."
+    )

@@ -229,12 +229,17 @@ def _narrative_text(output: str | None, schema_name: str | None) -> str:
 
     `extraction_calls.schema_name` is the discriminator and needs no coordination
     to interpret: NULL on every narrative row kp wrote before the change, the
-    schema's name after it. Returns "" when there is no usable narrative, which
-    the caller treats as no narrative at all.
+    schema's name after it. Only a missing one means markdown; every other value
+    is read as json. The distinction is load-bearing rather than pedantic,
+    because the markdown branch speaks the column verbatim: were a blank string
+    to take it, a json row stored with one would be read aloud as braces and
+    quotes. Read as json instead, a row that will not parse fails closed like any
+    other. Returns "" when there is no usable narrative, which the caller treats
+    as no narrative at all.
     """
     if not isinstance(output, str):
         return ""
-    if not schema_name:
+    if schema_name is None:
         return output.strip()
     try:
         sections = json.loads(output)
