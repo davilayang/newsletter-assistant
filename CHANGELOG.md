@@ -9,6 +9,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **`v9.md` targets knowledge-pipeline's v3 narrative only, and its
+  older-shape fallback is gone.** The prompt previously led from
+  `Salient threads` / `What's new` when `Delivery beats` was absent and from
+  `Actionable takeaways` when handing off to apply-coaching — all three are
+  sections the v3 extractor does not emit (`narrative_v3.md`: "v2's
+  `Salient threads` is gone, not shrunk"). Backward compatibility is the
+  `MAIN_AGENT_PROMPT_LABEL=v8` mechanism, not a second branch inside v9, so
+  keeping both meant two compatibility paths and a fallback with no retirement
+  condition — nothing on the wire marks a narrative's contract version, so no
+  event could ever say it was safe to delete. **Shipping v9 now depends on the
+  v3 backfill**: until every cached narrative is v3, an older row reaching this
+  prompt arrives with sections no rule in it mentions.
+- **`v9.md` now has a rule for `Named concepts and entities`.** The section is
+  present on every v3 narrative and the prompt said nothing about it, which the
+  cross-repo narrative contract names as its one illegal state (a consumer must
+  not leave a delivered field unacknowledged). It is now identified as the
+  piece's own vocabulary, tied to the existing glossing rule in `Voice style`,
+  and explicitly marked as not material to recite.
 - **The voice agent now steers by the sections kp's reshaped narrative actually
   carries, and no longer leads from two that a cached extraction never has.**
   `v9.md` leads from `Delivery beats` with `Load bearing claims` as the queue
