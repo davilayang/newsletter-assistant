@@ -7,6 +7,41 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The voice agent now steers by the sections kp's reshaped narrative actually
+  carries, and no longer leads from two that a cached extraction never has.**
+  `v9.md` leads from `Delivery beats` with `Load bearing claims` as the queue
+  behind them and `Structure` deciding whether it walks an argument or names a
+  set, falling back to the older shapes where those sections are absent.
+  `What's new` and `Actionable takeaways` survive only where they are still
+  produced — this repo's own fallback extractor.
+- **The remainder rule is in the prompt.** After walking the beats the agent
+  says what is left over the claim inventory rather than letting a selection
+  stand as the whole piece. It was held out for want of an inventory to
+  subtract from; it stays out over `Salient threads`, whose count is inflated by
+  entries about the piece rather than in it.
+- **A rendered narrative numbers its list sections and states their size in the
+  header.** Mirrors how kp renders the same json; neither side imports the
+  other's model, and neither names a section in code — the rule is keyed on the
+  value's type. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+- **`fetch_subscription_item` and `fetch_user_content` no longer promise a fixed
+  set of extraction sections.** Their descriptions listed the local extractor's
+  sections as always present, which was untrue for any kp-cached extraction.
+- **The claim inventory is described as material to draw from, not a queue to
+  read out.** Calling it a queue invited the agent to recite it once the beats
+  ran out, which is the run of headlines the delivery beats exist to replace.
+- **A narrative row whose sections are not readable text now yields no narrative,
+  so the caller falls through to local extraction.** An empty list rendered a
+  header with nothing under it — which the agent reads as a source that had
+  nothing to say, not as a broken row — and a null rendered as the word `None`
+  mid-prose. kp's own model rejects these before writing; nothing checked them on
+  arrival, and this is the last step before a voice agent reads them aloud.
+- **Only a missing shape-discriminator now reads a narrative row as the older
+  markdown.** A blank one took that branch, which returns the stored column
+  verbatim — so a json row carrying one would have reached the voice agent as
+  braces and quotes to read aloud.
+
 ---
 
 ## [0.49.4] — 2026-08-31

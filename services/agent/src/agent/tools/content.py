@@ -41,10 +41,10 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
     blog posts). For items from a `fetch_subscription` listing, the listing
     emits a `content_id` — pass that to `fetch_subscription_item` instead.
 
-    Returns a structured extraction: Core idea, What's new or non-obvious, and
-    Named concepts and entities are always present; Mechanism, Actionable
-    takeaways, Key claims with supporting data, Notable quotes, and Concrete
-    examples or use cases appear when the source supports them.
+    Returns a structured extraction. Which sections it carries depends on which
+    extractor produced it, so read the headers you are given rather than
+    assuming a section is there. A header carrying a parenthesised number states
+    how many entries follow it, and the entries under it are numbered.
 
     For specifics the extraction doesn't have (exact quotes, named examples,
     gaps, tradeoffs), call `ask_about_content` with the content_id printed
@@ -230,11 +230,15 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
 
 @function_tool()
 async def ask_about_content(context: RunContext, content_id: str, question: str) -> str:
-    """Drill-down tool — query the full source for specifics the summary doesn't have.
+    """Drill-down tool — answer a question about the piece in hand from its full text.
 
-    Reach for this when the user pushes past the extraction-summary level:
-    quotes, mechanisms, named examples, gaps, tradeoffs. The summary is
-    a ~10x compression of the source; this tool is the path back to the full text.
+    The extraction is reliable for what it contains: where it answers, answer
+    from it. Use this when the question goes past what it carries, and always
+    before telling the user the source lacks something — the extraction's
+    silence is not the source's.
+
+    How the author did something is this tool; doing it in the user's own work
+    is `start_apply_coaching`.
 
     Each call is a fresh sub-agent invocation — call once per distinct user
     question. The thing to avoid is calling repeatedly for the SAME question;
