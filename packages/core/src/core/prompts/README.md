@@ -39,6 +39,12 @@ Versioned markdown prompts shared across the OS. Five families today:
   then stop, with the rest queued rather than cut. Requires the primary
   backend's `reasoning_effort: high` in `config/models.yaml` — the same rules
   measured worse than the baseline at `low`; neither setting reverts alone.
+  `v9` has since gained the layer that steers delivery by the sections
+  `knowledge-pipeline`'s narrative carries — leading from `Delivery beats`,
+  stating the remainder over `Load bearing claims`, and handing the choice back
+  on the opening turn — plus markdown headings over its body. Those section
+  names are contractual and the file's own design notes carry the measurements;
+  read them before editing it.
   Set `MAIN_AGENT_PROMPT_LABEL=v8` to A/B the previous behaviour. Override via
   `MAIN_AGENT_PROMPT_LABEL`.
 - **`extraction/`** — three focused sub-agent prompts used by the
