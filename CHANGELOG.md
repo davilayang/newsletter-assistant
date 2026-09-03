@@ -21,6 +21,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   event could ever say it was safe to delete. **Shipping v9 now depends on the
   v3 backfill**: until every cached narrative is v3, an older row reaching this
   prompt arrives with sections no rule in it mentions.
+- **The remainder rule now forbids the denominator the model actually reaches
+  for.** It previously said "a thread count is not an inventory", ruling out
+  `Salient threads` — a section v3 does not emit — while saying nothing about
+  `Delivery beats`. Measured against a real v3 narrative (27 load-bearing
+  claims, 6 beats), the agent counted **beats** in 6 of 7 samples that stated a
+  count: *"that is two of the talk's six main beats"* when it was two of
+  twenty-seven, which is the partial-walkthrough-as-whole-piece failure the rule
+  exists to prevent. The rule now separates the two lists by role — the beats
+  are what you chose to say, the claims are how much there is — and names the
+  beats explicitly as the wrong denominator.
 - **`v9.md` now has a rule for `Named concepts and entities`.** The section is
   present on every v3 narrative and the prompt said nothing about it, which the
   cross-repo narrative contract names as its one illegal state (a consumer must
