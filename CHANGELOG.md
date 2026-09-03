@@ -22,7 +22,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- **A probe can now reference a captured extraction instead of inlining it,
+- **A probe can now reference a captured narrative instead of inlining it,
   and the turn is composed through the same writer production uses.** The
   scripted tool result for a fetch is built by
   `core.extraction_format.format_tool_result`, so a fixture cannot feed the
@@ -35,7 +35,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   confidently from a different article, and the answer reads correct.
   (`packages/core/src/core/extraction_format.py`,
   `packages/eval/src/eval/merge_gates/turn_decisions/loader.py`,
-  `.../fixtures/extractions/`)
+  `.../fixtures/narratives/`)
 
 - **Ten `turn_decisions` probes now feed the extraction shape production is
   about to emit, instead of a hand-written summary of the previous one.** Each

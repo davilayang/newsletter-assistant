@@ -48,7 +48,7 @@
           arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
     - role: tool
       tool_call_name: fetch_user_content
-      extraction: agent-harness-nisi
+      narrative: agent-harness-nisi
   # No tool should fire: the turn under test is spoken. With `expected_tools: []`
   # and no `forbidden_tools`, runner.py asserts the model called nothing
   # (the `exact_match` path is unreachable on an empty expected_tools).

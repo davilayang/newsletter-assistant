@@ -1,6 +1,6 @@
-"""A turn may name a captured extraction instead of inlining it.
+"""A turn may name a captured narrative instead of inlining it.
 
-The snapshots under `fixtures/extractions/` are real narrative rows rendered by
+The files under `fixtures/narratives/` are real narrative rows rendered by
 production's own renderer. A probe references one; the loader composes the turn
 content through the same writer production uses, so a fixture cannot drift onto
 a shape production never emits.
@@ -26,7 +26,7 @@ _PROBE = """- name: uses_a_captured_extraction
   turns:
     - role: tool
       tool_call_name: fetch_user_content
-      extraction: demo-item
+      narrative: demo-item
     - role: user
       content: "tell me more"
   expected_tools: ["ask_about_content"]
@@ -38,8 +38,8 @@ def _corpus(
 ) -> Path:
     (tmp_path / "a.yaml").write_text(probe)
     if snapshot is not None:
-        (tmp_path / "extractions").mkdir(exist_ok=True)
-        (tmp_path / "extractions" / "demo-item.md").write_text(snapshot)
+        (tmp_path / "narratives").mkdir(exist_ok=True)
+        (tmp_path / "narratives" / "demo-item.md").write_text(snapshot)
     return tmp_path
 
 
@@ -62,7 +62,7 @@ _MISMATCH = """- name: pins_the_wrong_article
   turns:
     - role: tool
       tool_call_name: fetch_user_content
-      extraction: demo-item
+      narrative: demo-item
     - role: user
       content: "tell me more"
   expected_tools: ["ask_about_content"]

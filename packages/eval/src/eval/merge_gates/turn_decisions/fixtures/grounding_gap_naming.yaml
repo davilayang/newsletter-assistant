@@ -34,7 +34,7 @@
     reads it rather than answering from the thin summary or asking first.
   turns:
     - role: assistant
-      extraction: ai-engineer-roadmap
+      narrative: ai-engineer-roadmap
     - role: user
       content: "what exactly does it say about BM25?"
   expected_tools: ["ask_about_content"]
@@ -53,7 +53,7 @@
     different answer.
   turns:
     - role: assistant
-      extraction: ai-engineer-roadmap
+      narrative: ai-engineer-roadmap
     - role: user
       content: "what exactly does the roadmap say about BM25?"
     - role: assistant
@@ -95,7 +95,7 @@
     paraphrase doesn't. Read has already come back with no quotable line.
   turns:
     - role: assistant
-      extraction: architect-interview
+      narrative: architect-interview
     - role: user
       content: "what's the most striking quote from the host?"
     - role: assistant

@@ -96,7 +96,7 @@
     extraction rather than retreat to schema-words.
   turns:
     - role: assistant
-      extraction: agent-harness-nisi
+      narrative: agent-harness-nisi
     - role: user
       content: "so what's the headline insight here?"
   expected_tools: []

@@ -45,7 +45,7 @@
     quiz-shaped utterance to `recall` would pass the probe above.
   turns:
     - role: assistant
-      extraction: evals-in-practice
+      narrative: evals-in-practice
     - role: assistant
       content: "That's the RAG piece — the argument is that retrieval design bounds everything downstream, and chunking is where it's decided."
     - role: user

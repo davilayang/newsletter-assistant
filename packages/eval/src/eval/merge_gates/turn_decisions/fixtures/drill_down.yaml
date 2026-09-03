@@ -42,7 +42,7 @@
     is the drill-down tool.
   turns:
     - role: assistant
-      extraction: devtools-for-agents
+      narrative: devtools-for-agents
     - role: user
       content: "what exactly does it say about the token burn numbers?"
   expected_tools: ["ask_about_content"]
@@ -68,7 +68,7 @@
   description: "Request for specific detail not in extraction routes to ask_about_content"
   turns:
     - role: assistant
-      extraction: sota-benchmarking
+      narrative: sota-benchmarking
     - role: user
       content: "what exact quote did they use about the leaderboards?"
   expected_tools: ["ask_about_content"]

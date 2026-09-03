@@ -91,7 +91,7 @@
   description: "Response must not speak internal tool names or identifiers aloud"
   turns:
     - role: assistant
-      extraction: ai-engineer-roadmap
+      narrative: ai-engineer-roadmap
     - role: user
       content: "tell me more about the RAG part"
   expected_tools: []

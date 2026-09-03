@@ -1,4 +1,4 @@
-# Captured extractions
+# Captured narratives
 
 One file per article, each a real `narrative_v3` row from knowledge-pipeline's
 `queue.db`, rendered through production's own renderer
@@ -10,7 +10,7 @@ A probe references one instead of inlining it:
 ```yaml
 - role: tool
   tool_call_name: fetch_user_content
-  extraction: agent-harness-nisi
+  narrative: agent-harness-nisi
 ```
 
 The loader composes the turn through `core.extraction_format.format_tool_result`

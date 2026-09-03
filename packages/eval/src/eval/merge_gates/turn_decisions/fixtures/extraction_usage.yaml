@@ -92,7 +92,7 @@
     "the author" or "the speaker".
   turns:
     - role: assistant
-      extraction: architect-interview
+      narrative: architect-interview
     - role: user
       content: "what's interesting in this one?"
   expected_tools: []

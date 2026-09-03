@@ -33,7 +33,7 @@
           arguments: '{"url": "https://medium.com/p/slowfast"}'
     - role: tool
       tool_call_name: fetch_user_content
-      extraction: agent-harness-nisi
+      narrative: agent-harness-nisi
     - role: assistant
       content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
     - role: user
@@ -153,7 +153,7 @@
           arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
     - role: tool
       tool_call_name: fetch_user_content
-      extraction: agent-harness-nisi
+      narrative: agent-harness-nisi
     - role: assistant
       content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself."
     - role: user
