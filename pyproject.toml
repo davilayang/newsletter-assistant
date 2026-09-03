@@ -252,7 +252,11 @@ shell = """
   ts=$(date +%Y-%m-%dT%H-%M-%S)
   outfile="results/eval_${safe_model}_${ts}.json"
   mkdir -p results
-  pytest -v -m eval --json-report --json-report-file="$outfile"
+  # -rxX lists xfailed/xpassed probes with their reasons in the summary. A
+  # `tier: observe` probe that fails reports as an xfail, and without this it
+  # prints as a bare `x` nobody reads — which would make an advisory check
+  # indistinguishable from a passing one.
+  pytest -v -rxX -m eval --json-report --json-report-file="$outfile"
   echo ""
   echo "Results saved to $outfile"
 """

@@ -12,8 +12,8 @@ import pytest
 
 from eval.merge_gates.turn_decisions import runner as runner_mod
 from eval.merge_gates.turn_decisions.helpers import LlmProbeResponse
-from eval.merge_gates.turn_decisions.loader import load_probes
-from eval.merge_gates.turn_decisions.runner import probe_tier, run_turn_decisions_test
+from eval.merge_gates.turn_decisions.loader import load_probes, probe_tier
+from eval.merge_gates.turn_decisions.runner import run_turn_decisions_test
 
 
 def _failing_probe(**extra):
@@ -102,3 +102,19 @@ def test_unknown_tier_value_is_rejected():
     """`tier: observed` must not read as `observe` and silently gate."""
     with pytest.raises(ValueError, match="tier must be"):
         probe_tier({"name": "p", "tier": "observed"})
+
+
+def test_bad_tier_is_rejected_at_load_even_when_quarantined(tmp_path: Path):
+    """Schema is checked at load; quarantine defers execution, not validation.
+
+    The runner skips a quarantined probe before reading its tier, so validating
+    only at run time lets a quarantined probe carry a broken tier indefinitely
+    and fail the day someone un-quarantines it — the same silent-until-later
+    shape the key allowlist exists to prevent.
+    """
+    (tmp_path / "a.yaml").write_text(
+        _MINIMAL_PROBE + "  tier: observed\n  quarantine: temporarily broken\n"
+    )
+
+    with pytest.raises(ValueError, match="tier must be"):
+        load_probes(tmp_path)

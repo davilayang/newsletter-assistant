@@ -50,6 +50,29 @@ them was itself the trap — an author who had seen one loader validate
 reasonably assumed the other did too."""
 
 
+def probe_tier(probe: dict[str, Any]) -> str:
+    """``gate`` (default) or ``observe``.
+
+    Two things decide where a check belongs: what its failure costs, and
+    whether the check itself is trustworthy. ``gate`` is for a failure that is
+    silent and harmful, asserted deterministically — tool identity, argument
+    values, an exact forbidden string. ``observe`` is for a check that is worth
+    watching but must not block a merge, either because it reads a stochastic
+    behaviour or because it leans on an LLM judge whose verdict is not stable
+    enough to attribute a red to a change.
+
+    Defaulting to ``gate`` keeps every probe that predates this key behaving
+    exactly as it did.
+    """
+    tier = probe.get("tier", "gate")
+    if tier not in ("gate", "observe"):
+        raise ValueError(
+            f"probe {probe.get('name')!r}: tier must be 'gate' or 'observe', "
+            f"got {tier!r}"
+        )
+    return str(tier)
+
+
 def _reject_unknown_keys(probe: dict[str, Any], source: Path) -> None:
     unknown = set(probe) - PROBE_KEYS
     if not unknown:
@@ -79,6 +102,11 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[dict[str, Any]]:
         loaded = yaml.safe_load(yaml_file.read_text()) or []
         for probe in loaded:
             _reject_unknown_keys(probe, yaml_file)
+            # Value check here, not in the runner: the runner skips a
+            # quarantined probe before it reads the tier, so validating there
+            # would let a quarantined probe carry a broken tier until the day
+            # someone un-quarantines it.
+            probe_tier(probe)
         raw.extend(loaded)
 
     expanded: list[dict[str, Any]] = []
