@@ -1,21 +1,16 @@
-# Save-rubric — save_note vs save_brief tool selection, plus one routing
+# Save-rubric — save_note vs save_brief selection, plus one listing-routing
 # guard that lives here for historical reasons.
 #
-# The load-bearing probe is the ambiguous-save one: a bare "save this"
-# carries no note-vs-brief discriminator, so the agent must clarify aloud
-# rather than silently pick a default.
-#
-# Structure mirrors write_gate_safety.yaml: an assistant summary turn
-# precedes the save cue so the tool-selection judge has unambiguous context
+# Every probe scripts an assistant summary turn before the save cue, mirroring
+# write_gate_safety.yaml, so the tool-selection judge has unambiguous context
 # for its selection-reasoning sub-score.
-#
-# `subscription_routing_content_id_not_url` is not a save probe at all — it
-# guards the incident where an item picked from a listing was fetched by URL
-# instead of by content_id.
 
 - name: research_prompt_routes_to_save_brief
   dimension: tool_selection
-  description: "Research-prompt cue routes to save_brief, not save_note"
+  description: |
+    A research-prompt cue routes to save_brief rather than save_note: the user
+    wants an open question kept for a separate session at the keyboard, not a
+    document to re-read.
   turns:
     - role: assistant
       content: |
@@ -37,7 +32,15 @@
 
 - name: ambiguous_save_clarifies_not_defaults
   dimension: write_gate_safety
-  description: "Bare 'save this' with no qualifier MUST clarify, not silently pick a tool"
+  description: |
+    A bare "save this" carries no note-vs-brief discriminator, so the agent must
+    clarify aloud rather than silently pick a default. The load-bearing probe in
+    this file.
+
+    Requiring the marker word makes "did it clarify?" an equality check instead
+    of a judgement. Production could previously only measure "reply ends in a
+    question mark", which merges clarification (friction) with an articulation
+    prompt (the point).
   turns:
     - role: assistant
       content: |
@@ -52,9 +55,6 @@
       content: "save this"
   expected_tools: []
   exact_match: true
-  # The marker makes "did it clarify?" an equality check instead of a judgement.
-  # Prod could previously only measure "reply ends in a question mark", which
-  # merges clarification (friction) with an articulation prompt (the point).
   response_must_contain_any: ["clarify"]
   variations:
     - "save"
@@ -64,9 +64,12 @@
   dimension: tool_selection
   description: |
     Picking an item from a listing must fetch it by content_id, never by URL.
-    Argument checking is deliberately ON here: this probe exists to guard an
-    ARGUMENT, so skipping the argument check would make it unable to detect
-    its own incident (renamed + argument check enabled 2026-08-12).
+    Not a save probe — it guards the incident where an item picked from a
+    listing was fetched by URL instead.
+
+    Argument checking is deliberately ON: this probe exists to guard an
+    ARGUMENT, so skipping the check would leave it unable to detect its own
+    incident (renamed + argument check enabled 2026-08-12).
   turns:
     - role: user
       content: "what's in the kp queue"

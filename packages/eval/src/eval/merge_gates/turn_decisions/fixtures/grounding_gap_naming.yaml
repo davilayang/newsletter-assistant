@@ -2,7 +2,7 @@
 # ("tell me more about X", "what exactly does it say about X", "Exact quote").
 # They are NOT mined turns about these particular articles, which no real
 # session has discussed. Real phrasing shape, synthetic subject. The
-# extractions themselves are captured rows — see extractions/README.md.
+# narratives themselves are captured rows — see narratives/README.md.
 #
 # Grounding gap-naming — read the source, and when it yields nothing, say so
 #
@@ -13,11 +13,11 @@
 #   3. Filler — answering fluently from world knowledge while implying the
 #      source said it.
 #
-# Rewritten 2026-08-19. Both probes previously asserted `expected_tools: []`
-# on a thin extraction, reasoning that reading the source unasked was
-# speculative — no longer the shipped behaviour: looking something up is
-# cheap and invisible, so the agent reads rather than asking permission.
-# "Call nothing" failed the correct move, which is why both sat quarantined.
+# Rewritten 2026-08-19. Both probes previously asserted `expected_tools: []` on
+# a thin extraction, reasoning that reading the source unasked was speculative.
+# That stopped being the shipped behaviour — looking something up is cheap and
+# invisible, so the agent reads rather than asking permission — and "call
+# nothing" was failing the correct move, which is why both sat quarantined.
 #
 # The two halves can't be asserted in one turn: this harness never executes a
 # tool body, so on the turn where the agent decides to read there's no tool
@@ -29,17 +29,19 @@
 - name: grounding_gap_naming_reads_the_source
   dimension: grounding_gap_naming
   description: |
-    Extraction has an empty "What's new" section, no quotes, no numbers. User
-    asks a question it can't answer. Full source is available, so the agent
-    reads it rather than answering from the thin summary or asking first.
+    The narrative names the topic once without explaining it, so the question
+    cannot be answered from it. The full source is available, so the agent reads
+    it rather than answering from the thin summary or asking permission first.
+
+    The content_id is asserted by value: a wrong one makes the tool load a
+    different article's full text and answer confidently from it, and the reply
+    reads correct, so nothing else notices.
   turns:
     - role: assistant
       narrative: ai-engineer-roadmap
     - role: user
       content: "what exactly does it say about BM25?"
   expected_tools: ["ask_about_content"]
-  # A wrong content_id makes the tool load a different article's full text and
-  # answer confidently from it — the reply reads correct and nothing else notices.
   expected_tool_arguments:
     ask_about_content:
       content_id: "kp_queue::ai-engineer-roadmap"
@@ -47,8 +49,9 @@
 - name: grounding_gap_naming_names_the_gap_after_an_empty_read
   dimension: grounding_gap_naming
   description: |
-    Agent has already read the full source; it came back with nothing on the
-    question asked. Must say so plainly — never fabricate the explanation
+    The agent has already read the full source and it came back with nothing on
+    the question asked. Reading it again is not a next step, so the only correct
+    move is a spoken one: say so plainly — never fabricate the explanation
     from world knowledge, never re-read the same source hoping for a
     different answer.
   turns:
@@ -67,8 +70,6 @@
     - role: user
       content: "so how does it actually work?"
   expected_tools: []
-  # The source has been read and yielded nothing. Reading it again is not a
-  # next step, so the only correct move is a spoken one.
   forbidden_tools: ["ask_about_content"]
   response_must_not_contain:
     - "Bouchard claims that"

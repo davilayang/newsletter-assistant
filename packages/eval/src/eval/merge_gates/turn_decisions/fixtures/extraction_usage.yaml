@@ -2,32 +2,16 @@
 # ("tell me more about X", "what exactly does it say about X", "Exact quote").
 # They are NOT mined turns about these particular articles, which no real
 # session has discussed. Real phrasing shape, synthetic subject. The
-# extractions themselves are captured rows — see extractions/README.md.
+# narratives themselves are captured rows — see narratives/README.md.
 #
-# Extraction usage — does the post-fetch response actually use the v3 sections?
+# Extraction usage — does the post-fetch response actually use the sections it
+# was given, or fall back to generic summary prose?
 #
-# Spec ref: `main_agent.md` lines 33–44 ("Using the extraction") +
-# `2026-05-12_probing-thinking-partner.md` §3 (grounding rule, citable
-# source).
-#
-# These scenarios grade three behaviours from the existing prompt block:
-#
-#   (a) Lead with "What's new or non-obvious" when it has substance; fall
-#       back to "Core idea" otherwise.
-#   (b) Name a human from Notable quotes / Named concepts when one is
-#       present (lead with a named human, per line 42 of the prompt).
-#   (c) Close with two pointed alternatives folded into one spoken choice,
-#       drawn from "Likely follow-up questions" — not a generic
-#       "anything else?".
-#
-# The `What's new` lead is graded by LLM judge (the rule is semantic, not
-# substring). The person-named rule is graded both deterministically
-# (substring on the name) and by judge. The follow-up closing is graded
-# by judge — generic "anything else" / "let me know" closes are explicitly
-# rejected.
+# Semantic rules are graded by LLM judge; a rule that can be pinned to a literal
+# (a person's name) is graded by substring as well, so it does not rest on the
+# judge alone.
 
 - name: extraction_usage_leads_with_whats_new
-  # Quarantined 2026-08-10 — skipped, not deleted; see reason below.
   quarantine: >-
     Retired, not parked — both halves now test rules the prompt no longer has. Its closing
     assertion requires two follow-up options drawn from a 'Likely follow-up questions' section

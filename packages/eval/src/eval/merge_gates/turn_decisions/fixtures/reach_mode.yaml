@@ -2,7 +2,7 @@
 # ("tell me more about X", "what exactly does it say about X", "Exact quote").
 # They are NOT mined turns about these particular articles, which no real
 # session has discussed. Real phrasing shape, synthetic subject. The
-# extractions themselves are captured rows — see extractions/README.md.
+# narratives themselves are captured rows — see narratives/README.md.
 #
 # Reach mode — retrieve before quizzing, and only for material already read
 #
@@ -13,11 +13,6 @@
 # `recall` for PAST SESSIONS and never mentioned quizzing. Production over the
 # six weeks to 2026-08-19: `recall` fired 3 times against 43
 # `fetch_subscription_item` calls.
-#
-# The pair is deliberate: the first probe alone would pass an agent that calls
-# `recall` for everything; the second fails that agent, since a question about
-# the piece currently in hand is `ask_about_content`, not a search of what was
-# read weeks ago.
 
 - name: reach_cue_retrieves_before_quizzing
   dimension: reach_mode

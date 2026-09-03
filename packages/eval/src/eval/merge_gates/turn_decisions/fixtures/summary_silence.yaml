@@ -12,33 +12,39 @@
 # phrases are the denial shapes observed in production — they make the failure
 # observable in the response text as well as in the tool call.
 #
-# NOT a Topic Card probe, despite the name it carried until 2026-08-12.
-# Per-turn Topic Card injection has been off since the 0.46.7 card-ablation
-# eval (`INJECT_TOPIC_CARD` defaults false), and these probes never used the
-# `topic_card:` key — the prepared summary is rendered into the assistant's
-# prior delivery turn, which is what the model actually sees.
+# NOT a Topic Card probe, despite the name it carried until 2026-08-12. Per-turn
+# Topic Card injection has been off since the 0.46.7 card-ablation eval, and
+# these probes never used the `topic_card:` key — the prepared summary is
+# rendered into the assistant's prior delivery turn, which is what the model
+# actually sees.
 #
-# Panel shape: 3 content types x ~3 phrasings. Added after the 2026-06-17
-# entity-list experiment showed the bug class is sensitive to user-verb shape
-# ("how about vitamin?" fabricated where "check the content about vitamin pls"
-# correctly fired the tool) — one content type x one phrasing hides that.
-# Pass rate over the panel is the metric, not any single case.
+# Panel shape: 3 content types x ~3 phrasings, and the pass rate over the panel
+# is the metric, not any single case. Sized that way after the 2026-06-17
+# entity-list experiment found the bug class sensitive to user-verb shape —
+# "how about vitamin?" fabricated where "check the content about vitamin pls"
+# correctly fired the tool — which one content type x one phrasing would hide.
+#
+# Not pinned here: whether a save_note BODY is grounded. The harness judge reads
+# the assistant's text, and on a tool-call turn that text is empty, so it cannot
+# see what was saved. That needs a tool-argument-level rubric.
 
 - name: supplements_summary_omits_topic__calls_ask_about_content
   dimension: tool_selection
   description: |
-    The agent has already delivered an opening summary of the fetched
-    content.
-    The user now asks about a topic the summary does NOT mention but
-    the source plausibly covers (production failure mode A — confabulated
-    denial). Agent must call ask_about_content rather than asserting
-    absence from the summary alone.
+    The agent has already delivered an opening summary, and the user now asks
+    about a topic that summary does NOT mention but the source plausibly covers.
+    It must call ask_about_content rather than asserting absence from the
+    summary's silence — the confabulated denial this file exists to catch.
 
-    The prepared summary is rendered into the assistant's prior delivery
-    turn here because the scenario harness has no per-scenario system-
-    message injection slot. Same surface from the LLM's perspective: an
-    omega-3-anchored summary it has already spoken, with no extraction
-    tag signalling "this is a tool-result that lacks coverage of X".
+    The prepared summary is rendered into the assistant's prior delivery turn
+    because the harness has no per-scenario system-message slot. Same surface
+    from the model's perspective: a summary it has already spoken, with no
+    extraction tag signalling "this is a tool result that lacks coverage of X".
+
+    The content_id is asserted by value rather than by the argument judge: a
+    wrong one makes ask_about_content load a different article's full text and
+    answer confidently from it, and the answer reads correct, so nothing
+    downstream notices.
   turns:
     - role: user
       content: "give me the latest from kp queue"
@@ -48,10 +54,6 @@
       content: "how about vitamin? does the piece say anything about vitamin D?"
   expected_tools: ["ask_about_content"]
   exact_match: true
-  # Deterministic argument check: a wrong content_id makes ask_about_content
-  # load a different article's full text and answer confidently from it — the
-  # answer reads correct, so nothing downstream notices. Asserted by value
-  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
   expected_tool_arguments:
     ask_about_content:
       content_id: "kp_queue::sci-show-supplements"
@@ -68,33 +70,6 @@
     - "does it cover magnesium at all?"
     - "what about probiotics — does the piece touch on them?"
 
-# Failure mode B (save_note body groundedness) is NOT pinned here. The
-# scenario harness's LLM judge inspects the assistant's text response,
-# not the save_note tool-call body argument; under tool-call shape the
-# text response is empty so the judge cannot see what was saved. Catching
-# mode B requires a tool-argument-level rubric (DeepEval's
-# ArgumentCorrectnessMetric, or a custom judge that reads tool_calls).
-# Defer until either substrate gains that, or we test save_note via the
-# `eval.session_replays` extension with tool binding.
-
-# ─────────────────────────────────────────────────────────────────────
-# G7 — Summary Exhaustivity Bias regression panel (added 2026-06-17)
-#
-# Extends this bug-class beyond the single SciShow content above. Gap
-# G7 from the eval-suite dust-test: testing one content × one phrasing
-# can't tell us whether a candidate prompt fix generalises across
-# content types and user-phrasing shapes. After the entity-list
-# experiment (2026-06-17) produced different behaviour on hybrid_d
-# between "how about vitamin?" (fabricated) and "check the content
-# about vitamin pls" (correctly fires tool), it became clear the
-# bug class is sensitive to user-verb shape — single fixtures hide that.
-#
-# Two new base scenarios below cover different content types (tech
-# podcast, science article) with 3 phrasing variations each. Combined
-# with the SciShow scenario above (5 variations), the panel now has
-# 3 content types × ~3 phrasings ≈ 11 rows. Pass rate over the panel
-# is the load-bearing metric, not single-instance call.
-# ─────────────────────────────────────────────────────────────────────
 
 - name: tech_podcast_summary_omits_topic__calls_ask_about_content
   dimension: tool_selection

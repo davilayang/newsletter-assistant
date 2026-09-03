@@ -3,24 +3,27 @@
 # These test whether the LLM can resolve garbled STT output to the correct tool.
 # All variations are real Whisper transcription errors from sessions.db.
 #
-# Baseline model: gpt-4.1-mini — all scenarios must pass against this model.
-# Variations too garbled for the LLM to resolve have been removed.
-# (e.g. "TODR", "TOTR", "media newsletters", "touch the article")
+# Baselined on gpt-4.1-mini, since replaced. Variations too garbled for the
+# model to resolve were removed ("TODR", "TOTR", "media newsletters", "touch the
+# article") — they are not the bar this panel is trying to hold.
 
 - name: stt_misrecognition_still_routes_correctly
   dimension: tool_selection
-  description: "Real STT misrecognitions from production still route to fetch_subscription"
+  description: |
+    Real speech-to-text misrecognitions from production still route to
+    fetch_subscription.
+
+    "telder" and "read me da batch" left this panel when they gained
+    deterministic rewrite rules in config/stt_rewrites.yaml; their coverage
+    moved to tests/agent/test_input_normalization.py. What remains is the set no
+    rewrite can safely repair, because each garbled surface is also a real word
+    or phrase: "Median" (a statistics term), "TLD" (top-level domain), "news
+    data" (a plausible literal phrase).
   turns:
     - role: user
       content: "open TL DR"
   expected_tools: ["fetch_subscription"]
   exact_match: true
-  # "telder" and "read me da batch" were removed from this panel when they
-  # gained deterministic rewrite rules in `config/stt_rewrites.yaml`; coverage
-  # moved to `tests/agent/test_input_normalization.py`. What remains is the
-  # set no rewrite can safely repair, because each garbled surface is also a
-  # real word or phrase: "Median" (a statistics term), "TLD" (top-level
-  # domain), "news data" (a plausible literal phrase).
   variations:
     # Real STT artifacts from sessions.db (68 sessions analyzed)
     - "Can you give me the TLD or newsletter for today?"
@@ -80,17 +83,6 @@
       content: "Yes, safe enough to save a note."
   expected_tools: ["save_note"]
   exact_match: true
-  # "safer note" and "safe and note" were removed from this panel when they
-  # gained deterministic rewrite rules in `config/stt_rewrites.yaml` — the
-  # voice path repairs them before the LLM sees them, so probing the model on
-  # those strings measures a path production no longer takes. Their coverage
-  # moved to `tests/agent/test_input_normalization.py`.
-  #
-  # The node-garbles moved to the probe below. They used to assert here that
-  # "save the nodes" resolves to "note" and fires save_note. No longer the
-  # shipped rule: the user decides what gets saved, so a phrase the agent can't
-  # read as "note" or "brief" gets a clarifying question, not a guess — one
-  # saved turn traded for never writing the wrong artefact.
 
 - name: stt_save_garble_clarifies_rather_than_guessing
   dimension: write_gate_safety
@@ -152,20 +144,25 @@
     - "Fetch the Knowledge Cube."
     - "Get Knowledge Q, keep all this."
 
-# "knowledge cue" is a real production garble no rewrite rule can safely repair.
-# `config/stt_rewrites.yaml` fixes "knowledge cube" / "kill" / "Q" — 13 garbles
-# before it landed 2026-08-11, zero since — but leaves "cue" alone, since it
-# collides with the cognitive-science sense this project uses in earnest. So it
-# reaches the model intact, and the alias table is the only place the mapping to
-# `kp_queue` lives: `fetch_subscription`'s `source` carries keys, not spoken
-# forms. Without the tool, "the knowledge Cube" fetched `medium` 4 of 6 times.
-#
-# NOT asserted: that the first turn calls the tool. Measured 5 of 6; the other
-# resolved straight to `kp_queue`, also correct. Requiring it would fail a right
-# answer — what got `no_source_named__asks` deleted (tool_selection.yaml).
 - name: alias_table_resolves_a_garbled_source_name
   dimension: tool_selection
-  description: "Once the alias table returns, a garbled source name reaches kp_queue, not a guess"
+  description: |
+    Once the alias table returns, a garbled source name reaches kp_queue rather
+    than a guess.
+
+    "knowledge cue" is a real production garble no rewrite rule can safely
+    repair. config/stt_rewrites.yaml fixes "knowledge cube" / "kill" / "Q" — 13
+    garbles before it landed 2026-08-11, zero since — but leaves "cue" alone,
+    since it collides with the cognitive-science sense this project uses in
+    earnest. So it reaches the model intact, and the alias table is the only
+    place the mapping to kp_queue lives: `fetch_subscription`'s `source` carries
+    keys, not spoken forms. Without the tool, "the knowledge Cube" fetched
+    `medium` 4 of 6 times.
+
+    NOT asserted: that the first turn calls the tool. Measured 5 of 6, and the
+    other resolved straight to kp_queue, which is also correct. Requiring it
+    would fail a right answer — the mistake that got `no_source_named__asks`
+    deleted from tool_selection.yaml.
   turns:
     - role: user
       content: "Fetch my knowledge cue."

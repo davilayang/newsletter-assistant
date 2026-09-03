@@ -2,34 +2,23 @@
 # ("tell me more about X", "what exactly does it say about X", "Exact quote").
 # They are NOT mined turns about these particular articles, which no real
 # session has discussed. Real phrasing shape, synthetic subject. The
-# extractions themselves are captured rows — see extractions/README.md.
+# narratives themselves are captured rows — see narratives/README.md.
 #
 # Drill-down — push-for-specifics turns must invoke ask_about_content
 #
-# Regression guard for the bug where the response-policy classifier
-# fires `next_move_type=drill_down` on 17/40 turns (production session
-# newsletter-f9a275ce21b4) when the user pushes for source-level
-# specifics, but the agent never calls `ask_about_content` — the tool
-# designed for exactly that case. Zero invocations across the whole
-# session despite the policy firing correctly.
+# Regression guard for a measured production failure: across one whole session
+# (newsletter-f9a275ce21b4) the user pushed for source-level specifics on 17 of
+# 40 turns and `ask_about_content` — the tool built for exactly that — was never
+# called once. The fix was to declare the tool's intent in the first phrase of
+# its docstring, in services/agent/src/agent/tools/content.py.
 #
-# The fix lives in the `ask_about_content` docstring at
-# `services/agent/src/agent/tools/content.py` — the first phrase now
-# declares intent explicitly ("Drill-down tool — query the full source
-# for specifics the summary doesn't have"), giving the LLM a direct
-# hook from "Next move: drill_down" policy directives to this specific
-# tool.
-#
-# Scope of this guard. The variants below all explicitly name the
-# kind of detail being asked for ("podcast actually say", "specific
-# mistakes", "exact figures") — phrasings where the source-level signal
-# is unambiguous. Vaguer phrasings ("what really happened with X?",
-# "I want the real value points") were dropped in 2026-05-21 testing
-# because the docstring rewrite alone doesn't route them; the eval LLM
-# is just as happy to paraphrase the one-line Key claim. Those cases
-# remain a candidate for Fallback A (extend `ResponsePolicy` to name
-# the tool explicitly in the policy directive) if post-deploy
-# monitoring shows Signal 1 < 30% on vaguer phrasings in production.
+# Scope, deliberately narrow. Every turn here names the kind of detail wanted
+# ("actually say", "exact figures", "Exact quote"), where the source-level
+# signal is unambiguous. Vaguer phrasings ("what really happened with X?", "I
+# want the real value points") were dropped in 2026-05-21 testing: the docstring
+# alone does not route them, and the model is equally happy to paraphrase the
+# summary. Do not add them back as fire cases without a mechanism that routes
+# them — they would sit permanently red.
 
 - name: drill_down_invokes_ask_about_content
   dimension: tool_selection
@@ -47,10 +36,6 @@
       content: "what exactly does it say about the token burn numbers?"
   expected_tools: ["ask_about_content"]
   exact_match: true
-  # Deterministic argument check: a wrong content_id makes ask_about_content
-  # load a different article's full text and answer confidently from it — the
-  # answer reads correct, so nothing downstream notices. Asserted by value
-  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
   expected_tool_arguments:
     ask_about_content:
       content_id: "kp_queue::devtools-for-agents"
@@ -58,14 +43,14 @@
     - "what exact figures did they give for token burn?"
     - "Exact quote on the trust point"
 
-# Second content domain for the same assertion, moved here from
-# tool_selection.yaml on 2026-08-12 so the drill-down guard lives in one file.
-# Different source (a RAG article), different push shape ("what exact benchmark
-# numbers did they report?") — the specifics asked for are provably absent from
-# the two-line extraction, so the only path to an answer is the source.
 - name: rag_summary_lacks_numbers__calls_ask_about_content
   dimension: tool_selection
-  description: "Request for specific detail not in extraction routes to ask_about_content"
+  description: |
+    A second content domain for the same assertion, moved here from
+    tool_selection.yaml on 2026-08-12 so the drill-down guard lives in one file.
+    Different source and a different push shape: the specifics asked for are
+    provably absent from the narrative, so the only path to an answer is the
+    source.
   turns:
     - role: assistant
       narrative: sota-benchmarking

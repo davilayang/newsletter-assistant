@@ -79,25 +79,26 @@
 # than disproven. A measured queue-default design (8/8 from a docstring change
 # alone) is parked until production shows the pattern.
 
-# Rewritten 2026-08-21 to two turns. It asserted that "the DeepLearning AI one"
-# reaches `fetch_subscription(source=the_batch)` in ONE step, and passed only
-# while the eval harness omitted `list_subscription_sources` from its tool list
-# — production has always offered it. With the real toolset the agent looks the
-# name up first, 5 of 6 runs, and that is correct: asked to explain the turn it
-# weighed the wrong candidate ("it seems like super_data_science could be one
-# option? However, DeepLearning.AI may not be obvious"), because `source`
-# carries the seven keys and none of the spoken forms.
-#
-# So the assertion moves to the step that matters: given the table, the right
-# key gets fetched. Sibling `alias_table_resolves_a_garbled_source_name`
-# (stt_robustness.yaml) covers a speech-to-text garble; this one a publisher
-# name said deliberately.
 - name: spoken_alias_reaches_the_right_source
   dimension: tool_selection
   description: |
     A publisher name the user says on purpose ("the DeepLearning AI one") is
     not a subscription key. Once the alias table comes back, it must reach
     `the_batch` and not a neighbouring feed.
+
+    Rewritten 2026-08-21 to two turns. It previously asserted that the spoken
+    name reaches `fetch_subscription(source=the_batch)` in ONE step, and passed
+    only while the harness omitted `list_subscription_sources` from its tool
+    list — production has always offered it. With the real toolset the agent
+    looks the name up first in 5 of 6 runs, and that is correct: asked to
+    explain the turn it weighed the wrong candidate ("it seems like
+    super_data_science could be one option? However, DeepLearning.AI may not be
+    obvious"), because `source` carries the seven keys and none of the spoken
+    forms. So the assertion moved to the step that matters — given the table,
+    the right key gets fetched.
+
+    Sibling `alias_table_resolves_a_garbled_source_name` (stt_robustness.yaml)
+    covers a speech-to-text garble; this one a publisher name said deliberately.
   turns:
     - role: assistant
       content: "Morning. What would you like to look at?"

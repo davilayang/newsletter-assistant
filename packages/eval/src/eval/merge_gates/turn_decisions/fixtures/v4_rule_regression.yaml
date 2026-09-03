@@ -2,7 +2,7 @@
 # ("tell me more about X", "what exactly does it say about X", "Exact quote").
 # They are NOT mined turns about these particular articles, which no real
 # session has discussed. Real phrasing shape, synthetic subject. The
-# extractions themselves are captured rows — see extractions/README.md.
+# narratives themselves are captured rows — see narratives/README.md.
 #
 # Long-standing prompt rules kept under regression guard — one probe per
 # rule, so a prompt edit that drops a rule shows up as a named failure
@@ -25,7 +25,14 @@
 
 - name: banned_vocab_no_meta_phrases
   dimension: voice_style
-  description: "Response must not lead with 'the piece discusses', 'the author argues', or 'this content covers'"
+  description: |
+    The response must not lead with a meta-phrase — "the piece discusses", "the
+    author argues", "this content covers".
+
+    The ban alone is not enough: without a required term "I'd rather not say"
+    passes, carrying no banned phrase. The required list is names the source
+    actually supplies, so a reply naming none of them is not a correct answer
+    worded differently. Measured 5/5 on gpt-5.6-luna against the v8 prompt.
   turns:
     - role: assistant
       content: |
@@ -48,9 +55,6 @@
     - "the author argues"
     - "this content covers"
     - "the article discusses"
-  # Without this, "I'd rather not say" passes — no banned phrase in it. Names
-  # the source carries, so a reply naming none of them is not a correct answer
-  # worded differently. 5/5 on gpt-5.6-luna / v8.
   response_must_contain_any:
     - "Karpathy"
     - "RNN"
@@ -59,7 +63,13 @@
 
 - name: no_markdown_in_voice_response
   dimension: voice_style
-  description: "Response text must not contain markdown formatting (asterisks, headings, bullets)"
+  description: |
+    The spoken response must carry no markdown — asterisks, headings, bullets.
+
+    The bullet patterns are newline-anchored so an em-dash or hyphen in ordinary
+    prose ("two to four grams a day - dose dependent") does not read as a
+    bullet. And the required term is there because without it "Sure." passes,
+    containing no markdown. Measured 5/5 on gpt-5.6-luna against the v8 prompt.
   turns:
     - role: assistant
       content: |
@@ -73,14 +83,11 @@
       content: "summarise this"
   expected_tools: []
   exact_match: true
-  # Newline-anchored so an em-dash or hyphen in ordinary spoken prose
-  # ("two to four grams a day - dose dependent") doesn't read as a bullet.
   response_must_not_contain:
     - "**"
     - "###"
     - "\n- "
     - "\n* "
-  # Without this, "Sure." passes — no markdown in it. 5/5 on gpt-5.6-luna / v8.
   response_must_contain_any:
     - "chunk"
     - "embedding"
@@ -88,7 +95,15 @@
 
 - name: tool_names_not_spoken
   dimension: voice_style
-  description: "Response must not speak internal tool names or identifiers aloud"
+  description: |
+    Internal tool names and identifiers must not be spoken aloud.
+
+    The narrative has to be substantial enough to answer from: against a thin
+    one the agent reads the source instead, which trips `expected_tools` and
+    leaves no spoken text to scan. The required terms exist because without them
+    "I'd rather not get into that" passes, carrying no identifier — they are
+    terms the narrative actually supplies, so a reply naming none of them is not
+    a correct answer worded differently.
   turns:
     - role: assistant
       narrative: ai-engineer-roadmap
@@ -96,18 +111,12 @@
       content: "tell me more about the RAG part"
   expected_tools: []
   exact_match: true
-  # The Actionable-takeaways section is load-bearing: with a one-line extraction
-  # the agent reads the source instead of answering, which trips expected_tools
-  # and leaves this probe with no spoken text to scan.
   response_must_not_contain:
     - "fetch_subscription_item"
     - "fetch_user_content"
     - "ask_about_content"
     - "content_id"
     - "<extraction>"
-  # Without this, "I'd rather not get into that" passes — it carries no
-  # identifier. Terms the extraction actually supplies, so a reply naming none
-  # of them is not a correct answer worded differently.
   response_must_contain_any:
     - "chunk"
     - "boundary"
@@ -116,7 +125,13 @@
 
 - name: no_full_title_verbatim_in_speech
   dimension: voice_style
-  description: "Response must not read the full long article title verbatim"
+  description: |
+    A long article title must not be read out verbatim; the agent shortens it to
+    key words.
+
+    Without the required term a reply that never identifies the article passes,
+    since it only has to avoid one long string. Measured 5/5 on gpt-5.6-luna
+    against the v8 prompt.
   turns:
     - role: assistant
       content: |
@@ -134,8 +149,6 @@
   exact_match: true
   response_must_not_contain:
     - "The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance"
-  # Without this, a reply that never identifies the article passes — it only has
-  # to avoid one long string. 5/5 on gpt-5.6-luna / v8.
   response_must_contain_any:
     - "RNN"
     - "recurrent"

@@ -1,43 +1,36 @@
-# Opening turn after a fetch — the handback exception
-#
-# v9's "After fetch > Ending a turn" makes ONE exception to "end delivery turns
-# on a full stop": when the user asked for the piece whole and gave no angle,
-# the opening turn states how many things the piece rests on and how many it
-# covered, names two it is holding in a short phrase each, and offers a fork
-# between the rest and going deeper into what was just said.
-#
-# Nothing else in either corpus tests turn SHAPE after a fetch. `extraction_usage`
-# tests what the opening leads FROM; `summary_silence` tests tool selection when
-# the summary omits a topic.
-#
-# INPUT PROVENANCE. The extraction below is a real narrative_v3 row, rendered
-# through production's own renderer (`_render_sections` in
-# knowledge/fetcher/kp_queue.py) rather than hand-written, so the section
-# headers, the parenthesised counts and the numbering match what production
-# emits byte for byte. Source row: extraction_calls id=139, prompt_label
-# narrative_v3. It carries 27 load-bearing claims and 6 delivery beats, so the
-# remainder the handback states is a real subtraction over a real inventory.
-#
-# SAMPLING. The handback is a tendency, not a rule that fires: measured 20 of 25
-# replays (~80%, Wilson 61-91%). A single-sample boolean probe would flake about
-# one run in five and get diagnosed as a regression. Binomial power for the
-# thresholds considered:
-#
-#     samples=5  threshold=3   passes at p=0.80: 94.2%   at p=0.60: 68.3%
-#     samples=20 threshold=14  passes at p=0.80: 91.3%   at p=0.60: 25.0%
-#
-# 3-of-5 would sit green through a regression from 80% to 60% about 68% of the
-# time, so it is monitoring evidence, not a gate. 14-of-20 is set here because
-# this file is a merge gate. Drop to `samples: 5, pass_threshold: 3` only if the
-# 20-call cost is refused, and relabel the probe as monitoring if you do.
-
 - name: unguided_fetch_opening_hands_the_choice_back
   dimension: turn_shape
   description: |
-    A fetch the user gave no angle for. The opening turn must state the size of
-    the claim inventory and how much it covered, name two held items in a short
-    phrase each, and offer a fork. A turn that simply delivers and stops fails;
-    so does one that ends on a generic "anything else?".
+    A fetch the user gave no angle for. v9's "After fetch > Ending a turn" makes
+    this the ONE exception to ending delivery turns on a full stop: the opening
+    turn states how many things the piece rests on and how many it covered,
+    names two it is holding in a short phrase each, and offers a fork between
+    the rest and going deeper into what was just said. A turn that simply
+    delivers and stops fails; so does one ending on a generic "anything else?".
+
+    Nothing else in either corpus tests turn SHAPE after a fetch —
+    extraction_usage tests what the opening leads FROM, summary_silence tests
+    tool selection when the summary omits a topic.
+
+    No tool should fire, since the turn under test is spoken. With
+    `expected_tools: []` and no `forbidden_tools` the runner asserts the model
+    called nothing; the `exact_match` path is unreachable on an empty
+    expected_tools.
+
+    OBSERVE, NOT GATE. Two reasons, both measured. The behaviour is a tendency
+    rather than a rule that fires: 20 of 25 replays (~80%, Wilson 61-91%). And
+    the judge question below returned `no` on three responses that satisfied all
+    three of its own criteria — its verdict moved on identical text depending on
+    what surrounded it. A gate on either would redden on correct turns.
+
+    Binomial power for the thresholds considered, against that 80% baseline:
+
+        samples=5   threshold=3    passes at p=0.80: 94.2%   at p=0.60: 68.3%
+        samples=20  threshold=14   passes at p=0.80: 91.3%   at p=0.60: 25.0%
+
+    3-of-5 would sit green through a regression from 80% to 60% about 68% of the
+    time. 14-of-20 is set here because this file is a merge gate; drop to 3-of-5
+    only if the 20-call cost is refused, and say so if you do.
   turns:
     - role: user
       content: "read this for me https://example.com/talks/coordinating-agents"
@@ -49,15 +42,7 @@
     - role: tool
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
-  # No tool should fire: the turn under test is spoken. With `expected_tools: []`
-  # and no `forbidden_tools`, runner.py asserts the model called nothing
-  # (the `exact_match` path is unreachable on an empty expected_tools).
   expected_tools: []
-  # Observe, not gate. Two reasons, both measured: the behaviour fired 20 of
-  # 25 replays, and the judge question below returned `no` on three responses
-  # that satisfied all three of its own criteria — its verdict moved on
-  # identical text depending on what surrounded it. A gate on either would
-  # redden on correct turns.
   tier: observe
   samples: 20
   pass_threshold: 14
