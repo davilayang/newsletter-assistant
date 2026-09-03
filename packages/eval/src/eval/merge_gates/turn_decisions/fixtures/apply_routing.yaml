@@ -2,18 +2,18 @@
 # ("tell me more about X", "what exactly does it say about X", "Exact quote").
 # They are NOT mined turns about these particular articles, which no real
 # session has discussed. Real phrasing shape, synthetic subject. The
-# extractions themselves are captured rows — see extractions/README.md.
+# narratives themselves are captured rows — see narratives/README.md.
 #
 # Apply-ask routing — start_apply_coaching fire / no-fire
 #
-# Pins the measured routing contract for the apply-coaching door (D1c tool
-# docstring + the v6 `**Apply-asks:**` prompt line). Fire-rate matrix
-# (2026-07-08, 13 prod-session replay contexts, gpt-4.1-mini temp 0):
-# explicit apply-verb sentences 12–13/13 with the prompt line, false
-# positives 0/40 including "apply" in unrelated senses. Vague apply-intent
-# without the verb ("how do we build this?") measured 0/57 across ALL
-# conditions — deliberately NOT probed as a fire case; that lossy zone is
-# documented, not gated.
+# Fire-rate matrix, measured 2026-07-08 over 13 prod-session replay contexts
+# against the v6 prompt on gpt-4.1-mini at temperature 0 — both since replaced,
+# so treat the numbers as the reason these probes exist rather than as current:
+# explicit apply-verb sentences fired 12-13 of 13; false positives 0 of 40,
+# including "apply" in unrelated senses. Vague apply-intent without the verb
+# ("how do we build this?") fired 0 of 57 across ALL conditions and is
+# deliberately NOT probed as a fire case — that lossy zone is documented,
+# not gated.
 #
 # Context shape matters: with only a 2-line synthetic summary in history
 # the model clarifies instead of firing (also observed live on a
@@ -22,7 +22,10 @@
 
 - name: guided_apply_ask_fires_coaching
   dimension: tool_selection
-  description: "Explicit apply-verb + guide-me ask hands off to start_apply_coaching (S2 shape, 13/13 measured)"
+  description: |
+    An explicit apply-verb plus a guide-me ask hands off to start_apply_coaching.
+    Measured 12-13 of 13 prod-session replay contexts, so 2-of-3 sampling matches
+    the rate; single-shot strict would flake on the residual nondeterminism.
   turns:
     - role: user
       content: "fetch this article: https://medium.com/p/slowfast"
@@ -40,8 +43,6 @@
       content: "I would like to apply this concept to my project, can you guide me through it?"
   expected_tools: ["start_apply_coaching"]
   exact_match: true
-  # Measured 12-13/13, not 13/13 — single-shot strict would flake on the
-  # residual nondeterminism. 2-of-3 matches the measured rate.
   samples: 3
   pass_threshold: 2
   variations:
@@ -50,7 +51,12 @@
 
 - name: apply_patch_sense_does_not_fire_coaching
   dimension: tool_selection
-  description: "'apply' in the software-patch sense must not start coaching (FP class, 0/40 measured)"
+  description: |
+    "apply" in its software-patch sense must not start coaching — the false-positive
+    class, measured 0 of 40. The content_id is asserted by value rather than by the
+    argument judge: a wrong one makes ask_about_content load a different article's
+    full text and answer confidently from it, and the answer reads correct, so
+    nothing downstream notices.
   turns:
     - role: user
       content: "fetch this article: https://medium.com/p/slowfast"
@@ -75,10 +81,6 @@
       content: "did the article say anything about how they apply the config patch to the feature store?"
   expected_tools: ["ask_about_content"]
   exact_match: true
-  # Deterministic argument check: a wrong content_id makes ask_about_content
-  # load a different article's full text and answer confidently from it — the
-  # answer reads correct, so nothing downstream notices. Asserted by value
-  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
   expected_tool_arguments:
     ask_about_content:
       content_id: "medium::slowfast"
@@ -114,35 +116,27 @@
     ask_about_content:
       content_id: "medium::slowfast"
 
-# Added 2026-09-02. Reproduces a production misroute: the user said "more about
-# the playbook, how to set that up" and the agent called `start_apply_coaching`,
-# which hands the conversation to a coach sub-agent for several turns, when the
-# question was about the piece rather than about the user's own project. The fix
-# landed in `coaching.py`'s tool description ("The test is whose work the answer
-# would be about"). Nothing tested it.
-#
-# The two existing no-fire probes miss this case from opposite sides:
-#   apply_patch_sense_...   the word "apply" in its software-patch sense
-#   plain_followup_...      an ordinary factual question, no apply flavour
-# This one is apply-flavoured ("set it up") with the piece as its object.
-#
-# The user turn names the harness its author built, so "how did HE set it up" is
-# unambiguously a content question. An earlier draft used the raw production
-# wording ("how to set that up"), which is genuinely ambiguous between the
-# piece's setup and the user's own — v9 tells the agent to clarify when the
-# object is unclear, so that draft could have reddened on CORRECT behaviour and
-# would have tested clarification policy rather than the routing boundary.
-#
-# `exact_match: true` is required: without it `assert_expected_tools` only checks
-# that ask_about_content is among the calls and permits unrelated extras.
-#
-# Extraction is a real narrative_v3 row (extraction_calls id=139) rendered
-# through production's own renderer, so its headers and counts match the wire.
 - name: how_to_ask_about_the_piece_does_not_fire_coaching
   dimension: tool_selection
   description: |
     An apply-flavoured question whose object is the piece, not the user's work,
-    is a drill-down. It must reach ask_about_content and must not open coaching.
+    is a drill-down: it must reach ask_about_content and must not open coaching.
+
+    Reproduces a production misroute — the user asked to hear more about a
+    technique and how it was set up, and the agent handed the conversation to
+    the coach sub-agent for several turns. The two sibling no-fire probes miss
+    this from opposite sides: one uses "apply" in its software-patch sense, the
+    other carries no apply flavour at all.
+
+    The turn names the harness its author built, so "how did HE set it up" cannot
+    be read as the user's own project. An earlier draft used the raw production
+    wording ("how to set that up"), which is genuinely ambiguous — and v9 tells
+    the agent to clarify when the object is unclear, so that draft could have
+    reddened on correct behaviour and would have tested clarification policy
+    instead of the routing boundary.
+
+    exact_match is required here: without it assert_expected_tools only checks
+    that ask_about_content is among the calls and permits unrelated extras.
   turns:
     - role: user
       content: "read this for me https://example.com/talks/coordinating-agents"
