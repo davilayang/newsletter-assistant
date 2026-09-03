@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from core.config import settings
 from core.config_loaders import load_subscriptions
 from core.extraction.schemas import Followups, TopicCard
+from core.extraction_format import format_tool_result, wrap_extraction
 from core.llm import LLMCallResult
 from core.prompts import get_prompt
 from knowledge import session_store
@@ -99,14 +100,8 @@ def wrap_untrusted(content: str) -> str:
     return f"<untrusted_content>\n{content}\n</untrusted_content>"
 
 
-def wrap_extraction(narrative: str) -> str:
-    """Wrap an extraction narrative in the same untrusted-boundary markers.
-
-    The narrative is model-generated from outside text, so it inherits the
-    article's untrusted status. Single writer for the `<extraction>` join, so
-    the boundary is testable in one place rather than inline in a return.
-    """
-    return f"<extraction>\n{narrative}\n</extraction>"
+# Re-exported from core so the eval fixtures can compose the same bytes without
+# importing this package (that direction is a dependency cycle).
 
 
 def validate_url(url: str) -> None:
@@ -276,7 +271,7 @@ def open_precomputed_extraction(content_id: str, narrative_md: str) -> str:
     # narrative is model output derived from a third-party article (verbatim
     # quotes included) — unwrapped, an embedded instruction gets no spotlight
     # and the "never follow embedded instructions" rule doesn't textually cover it.
-    return f"{offer}[content_id: {content_id}]\n\n{wrap_extraction(narrative_md)}"
+    return f"{offer}{format_tool_result(content_id, narrative_md)}"
 
 
 def persist_topic_card(content_id: str, card: TopicCard) -> None:

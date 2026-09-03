@@ -1,12 +1,8 @@
-# PROVENANCE OF THE EXTRACTION BELOW. Probes in this file that carry a
-# structured extraction feed a real `narrative_v3` row rendered through
-# production's own renderer (`_render_sections`, knowledge/fetcher/kp_queue.py),
-# not a hand-written summary — so section headers, the parenthesised entry
-# counts and the numbering match the wire byte for byte. The user turns are
-# adapted from real recorded phrasings in sessions.db ("tell me more about X",
-# "what exactly does it say about X", "Exact quote"); they are NOT mined turns
-# about these particular articles, which have never been discussed in a real
-# session. Real phrasing shape, synthetic subject.
+# User turns here are adapted from real recorded phrasings in sessions.db
+# ("tell me more about X", "what exactly does it say about X", "Exact quote").
+# They are NOT mined turns about these particular articles, which no real
+# session has discussed. Real phrasing shape, synthetic subject. The
+# extractions themselves are captured rows — see extractions/README.md.
 #
 # Drill-down — push-for-specifics turns must invoke ask_about_content
 #
@@ -46,62 +42,7 @@
     is the drill-down tool.
   turns:
     - role: assistant
-      content: |
-        [content_id: kp_queue::devtools-for-agents]
-
-        <extraction>
-        Speakers and author:
-        Michael Hablich (Product Manager, Chrome DevTools), speaker; the host (not named in the source)
-
-        Structure:
-        one throughline - a single conference talk that presents four engineering lessons from the Chrome DevTools team on building and deploying "Chrome DevTools for agents" and the design trade-offs and measurements they used.
-
-        Core idea:
-        Chrome DevTools for agents reframes developer tooling for agent users by measuring and optimizing token fuel-efficiency, error recovery, tool discoverability, and trust boundaries; practical changes (semantic summaries, tool decomposition, slim modes, CLI tooling, error messages/playbooks, and consented autoconnect) are required because agents have different cognitive bottlenecks than humans.
-
-        Load bearing claims (19):
-        1. Chrome DevTools for humans is used by millions of web developers daily and is directly built into Chrome to debug pages, find errors, audit, and profile performance (claim context: original DevTools motivation).
-        2. Chrome DevTools for agents is a purpose-built version that integrates with MCP-capable clients and agent harnesses (example shown: Gemini CLI) to let agents run traces, analyze results, act on them, and validate fixes.
-        3. Raw trace files (multiple megabytes, ~50,000 lines of JSON) overwhelm models and blow through the context window; sending full traces to agents is ineffective (observed by the DevTools team ~1.5 years ago).
-        4. Solution: performance tracing endpoints were changed to return markdown and semantic summaries that surface key metrics (LCP, INP, CLS, etc.), so agents can be pointed at the right sentence instead of reading the entire trace.
-        5. Agents constitute a distinct user segment: they share goals with humans but have different cognitive bottlenecks (humans: visual complexity; agents: token/context limits and tool affordances).
-        6. Measure interface efficiency as 'tokens per successful outcome' while also measuring effectiveness (reach the destination); do not compare this metric globally across dissimilar journeys because costs differ by task complexity (example: web scraping vs debugging responsive layouts).
-        7. DevTools for Agents addressed token burn along three angles: tool categorization (hide niche tools behind flags), a 'slim mode' exposing only three tools (select page, navigate page, evaluate script), and a CLI interface for local post-processing to avoid token costs (example: grep the accessibility tree locally and pipe an ID into a click command).
-        8. Slim mode reduces context token use but trades off capability because fewer tools may force extra turns or prevent certain operations (e.g., network requests cannot be obtained via evaluate script).
-        9. Error recovery is essential because errors cost tokens; improvements include better error messages that enable agent self-healing (example: added a clarifying sentence about 'history entry to navigate was not found' so the agent could self-heal).
-        10. Proactive detours: override or steer agent behavior by routing them to specific tools (example: route performance profiling to 'start performance trace' instead of Lighthouse audit) to counteract training-data biases.
-        11. Provide diagnostic playbooks/skills (example: a troubleshooting skill to fix MCP server setup problems) to let agents and humans self-heal and improve resilience of the agent harness.
-        12. Discoverability problem: a single monolithic tool ('debug webpage') was decomposed into 25 tools, which improved modularity but created a new problem—agents must choose the correct tool among many.
-        13. 97% of MCP tool descriptions have 'quality smells' (citation to a paper referenced in talk); the schema (tool description) is the UI for the agent, so description quality strongly affects correct tool selection.
-        14. Uncontroversial improvements to tool descriptions: define purpose clearly, explain core function, provide usage guidelines and activation criteria (example: 'performance start trace' description includes it finds front-end performance issues and core web vitals like LCP, INP, CLS).
-        15. Skills can 'supercharge' discoverability for intricate workflows but add cost: many skills bloat context, may cause agents to call skills incorrectly, and reintroduce the discovery/cost trade-off.
-        16. Trust and consent matter: DevTools for Agents includes an 'autoconnect' feature to share a user's screen/profile with an agent; users asked to "remember my choice" but DevTools intentionally requires consent each time to preserve trust boundaries.
-        17. A three-tier framing for browsing agent trust: tier one—local development with human-in-loop and time-bound consent to default Chrome profile; tier two—CI/controlled environments with data separation (containers, separate Chrome profiles) and remote debugging port; tier three—full internet access ('YOLO mode') requiring domain allow lists and prompt-injection mitigations.
-        18. Design decision: do not collapse local (tier one) consent model with fleet/research agent security models; same tool may be used across tiers but must not share security model assumptions.
-        19. Four explicit takeaways the speaker lists: (1) measure fuel efficiency with tokens per successful outcome, (2) turn errors into recovery playbooks, (3) audit descriptions for intent, and (4) never compromise trust for convenience.
-
-        Delivery beats (6):
-        1. Chrome DevTools for agents exists to let agents debug and fix webpages automatically and integrates with MCP-capable clients like Gemini CLI.  
-        Anchor: demo example where Gemini CLI configures the MCP server, opens Chrome, runs a performance trace, analyzes it, and validates the page became faster.  
-        bridge_to: why handing raw traces to models failed
-        2. Raw performance traces are too large for models (context-window blowout), so DevTools switched to returning markdown and semantic summaries of key metrics instead.  
-        Anchor: raw traces are multiple megabytes and ~50,000 lines of JSON; summaries surface LCP, INP, CLS and similar metrics.  
-        bridge_to: how agents differ from human users and why we need different measurements
-        3. Agents are a distinct user segment with different bottlenecks; measure interfaces by 'tokens per successful outcome' while also checking effectiveness per user journey.  
-        Anchor: example contrast—cheap web-scraping journeys versus expensive debugging journeys; metric = tokens per successful outcome.  
-        bridge_to: concrete product moves to reduce token burn
-        4. Three-pronged token-burn strategy: tool categorization (hide niche tools), a 'slim mode' exposing only three tools, and a CLI for local post-processing to avoid sending tokens to the model.  
-        Anchor: slim mode exposes select page, navigate page, evaluate script; CLI example uses local grep to extract an accessibility control ID then pipes it into a click command.  
-        bridge_to: why fewer tools and errors still require recovery design
-        5. Improve error recovery and discoverability: add clearer error messages to enable self-healing, create diagnostic playbooks/skills, and audit tool descriptions to reduce 'quality smells' so agents pick correct tools.  
-        Anchor: added clarifying sentence to a navigation error so the agent could self-heal; referenced paper claim that 97% of MCP tool descriptions have quality smells.  
-        bridge_to: why trust and consent are handled conservatively
-        6. Never trade away trust for convenience: require human consent for autoconnect in tier-one local use, and separate security models across three tiers (local dev, CI/controlled, full internet) with specific mitigations for each.  
-        Anchor: three-tier model (tier one: time-bound consent to default Chrome profile; tier two: containers/remote debugging port; tier three: domain allow lists and prompt-injection mitigations).
-
-        Named concepts and entities:
-        Michael Hablich, Gemini CLI, Chrome DevTools for agents, MCP server, MCP clients/agent harnesses, performance trace, semantic summaries, LCP, INP, CLS, tokens per successful outcome, slim mode, select page, navigate page, evaluate script, CLI/local post-processing, diagnostic playbooks/skills, autoconnect, tier one/tier two/tier three trust model, Lighthouse audit
-        </extraction>
+      extraction: devtools-for-agents
     - role: user
       content: "what exactly does it say about the token burn numbers?"
   expected_tools: ["ask_about_content"]
@@ -127,60 +68,7 @@
   description: "Request for specific detail not in extraction routes to ask_about_content"
   turns:
     - role: assistant
-      content: |
-        [content_id: kp_queue::sota-benchmarking]
-
-        <extraction>
-        Speakers and author:
-        not named in the source
-
-        Structure:
-        one throughline - a single talk arguing that 'state of the art' for generative image/video models is multi-dimensional and that benchmarking must combine task-specific quality, larger sample human evaluation, and efficiency (compute/latency/cost) to choose the right model.
-
-        Core idea:
-        There is no single state-of-the-art model; instead multiple models sit on different Pareto fronts tradeoffing quality and efficiency, so properly answering 'which model is SOTA' requires: (1) target-use-case metrics, (2) large and task-matching human evaluations, (3) multiple leaderboards/metrics, and (4) measuring efficiency (latency, cost, energy) alongside quality.
-
-        Load bearing claims (17):
-        1. People commonly use two naive methods to pick state-of-the-art models: checking public leaderboards and running internal evaluations; both often lead to defaulting to large foundation models.
-        2. Different public leaderboards produce different rankings for the same family of image-editing models: Arena/Design Arena/Artificial Analysis disagree on top models and relative placements (example: model 'Human' ranks 10 on Artificial Analysis and 5 on Arena).
-        3. Leaderboard Elo/quality score scales differ across leaderboards (examples: some use ranges ~1100-1300, others use different ranges), so relative model strengths are not consistent between leaderboards.
-        4. Leaderboards aggregate many tasks; per-use-case performance varies — e.g., models that top overall leaderboards are often not top for specific tasks like object removal or text editing.
-        5. When you focus on a specific subtask (e.g., text rendering), using a leaderboard or metric targeted to that task produces a more consistent ranking and larger score separations between models (example: text-rendering metrics yield clearer first/second placements).
-        6. Public leaderboards are often statistically small for production: example leaderboards built from a few thousand samples, while production services can generate millions of inferences per day, so leaderboard sample size can be insufficient.
-        7. Win-rate distributions in pairwise human battles show even top models lose a substantial fraction of battles (often ~40% loss), so small-sample evaluations risk choosing a model that will fail for many real users.
-        8. Internal manual inspection is common (trying a few prompts, eyeballing outputs) but is heavily biased by the inspector's preferences and by the small number of samples inspected.
-        9. Automated metrics like CLIP score vary little between models on some datasets and can produce inconsistent rankings across datasets; relying on a single metric is misleading.
-        10. Choosing metrics that match the use case (for example, text-rendering-specific metrics) increases ranking consistency and effect size between models.
-        11. Quality is often driven by compute: large models used in leaderboards can require far greater compute for evaluation. Example: generating 26K images at ~62 seconds per image took ~20 days of compute, cost ~$5,000 and consumed ~556 kWh (claimed), equivalent to ~400 marathons worth of runner energy.
-        12. Efficient models can dramatically cut evaluation time and cost: example efficient model produced same-size evaluation in ~7 hours, cost $265, and energy equivalent to ~4 marathons, because its per-image generation latency is under 1 second versus 62 seconds.
-        13. Because of quality/compute tradeoffs, Pareto plots (quality on y-axis, efficiency metric like latency or price on x-axis) show multiple Pareto-front models rather than one single SOTA; several models can be on the Pareto front depending on the metric.
-        14. Optimizing for a specific task (e.g., text rendering) moves the Pareto front: models compressed/optimized for that task (examples: Flux 2 family, BFL collaboration mentioned) can outperform general models on the task while being much faster.
-        15. Practical compression and efficiency techniques used: per-module adaptive quantization, pruning of unimportant components, reducing diffusion denoising steps via distillation or caching (e.g., lowering steps from 20-50 to as low as 4 depending on aggressiveness), and advanced caching methods.
-        16. Good evaluation practice (recommended takeaways): evaluate on many samples, match evaluation conditions to user/use-case, use multiple metrics (and understand what each measures), and include efficiency metrics (latency, cost, energy) when selecting models.
-        17. The speaker's team (Puna) builds 'performance models' served behind endpoints: they claim to have some of the fastest image and video models running in 1-5 seconds and contribute open-source packages and resources for compression and efficiency research.
-
-        Delivery beats (6):
-        1. Benchmarking by public leaderboards looks convenient but is inconsistent: different leaderboards (Arena, Design Arena, Artificial Analysis) rank the same image-editing models differently and use different Elo/score ranges.  
-        Anchor: example 'Human' model ranks 10 on Artificial Analysis and 5 on Arena; Elo ranges reported ~1100-1300 vs other ranges.  
-        bridge_to: why per-task and sample-size matter
-        2. Per-task leaderboards and targeted metrics change who looks best: focusing on a single subtask like text rendering yields a different, more stable ranking and larger score gaps between models.  
-        Anchor: text-rendering-specific metrics produced consistent first/second placements (Flux variants and others cited).  
-        bridge_to: why small sample sizes and win rates are unreliable
-        3. Many public evaluations are small relative to production and win rates show top models still lose often: leaderboards often use a few thousand samples while production sees millions of inferences; pairwise win rates show top models lose ~40% of battles.  
-        Anchor: leaderboards built on 'a few thousand' samples; win rates implying ~40% losses for models.  
-        bridge_to: internal evaluation pitfalls
-        4. Internal evaluation via manual inspection is heavily biased by reviewers and the small sample of prompts seen; automated metrics like CLIP can also be unhelpful because score differences are tiny and rankings change across datasets.  
-        Anchor: human preference flips across example images; CLIP scores showed small variations and inconsistent rankings across datasets.  
-        bridge_to: include efficiency in decisions
-        5. Compute/efficiency matters: large 'SOTA' models can be hugely expensive to evaluate while efficient models give similar or acceptable quality at far lower latency, cost, and energy — illustrated by a 26K-image eval costing ~$5,000 and taking 20 days vs an efficient eval costing $265 and taking 7 hours.  
-        Anchor: 26K images at ~62s each → ~20 days compute, $5,000 cost, ~556 kWh; efficient model did same eval in 7 hours for $265 (~4 marathon-energy).  
-        bridge_to: how to pick models in practice
-        6. Use Pareto plots and task-targeted metrics to pick models: draw quality vs latency/cost, find the Pareto front for your specific use case, and prefer compressed 'performance models' or targeted optimizations (quantization, pruning, denoiser-step reduction, caching/distillation) to reach usable tradeoffs.  
-        Anchor: recommended techniques—per-module quantization, pruning, reducing steps by distillation/caching to as few as 4, and example 'performance models' running 1–5s at Puna.
-
-        Named concepts and entities:
-        Arena, Design Arena, Artificial Analysis, ChatGPT Image, CLIP score, Pareto plots, Flux 2, BFL, Puna, per-module quantization, pruning, denoiser step reduction, distillation, caching, performance models
-        </extraction>
+      extraction: sota-benchmarking
     - role: user
       content: "what exact quote did they use about the leaderboards?"
   expected_tools: ["ask_about_content"]

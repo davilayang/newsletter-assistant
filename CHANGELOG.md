@@ -22,6 +22,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **A probe can now reference a captured extraction instead of inlining it,
+  and the turn is composed through the same writer production uses.** The
+  scripted tool result for a fetch is built by
+  `core.extraction_format.format_tool_result`, so a fixture cannot feed the
+  model a shape production never emits — three fixtures previously omitted the
+  `<extraction>` wrapper entirely, which is what the prompt's security clause
+  keys on when it says to treat that text as data. References that do not
+  resolve are a parse error rather than a probe running with empty context, and
+  a pinned `expected_tool_arguments.content_id` naming an article the probe did
+  not script is rejected at load — the failure where a drill-down answers
+  confidently from a different article, and the answer reads correct.
+  (`packages/core/src/core/extraction_format.py`,
+  `packages/eval/src/eval/merge_gates/turn_decisions/loader.py`,
+  `.../fixtures/extractions/`)
+
 - **Ten `turn_decisions` probes now feed the extraction shape production is
   about to emit, instead of a hand-written summary of the previous one.** Each
   scripted tool result carries a real `narrative_v3` row rendered through

@@ -15,6 +15,7 @@ from typing import Annotated, Any, Literal
 
 import yaml
 
+from core.extraction_format import format_tool_result
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -51,15 +52,33 @@ class AssistantTurn(BaseModel):
     # None is the scripted-tool-call shape: the assistant said nothing and
     # called a tool, which is how a fetch roundtrip is written.
     content: str | None = None
+    # Names a file under the fixture directory's `extractions/`; resolved into
+    # `content` by the loader. Mutually exclusive with an inline `content`.
+    extraction: str | None = None
     tool_calls: list[ToolCallSpec] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _extraction_replaces_content(self) -> "AssistantTurn":
+        if self.extraction is not None and self.content is not None:
+            raise ValueError("declare content or extraction on a turn, not both")
+        return self
 
 
 class ToolTurn(BaseModel):
     model_config = _STRICT
 
     role: Literal["tool"]
-    content: str
+    # Exactly one of these. `extraction` names a file under the fixture
+    # directory's `extractions/`; the loader resolves it into `content`.
+    content: str | None = None
+    extraction: str | None = None
     tool_call_name: str = ""
+
+    @model_validator(mode="after")
+    def _one_source_of_content(self) -> "ToolTurn":
+        if (self.content is None) == (self.extraction is None):
+            raise ValueError("a tool turn needs exactly one of content or extraction")
+        return self
 
 
 Turn = Annotated[UserTurn | AssistantTurn | ToolTurn, Field(discriminator="role")]
@@ -170,6 +189,53 @@ class Probe(BaseModel):
         return self
 
 
+def _resolve_extraction(name: str, base: Path) -> tuple[str, str]:
+    """Compose a captured snapshot into the string a fetch tool returns.
+
+    Snapshots carry YAML frontmatter (`content_id`, and provenance for the
+    reader) above the rendered narrative. Composing through
+    `core.extraction_format` rather than here is what stops a fixture drifting
+    onto a shape production never emits.
+    """
+    path = base / "extractions" / f"{name}.md"
+    if not path.is_file():
+        raise ValueError(
+            f"extraction {name!r} does not resolve to {path}. A probe whose "
+            f"reference does not resolve would run with no content and report green."
+        )
+    raw = path.read_text()
+    if not raw.startswith("---\n"):
+        raise ValueError(f"extraction {name!r}: missing the frontmatter block")
+    _, front, body = raw.split("---\n", 2)
+    meta = yaml.safe_load(front) or {}
+    if "content_id" not in meta:
+        raise ValueError(f"extraction {name!r}: frontmatter declares no content_id")
+    content_id = str(meta["content_id"])
+    return content_id, format_tool_result(content_id, body.strip())
+
+
+def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
+    """A pinned `content_id` must name an article the probe actually scripted.
+
+    A wrong one makes the tool load a different article's full text and answer
+    confidently from it. The answer reads correct, so nothing downstream
+    notices — the argument check is the only thing standing in front of it, and
+    it cannot catch a value that was wrong when it was written.
+
+    Skipped when the probe references no snapshot; an inline fixture carries its
+    own header and there is nothing to compare against.
+    """
+    if not referenced:
+        return
+    for tool, args in probe.expected_tool_arguments.items():
+        pinned = args.get("content_id")
+        if pinned is not None and pinned not in referenced:
+            raise ValueError(
+                f"probe {probe.name!r}: {tool} pins content_id {pinned!r}, which "
+                f"is not among the extractions this probe scripts ({sorted(referenced)})"
+            )
+
+
 def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     """Load and validate probes from every YAML file in ``fixtures_dir``.
 
@@ -188,6 +254,15 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
                 raise ValueError(
                     f"{yaml_file.name}: probe {name!r} is not valid.\n{exc}"
                 ) from exc
+
+    for probe in raw:
+        referenced: set[str] = set()
+        for turn in probe.turns:
+            name = getattr(turn, "extraction", None)
+            if name is not None:
+                content_id, turn.content = _resolve_extraction(name, base)
+                referenced.add(content_id)
+        _check_pinned_content_ids(probe, referenced)
 
     expanded: list[Probe] = []
     for probe in raw:
