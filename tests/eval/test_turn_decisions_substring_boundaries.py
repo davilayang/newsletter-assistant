@@ -57,9 +57,9 @@ def test_no_banned_token_is_buried_inside_a_longer_ordinary_word():
         "authoritative",
     ]
     collisions = [
-        (probe["name"], phrase, word)
+        (probe.name, phrase, word)
         for probe in load_probes()
-        for phrase in (probe.get("response_must_not_contain") or [])
+        for phrase in probe.response_must_not_contain
         if " " not in phrase.strip()
         for word in ordinary_words
         if phrase.lower() in word and phrase.lower() != word
