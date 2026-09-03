@@ -30,10 +30,10 @@ from eval.merge_gates.turn_decisions.helpers import (
     resolve_probe_model_key,
     run_turn_decisions,
 )
-from eval.merge_gates.turn_decisions.loader import probe_tier
+from eval.merge_gates.turn_decisions.loader import Probe, Turn
 
 
-def assert_no_forbidden_tools(tool_calls: list, probe: dict[str, Any]) -> None:
+def assert_no_forbidden_tools(tool_calls: list, probe: Probe) -> None:
     """Assert the probe's `forbidden_tools` were not called.
 
     Distinct from `expected_tools: []`, which demands the model call NOTHING.
@@ -44,18 +44,18 @@ def assert_no_forbidden_tools(tool_calls: list, probe: dict[str, Any]) -> None:
     correct. Asserting "no tool calls" fails the good behaviour and says
     nothing about the bad one.
     """
-    forbidden = set(probe.get("forbidden_tools") or [])
+    forbidden = set(probe.forbidden_tools)
     if not forbidden:
         return
     hits = [tc.name for tc in tool_calls if tc.name in forbidden]
     assert not hits, (
-        f"probe {probe.get('name')!r} called forbidden tool(s) {hits}; "
+        f"probe {probe.name!r} called forbidden tool(s) {hits}; "
         f"forbidden: {sorted(forbidden)}"
     )
 
 
 def assert_expected_tools(
-    tool_calls: list, probe: dict[str, Any], response_text: str | None = None
+    tool_calls: list, probe: Probe, response_text: str | None = None
 ) -> None:
     """Assert the probe's `expected_tools` were called.
 
@@ -68,25 +68,25 @@ def assert_expected_tools(
     note, or a brief?'" diagnoses itself — usually the agent chose a different
     but defensible move, which is a probe question, not an agent bug.
     """
-    expected = probe.get("expected_tools") or []
+    expected = probe.expected_tools
     called = [tc.name for tc in tool_calls]
     missing = [name for name in expected if name not in called]
     said = f" Agent said: {response_text!r}" if response_text else ""
     assert not missing, (
-        f"probe {probe.get('name')!r} expected tool(s) {missing} to be called; "
+        f"probe {probe.name!r} expected tool(s) {missing} to be called; "
         f"called: {called}.{said}"
     )
-    if probe.get("exact_match", False):
+    if probe.exact_match:
         # Counts, not just names: two `save_note` calls are not an exact match
         # for one declared `save_note`, and a doubled write is exactly the kind
         # of defect an exact-match probe exists to catch.
         assert Counter(called) == Counter(expected), (
-            f"probe {probe.get('name')!r} declares exact_match; expected exactly "
+            f"probe {probe.name!r} declares exact_match; expected exactly "
             f"{expected}, called {called}"
         )
 
 
-def assert_expected_tool_arguments(tool_calls: list, probe: dict[str, Any]) -> None:
+def assert_expected_tool_arguments(tool_calls: list, probe: Probe) -> None:
     """Assert named tool arguments carry the exact values the probe declares.
 
     The gate asserts declared values by equality and nothing else. The
@@ -96,7 +96,7 @@ def assert_expected_tool_arguments(tool_calls: list, probe: dict[str, Any]) -> N
     be fetched by `content_id`, never by URL) needs the value asserted, not
     judged.
     """
-    expected = probe.get("expected_tool_arguments") or {}
+    expected = probe.expected_tool_arguments
     if not expected:
         return
     # Every call to a named tool is checked, not just the last one. A wrong
@@ -112,39 +112,33 @@ def assert_expected_tool_arguments(tool_calls: list, probe: dict[str, Any]) -> N
         by_name.setdefault(tc.name, []).append(args)
     for tool, wanted in expected.items():
         assert tool in by_name, (
-            f"probe {probe.get('name')!r} expects arguments on {tool!r}, "
+            f"probe {probe.name!r} expects arguments on {tool!r}, "
             f"but it was never called; called: {sorted(by_name)}"
         )
         for got in by_name[tool]:
             for key, want in wanted.items():
                 assert key in got, (
-                    f"probe {probe.get('name')!r}: {tool} was called without "
+                    f"probe {probe.name!r}: {tool} was called without "
                     f"{key!r}; got {got!r}"
                 )
                 assert got[key] == want, (
-                    f"probe {probe.get('name')!r}: {tool}.{key} is {got[key]!r}, "
+                    f"probe {probe.name!r}: {tool}.{key} is {got[key]!r}, "
                     f"expected {want!r}"
                 )
 
 
-def quarantine_reason(probe: dict[str, Any]) -> str | None:
+def quarantine_reason(probe: Probe) -> str | None:
     """The reason this probe is held out of the gate, or None if it is live.
 
     A probe whose assertion no longer matches intended behaviour should not
     fail the gate (which trains everyone to ignore red) and should not be
     deleted (which loses the scenario). `quarantine: <reason>` keeps it in the
     corpus, skipped and visible, with the justification stored beside it.
-    The reason is mandatory — a silent quarantine is just a deletion that
-    still costs a file.
+
+    That the reason is present and non-empty is enforced when the probe is
+    parsed, so by the time it reaches here there is nothing left to check.
     """
-    raw = probe.get("quarantine")
-    if raw is None or raw is False:
-        return None
-    if not isinstance(raw, str) or not raw.strip():
-        raise ValueError(
-            f"probe {probe.get('name')!r}: quarantine must be a non-empty reason string"
-        )
-    return raw
+    return probe.quarantine
 
 
 def is_rate_limited(exc: BaseException) -> bool:
@@ -236,12 +230,10 @@ async def _judge_yes_no(question: str, response_text: str) -> str:
     return "yes" if await judge_yes_no("merge_gates", question, response_text) else "no"
 
 
-async def _run_response_assertions(
-    probe: dict[str, Any], response_text: str | None
-) -> None:
-    forbidden = probe.get("response_must_not_contain") or []
-    required_any = probe.get("response_must_contain_any") or []
-    judge_specs = probe.get("response_llm_judge") or []
+async def _run_response_assertions(probe: Probe, response_text: str | None) -> None:
+    forbidden = probe.response_must_not_contain
+    required_any = probe.response_must_contain_any
+    judge_specs = probe.response_llm_judge
 
     if not (forbidden or required_any or judge_specs):
         return
@@ -254,48 +246,47 @@ async def _run_response_assertions(
         _assert_must_contain_any(text, required_any)
 
     for spec in judge_specs:
-        question = spec["question"]
-        raw_expected = spec.get("expected", "yes")
-        # YAML parses bare yes/no/true/false as bool — map back to the judge's yes/no vocabulary.
-        if isinstance(raw_expected, bool):
-            raw_expected = "yes" if raw_expected else "no"
-        expected = str(raw_expected).lower()
-        answer = await _judge_yes_no(question, text)
-        assert answer == expected, (
-            f"LLM judge mismatch for question {question!r}: "
-            f"expected {expected!r}, got {answer!r}. "
+        # `expected` arrives already normalised to "yes"/"no" — YAML's bare
+        # `yes` parses as the boolean True, and that is mapped at parse time.
+        answer = await _judge_yes_no(spec.question, text)
+        assert answer == spec.expected, (
+            f"LLM judge mismatch for question {spec.question!r}: "
+            f"expected {spec.expected!r}, got {answer!r}. "
             f"Response: {text!r}"
         )
 
 
-def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
-    """Convert YAML turn format to OpenAI chat message format.
+def _build_openai_turns(yaml_turns: list[Turn]) -> list[dict]:
+    """Convert scripted turns to OpenAI chat message format.
 
     Handles multi-turn probes with assistant tool_calls and tool results.
+    Every turn reaches here already validated, so an unrecognised role cannot
+    arrive — it used to be dropped in silence, removing a scripted turn from
+    the conversation the probe believed it was sending.
     """
     messages: list[dict] = []
     # Track tool_call_ids for matching tool responses
     _call_counter = 0
 
     for turn in yaml_turns:
-        role = turn["role"]
+        role = turn.role
 
         if role == "user":
-            messages.append({"role": "user", "content": turn["content"]})
+            messages.append({"role": "user", "content": turn.content})
 
         elif role == "assistant":
-            msg: dict = {"role": "assistant", "content": turn.get("content")}
-            if "tool_calls" in turn and turn["tool_calls"]:
+            msg: dict = {"role": "assistant", "content": turn.content}
+            if turn.tool_calls:
                 msg["tool_calls"] = []
-                for tc in turn["tool_calls"]:
+                for tc in turn.tool_calls:
                     _call_counter += 1
                     msg["tool_calls"].append(
                         {
                             "id": f"call_{_call_counter}",
                             "type": "function",
                             "function": {
-                                "name": tc["name"],
-                                "arguments": tc.get("arguments", "{}"),
+                                "name": tc.name,
+                                "arguments": tc.arguments,
                             },
                         }
                     )
@@ -303,7 +294,7 @@ def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
 
         elif role == "tool":
             # Find the matching tool_call_id from the previous assistant message
-            tool_name = turn.get("tool_call_name", "")
+            tool_name = turn.tool_call_name
             call_id = None
             # Walk backward to find the assistant message with this tool call
             for prev in reversed(messages):
@@ -318,7 +309,7 @@ def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
                 {
                     "role": "tool",
                     "tool_call_id": call_id or f"call_{_call_counter}",
-                    "content": turn["content"],
+                    "content": turn.content,
                 }
             )
 
@@ -329,7 +320,7 @@ def _build_openai_turns(yaml_turns: list[dict]) -> list[dict]:
 
 
 async def _run_turn_decisions_single(
-    probe: dict[str, Any],
+    probe: Probe,
     system_prompt: str,
     all_tools: list,
 ) -> None:
@@ -338,7 +329,7 @@ async def _run_turn_decisions_single(
     Extracted from ``run_turn_decisions_test`` so the multi-sample wrapper can
     invoke it per sample and aggregate outcomes.
     """
-    turns = _build_openai_turns(probe["turns"])
+    turns = _build_openai_turns(probe.turns)
 
     response = await run_turn_decisions(
         system_prompt=system_prompt,
@@ -350,12 +341,12 @@ async def _run_turn_decisions_single(
     assert_no_forbidden_tools(response.tool_calls, probe)
     assert_expected_tool_arguments(response.tool_calls, probe)
 
-    if not probe.get("expected_tools"):
+    if not probe.expected_tools:
         # `forbidden_tools` means the probe constrains WHICH tool must not be
         # called, not that the model must call nothing — the ban was already
         # asserted above, and any other tool use is legitimate, so the
         # call-nothing assertion is skipped.
-        if not probe.get("forbidden_tools"):
+        if not probe.forbidden_tools:
             assert not response.tool_calls, (
                 f"Expected no tool calls but got: "
                 f"{[(tc.name, tc.arguments) for tc in response.tool_calls]}"
@@ -366,23 +357,28 @@ async def _run_turn_decisions_single(
     await _run_response_assertions(probe, response.text)
 
 
-def _resolve_sample_config(probe: dict[str, Any]) -> tuple[int, int]:
+def _resolve_sample_config(probe: Probe) -> tuple[int, int]:
     """Read samples + pass_threshold from probe YAML or env.
 
     Probe YAML keys win over env. Env var defaults: PROBE_SAMPLES=1,
     PROBE_PASS_THRESHOLD = samples (strict — all samples must pass).
     """
-    samples = int(probe.get("samples", os.getenv("PROBE_SAMPLES", "1")))
-    if samples < 1:
-        samples = 1
-    raw_threshold = probe.get("pass_threshold", os.getenv("PROBE_PASS_THRESHOLD"))
-    threshold = int(raw_threshold) if raw_threshold is not None else samples
-    threshold = max(1, min(threshold, samples))
-    return samples, threshold
+    samples = (
+        probe.samples
+        if probe.samples is not None
+        else int(os.getenv("PROBE_SAMPLES", "1"))
+    )
+    samples = max(1, samples)
+    if probe.pass_threshold is not None:
+        # Parse time already checked it is >= 1 and <= samples.
+        return samples, probe.pass_threshold
+    env_threshold = os.getenv("PROBE_PASS_THRESHOLD")
+    threshold = int(env_threshold) if env_threshold is not None else samples
+    return samples, max(1, min(threshold, samples))
 
 
 async def run_turn_decisions_test(
-    probe: dict[str, Any],
+    probe: Probe,
     system_prompt: str,
     all_tools: list,
 ) -> None:
@@ -403,7 +399,7 @@ async def run_turn_decisions_test(
     if reason := quarantine_reason(probe):
         pytest.skip(f"quarantined: {reason}")
 
-    if probe_tier(probe) == "observe":
+    if probe.tier == "observe":
         try:
             await _run_sampled(probe, system_prompt, all_tools)
         except AssertionError as exc:
@@ -416,7 +412,7 @@ async def run_turn_decisions_test(
 
 
 async def _run_sampled(
-    probe: dict[str, Any],
+    probe: Probe,
     system_prompt: str,
     all_tools: list,
 ) -> None:

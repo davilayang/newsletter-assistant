@@ -24,15 +24,34 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Fixed
 
-- **The `turn_decisions` loader now rejects a probe key nothing reads, instead
-  of ignoring it silently.** The runner reads each key by name and falls back to
-  a default when it is absent, so `expcted_tools:` asserted nothing while
-  reading as though it did and the probe still reported green. The sibling
-  `run_effects` loader has rejected unknown fixture keys since it was written —
-  that difference between the two was itself the trap, since an author who had
-  seen one validate reasonably assumed the other did. The error names the
-  offending probe and suggests the nearest valid key.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/loader.py`)
+- **A `turn_decisions` probe is now validated against a schema, so a fixture
+  that does not say what its author meant fails to load instead of reporting
+  green.** The runner read every field as `probe.get(key)` with a benign
+  default, which made a typo indistinguishable from absence and a wrong type
+  indistinguishable from a constraint. Four consequences, each reproduced
+  against the shipped corpus before the change:
+  - `forbidden_tools: recall` written as a bare string became `set("recall")` —
+    a set of *characters*, which no tool name can ever match. **The ban could
+    never fire**, in a gate whose purpose is banning things.
+  - `exact_match: "false"` is a non-empty string, so it read truthy and
+    silently *enabled* exact matching when the author wrote it off.
+  - `expected_tools: recall` iterated characters, failing a *correct* call with
+    `expected tool(s) ['r','e','c','a','l','l']`.
+  - `response_llm_judge[].expectedt` sits one level down, where a check on
+    top-level key names never looks, and defaulted to `"yes"` — **inverting the
+    verdict** the author asked for.
+
+  Every model forbids unknown fields and runs in pydantic strict mode, so no
+  value is coerced across a type boundary and a misspelling at any depth is an
+  error. Scripted turns are a discriminated union over `role`: an unrecognised
+  role used to be dropped while building the request, removing a turn from the
+  conversation the probe believed it was sending. Two combinations that are
+  merely *dead* rather than wrong are kept, because shipped probes rely on their
+  established meaning — `exact_match` alongside an empty `expected_tools` now
+  warns once naming the probe, and `expected_tools: []` alongside
+  `forbidden_tools` continues to mean "ban these, allow others".
+  (`packages/eval/src/eval/merge_gates/turn_decisions/loader.py`,
+  `runner.py`)
 
 ### Changed
 
