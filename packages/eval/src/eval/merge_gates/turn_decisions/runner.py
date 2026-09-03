@@ -380,6 +380,29 @@ def _resolve_sample_config(probe: dict[str, Any]) -> tuple[int, int]:
     return samples, threshold
 
 
+def probe_tier(probe: dict[str, Any]) -> str:
+    """``gate`` (default) or ``observe``.
+
+    Two things decide where a check belongs: what its failure costs, and
+    whether the check itself is trustworthy. ``gate`` is for a failure that is
+    silent and harmful, asserted deterministically — tool identity, argument
+    values, an exact forbidden string. ``observe`` is for a check that is worth
+    watching but must not block a merge, either because it reads a stochastic
+    behaviour or because it leans on an LLM judge whose verdict is not stable
+    enough to attribute a red to a change.
+
+    Defaulting to ``gate`` keeps every probe that predates this key behaving
+    exactly as it did.
+    """
+    tier = probe.get("tier", "gate")
+    if tier not in ("gate", "observe"):
+        raise ValueError(
+            f"probe {probe.get('name')!r}: tier must be 'gate' or 'observe', "
+            f"got {tier!r}"
+        )
+    return str(tier)
+
+
 async def run_turn_decisions_test(
     probe: dict[str, Any],
     system_prompt: str,
@@ -394,10 +417,32 @@ async def run_turn_decisions_test(
     + threshold are configurable per-probe via YAML keys (``samples``,
     ``pass_threshold``) or globally via ``PROBE_SAMPLES`` /
     ``PROBE_PASS_THRESHOLD`` env vars; YAML overrides env.
+
+    ``tier: observe`` runs the probe and reports its result without failing
+    the run — see `probe_tier`. ``quarantine`` still wins over it: a
+    quarantined probe does not run at all, so there is no result to report.
     """
     if reason := quarantine_reason(probe):
         pytest.skip(f"quarantined: {reason}")
 
+    if probe_tier(probe) == "observe":
+        try:
+            await _run_sampled(probe, system_prompt, all_tools)
+        except AssertionError as exc:
+            # Imperative xfail: reported in the summary as an expected failure,
+            # so the result stays visible while the run stays green.
+            pytest.xfail(f"observe tier, not gating: {exc}")
+        return
+
+    await _run_sampled(probe, system_prompt, all_tools)
+
+
+async def _run_sampled(
+    probe: dict[str, Any],
+    system_prompt: str,
+    all_tools: list,
+) -> None:
+    """Run the probe once, or ``samples`` times against ``pass_threshold``."""
     samples, threshold = _resolve_sample_config(probe)
     if samples == 1:
         try:

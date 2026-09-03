@@ -7,6 +7,33 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **A `turn_decisions` probe can now declare `tier: observe` — it runs and
+  reports, but does not fail the merge gate.** Some checks are worth watching
+  and cannot be trusted to block: a check reading a behaviour that fires ~80% of
+  the time flakes about one run in five, and one leaning on an LLM judge can
+  flip verdict on identical text depending on what surrounds it. Both were
+  previously forced into a binary — gate the merge, or `quarantine` and not run
+  at all — so `quarantine` had absorbed three unrelated fates (*this check is
+  broken*, *this input is stale*, *this behaviour is not gateable*) and a reader
+  could not tell them apart. `tier` defaults to `gate`, so every probe that
+  predates it is unchanged; `quarantine` still wins over it, since a probe that
+  does not run has no result to report.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/runner.py`)
+
+### Fixed
+
+- **The `turn_decisions` loader now rejects a probe key nothing reads, instead
+  of ignoring it silently.** The runner reads each key by name and falls back to
+  a default when it is absent, so `expcted_tools:` asserted nothing while
+  reading as though it did and the probe still reported green. The sibling
+  `run_effects` loader has rejected unknown fixture keys since it was written —
+  that difference between the two was itself the trap, since an author who had
+  seen one validate reasonably assumed the other did. The error names the
+  offending probe and suggests the nearest valid key.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/loader.py`)
+
 ### Changed
 
 - **The voice agent now steers by the sections kp's reshaped narrative actually

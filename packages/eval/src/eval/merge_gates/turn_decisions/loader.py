@@ -8,6 +8,7 @@ message).
 """
 
 import copy
+import difflib
 
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,54 @@ from typing import Any
 import yaml
 
 _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+
+PROBE_KEYS = frozenset(
+    {
+        "name",
+        "dimension",
+        "description",
+        "turns",
+        "variations",
+        "quarantine",
+        "expected_tools",
+        "exact_match",
+        "forbidden_tools",
+        "expected_tool_arguments",
+        "response_must_contain_any",
+        "response_must_not_contain",
+        "response_llm_judge",
+        "samples",
+        "pass_threshold",
+        "tier",
+    }
+)
+"""Every key a probe may declare — the ones `runner.py` reads by name, plus
+`dimension` and `description`, which are documentation for the reader.
+
+Keep in step with the `probe.get(...)` calls in `runner.py`. The runner reads
+each key by name and falls back to a default when it is absent, so a
+misspelled key asserts nothing while reading as though it does, and the probe
+still reports green. `run_effects/loader.py` has rejected unknown fixture keys
+since it was written; the two loaders now agree, and that difference between
+them was itself the trap — an author who had seen one loader validate
+reasonably assumed the other did too."""
+
+
+def _reject_unknown_keys(probe: dict[str, Any], source: Path) -> None:
+    unknown = set(probe) - PROBE_KEYS
+    if not unknown:
+        return
+    hints = []
+    for key in sorted(unknown):
+        near = difflib.get_close_matches(key, PROBE_KEYS, n=1)
+        hints.append(f"{key!r}" + (f" (did you mean {near[0]!r}?)" if near else ""))
+    raise ValueError(
+        f"{source.name}: probe {probe.get('name')!r} declares unknown key(s) "
+        f"{', '.join(hints)}. Nothing reads them, so the constraint you meant to "
+        f"write is not applied and the probe still reports green. "
+        f"Known: {sorted(PROBE_KEYS)}."
+    )
 
 
 def load_probes(fixtures_dir: Path | str | None = None) -> list[dict[str, Any]]:
@@ -27,7 +76,10 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[dict[str, Any]]:
 
     raw: list[dict[str, Any]] = []
     for yaml_file in sorted(base.glob("*.yaml")):
-        raw.extend(yaml.safe_load(yaml_file.read_text()) or [])
+        loaded = yaml.safe_load(yaml_file.read_text()) or []
+        for probe in loaded:
+            _reject_unknown_keys(probe, yaml_file)
+        raw.extend(loaded)
 
     expanded: list[dict[str, Any]] = []
 
