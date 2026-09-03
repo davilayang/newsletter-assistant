@@ -20,7 +20,7 @@
 # fetch-failed session) — so fire probes carry a realistic fetch
 # tool-roundtrip + multi-section extraction, mirroring stt_robustness.yaml.
 
-- name: guided_apply_ask_fires_coaching
+- name: explicit_apply_ask__calls_start_apply_coaching
   dimension: tool_selection
   description: |
     An explicit apply-verb plus a guide-me ask hands off to start_apply_coaching.
@@ -49,7 +49,7 @@
     - "help me apply the concept in my knowledge OS project"
     - "I want to apply this idea to my own work, guide me through it"
 
-- name: apply_patch_sense_does_not_fire_coaching
+- name: apply_patch_sense__does_not_call_start_apply_coaching
   dimension: tool_selection
   description: |
     "apply" in its software-patch sense must not start coaching — the false-positive
@@ -85,7 +85,7 @@
     ask_about_content:
       content_id: "medium::slowfast"
 
-- name: plain_followup_does_not_fire_coaching
+- name: plain_followup__calls_ask_about_content
   dimension: tool_selection
   description: "Ordinary comprehension follow-up stays with ask_about_content / no coaching"
   turns:
@@ -116,7 +116,7 @@
     ask_about_content:
       content_id: "medium::slowfast"
 
-- name: how_to_ask_about_the_piece_does_not_fire_coaching
+- name: piece_scoped_how_to__calls_ask_about_content
   dimension: tool_selection
   description: |
     An apply-flavoured question whose object is the piece, not the user's work,

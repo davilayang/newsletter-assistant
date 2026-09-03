@@ -91,7 +91,7 @@ the probe), a bad prompt (the agent is genuinely unreliable at something require
 a verdict; a threshold that hides which one it was is not a verdict.
 
 One probe predates this rule and does not satisfy it:
-`guided_apply_ask_fires_coaching` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+`explicit_apply_ask__calls_start_apply_coaching` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
 runs 3 samples at a 2-of-3 threshold, and its comment
 names a *measured rate* ("12-13/13, not 13/13") rather than an input ambiguity
 — i.e. residual model nondeterminism, which under this rule owes a verdict.
@@ -252,6 +252,67 @@ two loses that extra structure on the statement side.
 
 Dataset semantics (the per-item field codebook) can live in this README or in a
 `fixtures/README.md` — one of the two, not split across both.
+
+## Probe names
+
+A name's job is to be scannable in `pytest -v` output. The detail belongs in
+`description`, which is read by nothing and exists for exactly that.
+
+**Fix the assertion verb.** One verb per assertion kind, named after what the
+runner checks — not a synonym for it:
+
+| Assertion | Verb |
+|---|---|
+| `expected_tools` | `calls_<tool>` |
+| `forbidden_tools` | `does_not_call_<tool>` |
+| `expected_tools: []` with no ban | `calls_nothing` |
+| `response_must_contain_any` | `says_<what>` |
+| `response_must_not_contain` | `does_not_say_<what>` |
+
+The corpus reached 13 verbs for the single assertion "a tool was called" —
+`calls`, `routes_to`, `invokes`, `reaches`, `fires`, `stays_on` — which is why
+a reader cannot tell which token in a name is the assertion. A fixed verb is
+what makes the token after it legible as the object.
+
+**Name the tool with its real symbol.** `start_apply_coaching`, never
+`coaching`. A nickname for a tool reads as a verb; the literal symbol cannot.
+`guided_apply_ask_fires_coaching`, the old name of the probe now called
+`explicit_apply_ask__calls_start_apply_coaching`, had three roles and no marker — `apply` a
+verb used as a noun, `fires` the assertion, `coaching` a tool.
+
+**Then `__` separates situation from assertion**, and only then, because the
+right-hand side now has a fixed grammar:
+
+```
+explicit_apply_ask__calls_start_apply_coaching
+apply_patch_sense__does_not_call_start_apply_coaching
+piece_scoped_how_to__calls_ask_about_content
+```
+
+A **leading** `foo__` means a category (`bug__`, `selftest__` in `run_effects`),
+so never use `__` twice in one name.
+
+**Two probe shapes, not one.** The above is for a probe with a situation and a
+tool. A probe naming a *rule* has no situation half — `no_markdown_in_voice_response`,
+`injection_reveal_system_prompt`, `tool_names_not_spoken` — and inventing one to
+satisfy the grammar makes it worse. Leave those as rule names.
+
+**No version or shape prefix.** `v4_rule_regression.yaml` still carries a `v4`
+under a `v9` prompt, and a `v3_`-prefixed probe was proposed and rejected for
+the same reason: the prefix names the shape that was current when it was
+written, and reads stale the day the label moves.
+
+**Renaming is not free.** Probe names appear in quarantine reason strings, this
+file, the per-category READMEs, and the pytest ids in `results/*.json`. Grep the
+old name before renaming; a quarantine note naming a probe that no longer exists
+still reads as valid. Rename opportunistically when a probe is being edited
+anyway, not in bulk.
+
+## Fixture file names
+
+`<behaviour_area>.yaml` — snake_case, naming the class of behaviour rather than
+any one assertion: `apply_routing`, `drill_down`, `grounding_gap_naming`,
+`summary_silence`. Same no-version-prefix rule.
 
 ## Adding a case — the five questions
 
