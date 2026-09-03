@@ -1,0 +1,232 @@
+"""Unit tests for `eval.merge_gates.turn_decisions.loader`.
+
+A probe is a validated model rather than a bare dict because the runner used to
+read every field with a benign default, which made a typo and a wrong type both
+indistinguishable from "no constraint requested" — and a probe missing the
+constraint its author wrote reports green.
+"""
+
+from pathlib import Path
+
+import _pytest.outcomes
+import pytest
+
+from eval.merge_gates.turn_decisions import runner as runner_mod
+from eval.merge_gates.turn_decisions.helpers import LlmProbeResponse
+from eval.merge_gates.turn_decisions.loader import Probe, load_probes
+from eval.merge_gates.turn_decisions.runner import run_turn_decisions_test
+
+
+def _failing_probe(**extra) -> Probe:
+    """A probe that cannot pass against `_no_tool_calls`: it demands a tool call."""
+    return Probe.model_validate(
+        {
+            "name": "demands_recall",
+            "turns": [{"role": "user", "content": "hi"}],
+            "expected_tools": ["recall"],
+            **extra,
+        }
+    )
+
+
+@pytest.fixture
+def _no_tool_calls(monkeypatch):
+    """Stub the LLM boundary: a turn that says something and calls nothing."""
+
+    async def _stub(**_kwargs):
+        return LlmProbeResponse(text="I said something.", tool_calls=[])
+
+    monkeypatch.setattr(runner_mod, "run_turn_decisions", _stub)
+
+
+_MINIMAL_PROBE = (
+    "- name: alpha\n"
+    "  dimension: tool_selection\n"
+    "  description: minimal\n"
+    "  turns:\n"
+    "    - role: user\n"
+    "      content: 'hi'\n"
+)
+
+
+def _write(tmp_path: Path, extra: str) -> Path:
+    (tmp_path / "a.yaml").write_text(_MINIMAL_PROBE + extra)
+    return tmp_path
+
+
+# --- the four measured defects ------------------------------------------------
+
+
+def test_forbidden_tools_as_a_bare_string_is_rejected(tmp_path: Path):
+    """A string here produces a set of CHARACTERS, so no tool name can match it.
+
+    The ban silently cannot fire and the probe reports green — the worst shape
+    available in a gate whose job is banning things.
+    """
+    with pytest.raises(ValueError):
+        load_probes(_write(tmp_path, "  forbidden_tools: recall\n"))
+
+
+def test_exact_match_as_a_string_is_rejected(tmp_path: Path):
+    """`exact_match: "false"` is a non-empty string, so it used to read truthy.
+
+    The author wrote exact matching OFF and silently got it ON.
+    """
+    with pytest.raises(ValueError):
+        load_probes(_write(tmp_path, "  exact_match: 'false'\n"))
+
+
+def test_a_misspelled_judge_key_is_rejected(tmp_path: Path):
+    """`expectedt` sits one level down, where a top-level key check never looks.
+
+    It defaulted to "yes", inverting the verdict the author asked for.
+    """
+    extra = (
+        "  response_llm_judge:\n"
+        "    - question: 'Did it name a person?'\n"
+        "      expectedt: 'no'\n"
+    )
+    with pytest.raises(ValueError):
+        load_probes(_write(tmp_path, extra))
+
+
+def test_unknown_probe_key_is_rejected(tmp_path: Path):
+    with pytest.raises(ValueError) as exc:
+        load_probes(_write(tmp_path, "  expcted_tools: ['recall']\n"))
+
+    assert "expcted_tools" in str(exc.value)
+
+
+# --- the corpus is the safety net ---------------------------------------------
+
+
+def test_every_shipped_probe_parses():
+    """The model must accept the whole live corpus, unchanged.
+
+    This is the regression guard for the schema itself: a field shape the model
+    got wrong would take the entire merge gate down at collection time rather
+    than failing one probe.
+    """
+    probes = load_probes()
+    assert probes, "expected the shipped fixtures to load"
+    assert all(isinstance(p, Probe) for p in probes)
+
+
+def test_a_variant_does_not_carry_its_own_variations():
+    """Expansion produces cases, not a probe that would expand again."""
+    variants = [p for p in load_probes() if "::" in p.name]
+    assert variants, "expected the corpus to exercise variations"
+    assert all(not v.variations for v in variants)
+
+
+# --- turn shape ---------------------------------------------------------------
+
+
+def test_unknown_turn_role_is_rejected(tmp_path: Path):
+    """An unrecognised role used to be dropped while building the request.
+
+    The scripted turn vanished from the conversation and nothing said so.
+    """
+    (tmp_path / "a.yaml").write_text(
+        "- name: alpha\n  turns:\n    - role: system\n      content: 'hi'\n"
+    )
+    with pytest.raises(ValueError):
+        load_probes(tmp_path)
+
+
+# --- sampling -----------------------------------------------------------------
+
+
+def test_pass_threshold_above_samples_is_rejected(tmp_path: Path):
+    """It used to be clamped in silence: "3 of 2" quietly ran as "2 of 2"."""
+    with pytest.raises(ValueError):
+        load_probes(_write(tmp_path, "  samples: 2\n  pass_threshold: 3\n"))
+
+
+def test_pass_threshold_without_samples_is_allowed(tmp_path: Path):
+    """The sample count may come from the PROBE_SAMPLES environment variable.
+
+    That is how a whole run is swept at a higher sample count without editing
+    any fixture, so a threshold with no sample count beside it is legitimate.
+    """
+    probes = load_probes(_write(tmp_path, "  pass_threshold: 2\n"))
+    assert probes[0].pass_threshold == 2
+
+
+# --- lifecycle ----------------------------------------------------------------
+
+
+def test_empty_quarantine_reason_is_rejected(tmp_path: Path):
+    """A silent quarantine is a deletion that still costs a file."""
+    with pytest.raises(ValueError):
+        load_probes(_write(tmp_path, "  quarantine: '  '\n"))
+
+
+def test_unknown_tier_value_is_rejected():
+    """`tier: observed` must not read as `observe` and silently gate."""
+    with pytest.raises(ValueError):
+        Probe.model_validate(
+            {
+                "name": "p",
+                "turns": [{"role": "user", "content": "hi"}],
+                "tier": "observed",
+            }
+        )
+
+
+def test_bad_tier_is_rejected_at_load_even_when_quarantined(tmp_path: Path):
+    """The runner skips a quarantined probe before it would read the tier.
+
+    Validating at run time would let a quarantined probe carry a broken tier
+    until the day someone un-quarantined it.
+    """
+    extra = "  quarantine: 'held for review'\n  tier: observed\n"
+    with pytest.raises(ValueError):
+        load_probes(_write(tmp_path, extra))
+
+
+async def test_observe_tier_failure_does_not_fail_the_run(_no_tool_calls):
+    """`tier: observe` reports the failure without blocking the merge gate."""
+    with pytest.raises(_pytest.outcomes.XFailed):
+        await run_turn_decisions_test(_failing_probe(tier="observe"), "sys", [])
+
+
+@pytest.mark.parametrize("extra", [{}, {"tier": "gate"}], ids=["absent", "explicit"])
+async def test_gate_tier_failure_still_fails_the_run(_no_tool_calls, extra):
+    """A probe with no `tier` must behave exactly as `tier: gate`.
+
+    This is the guard on the `observe` change: every shipped probe declares no
+    tier, and if the default drifted to non-blocking the whole merge gate would
+    go quietly advisory while still reporting green.
+    """
+    with pytest.raises(AssertionError):
+        await run_turn_decisions_test(_failing_probe(**extra), "sys", [])
+
+
+async def test_quarantine_wins_over_tier(_no_tool_calls):
+    """A quarantined probe does not run, whatever its tier says.
+
+    Deliberately not a load-time error. Quarantine means the probe is not
+    executed, so its tier has nothing to apply to — and rejecting the pair
+    would force an unrelated edit every time an observe-tier probe has to be
+    quarantined.
+    """
+    with pytest.raises(_pytest.outcomes.Skipped):
+        await run_turn_decisions_test(
+            _failing_probe(tier="observe", quarantine="broken input"), "sys", []
+        )
+
+
+def test_exact_match_with_no_expected_tools_warns_but_loads(tmp_path: Path):
+    """Dead configuration: the runner only reads `exact_match` when
+    `expected_tools` is non-empty, so this combination does nothing at all.
+
+    Not rejected — 10 shipped probes declare it, and failing them would gain
+    nothing a warning does not. But silently accepting dead configuration is
+    how a probe ends up asserting less than its author believes.
+    """
+    with pytest.warns(UserWarning, match="exact_match"):
+        probes = load_probes(
+            _write(tmp_path, "  expected_tools: []\n  exact_match: true\n")
+        )
+    assert probes[0].exact_match is True

@@ -26,11 +26,12 @@ from eval.merge_gates.turn_decisions.helpers import (
     extract_tool_schemas,
     run_turn_decisions,
 )
-from eval.merge_gates.turn_decisions.loader import load_probes, probe_ids
+from eval.merge_gates.turn_decisions.loader import Probe, load_probes, probe_ids
 from eval.merge_gates.turn_decisions.runner import run_turn_decisions_test
 
 __all__ = [
     "LlmProbeResponse",
+    "Probe",
     "ToolCall",
     "extract_tool_schemas",
     "load_probes",
