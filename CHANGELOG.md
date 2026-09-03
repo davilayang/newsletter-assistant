@@ -38,8 +38,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   prompt forbids.
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
-### Changed
-
 - **The voice agent now steers by the sections kp's reshaped narrative actually
   carries, and no longer leads from two that a cached extraction never has.**
   `v9.md` leads from `Delivery beats` with `Load bearing claims` as the queue
