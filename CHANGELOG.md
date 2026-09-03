@@ -7,6 +7,37 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **A probe covering the apply-vs-drill-down routing boundary**, reproducing a
+  production misroute: the user asked to hear more about a technique the piece
+  described and how it was set up, and the agent handed the conversation to the
+  apply-coaching sub-agent for several turns instead of answering from the
+  source. The two existing no-fire probes miss this case from opposite sides —
+  one uses "apply" in its software-patch sense, the other carries no apply
+  flavour at all — so nothing covered a request that sounds like an
+  implementation ask but whose subject is the article rather than the user's own
+  project. Asserted on tool identity and argument values, with no LLM judge.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+
+### Changed
+
+- **Ten `turn_decisions` probes now feed the extraction shape production is
+  about to emit, instead of a hand-written summary of the previous one.** Each
+  scripted tool result carries a real `narrative_v3` row rendered through
+  production's own renderer, so section headers, parenthesised entry counts and
+  numbering match the wire byte for byte; the probes' assertions are unchanged
+  except where they named a person the new article does not have. The old
+  scenery was not testing anything about extraction shape — it was backdrop for
+  rules like "never speak a tool name aloud" that survive the reshape untouched
+  — so parking these probes would have dropped live coverage of rules the agent
+  still has. `extraction_usage_leads_with_whats_new` is the exception and is now
+  marked for deletion rather than repair: both of its assertions test rules the
+  prompt has since dropped, and its own earlier note calling one half "still
+  valid" is now the trap, since that half requires a closing shape the current
+  prompt forbids.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
 ### Changed
 
 - **The voice agent now steers by the sections kp's reshaped narrative actually
