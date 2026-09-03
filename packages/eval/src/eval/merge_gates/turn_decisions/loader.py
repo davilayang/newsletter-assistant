@@ -1,29 +1,11 @@
-"""LLM-probe YAML loader and the schema a probe is validated against.
+"""LLM-probe YAML loader, and the schema a probe is validated against.
 
-Probes are defined as YAML files (one or more probes per file) under
-``packages/eval/src/eval/merge_gates/turn_decisions/fixtures/``. Each YAML entry
-becomes one parametrised test case; entries with a ``variations`` list expand
-into N+1 cases (the base turns plus one per variation, replacing the last user
-message).
+Probes live in ``fixtures/*.yaml``, one or more per file. Each becomes a
+parametrised test case; a ``variations`` list expands into N+1 cases, the base
+turns plus one per variation replacing the last user message.
 
-**Why a schema rather than a dict.** These probes gate merges. The runner used
-to read every field as ``probe.get(key)`` with a benign default, which made
-absence indistinguishable from a typo and a wrong type indistinguishable from a
-constraint. Four consequences, all measured against the shipped corpus:
-
-* ``forbidden_tools: recall`` written as a bare string became ``set("recall")``
-  — a set of *characters*, which no tool name can ever match. The ban could not
-  fire and the probe reported green.
-* ``exact_match: "false"`` is a non-empty string, so it read as truthy and
-  silently *enabled* exact matching when the author wrote it to be off.
-* ``expected_tools: recall`` iterated characters, so a *correct* call failed
-  with ``expected tool(s) ['r','e','c','a','l','l']``.
-* ``response_llm_judge[].expectedt`` sat one level down, where a top-level key
-  check never looked, and silently read as ``"yes"`` — inverting the verdict the
-  author asked for.
-
-Parsing now either yields a valid probe or raises. Every model forbids unknown
-fields and runs in strict mode, so no value is coerced across a type boundary.
+These probes gate merges, so parsing either yields a valid probe or raises. A
+misspelled key or a wrong type must not read as "no constraint requested".
 """
 
 import warnings
@@ -38,17 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 _WARNED: set[str] = set()
-"""Probe names already warned about, so an advisory is emitted once per
-process rather than once per `load_probes` call across every test module."""
+"""Probe names already warned about — many test modules re-load the corpus."""
 
 _STRICT = ConfigDict(extra="forbid", strict=True)
-"""Applied to every model below.
-
-``extra="forbid"`` is what catches a misspelled key at any depth. ``strict``
-is what catches a wrong type: without it pydantic would coerce ``"false"`` to
-``True`` and a bare string into a one-element list, which is the whole class of
-defect this schema exists to remove.
-"""
+"""``extra="forbid"`` catches a misspelled key at any depth; ``strict`` stops a
+wrong type being coerced across the boundary (``"false"`` to ``True``, a bare
+string to a one-element list)."""
 
 
 class ToolCallSpec(BaseModel):
@@ -86,12 +63,8 @@ class ToolTurn(BaseModel):
 
 
 Turn = Annotated[UserTurn | AssistantTurn | ToolTurn, Field(discriminator="role")]
-"""A scripted conversation turn.
-
-Discriminated on ``role`` so an unrecognised role is a parse error. It used to
-be dropped silently while building the request, which removed a scripted turn
-from the conversation the probe believed it was sending.
-"""
+"""A scripted conversation turn. Discriminated on ``role``, so an unrecognised
+role is a parse error rather than a turn silently dropped from the request."""
 
 
 class JudgeSpec(BaseModel):
@@ -105,13 +78,8 @@ class JudgeSpec(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _normalise_expected(cls, data: Any) -> Any:
-        """Map YAML's bare ``yes``/``no`` to the judge's vocabulary.
-
-        YAML 1.1 parses an unquoted ``yes`` as the boolean ``True``, so the
-        author who writes the answer the way the question reads gets a bool.
-        Normalising here rather than at assertion time keeps the runner
-        comparing two strings that are already in the same vocabulary.
-        """
+        """YAML parses an unquoted ``yes`` as ``True``; map it back so the runner
+        compares two strings in one vocabulary."""
         if isinstance(data, dict) and isinstance(data.get("expected"), bool):
             data = {**data, "expected": "yes" if data["expected"] else "no"}
         return data
@@ -133,11 +101,9 @@ class Probe(BaseModel):
     variations: list[str] = Field(default_factory=list)
 
     # --- tool assertions ---
-    # Absent and empty mean the same thing, as they always have: the runner
-    # treats a falsy `expected_tools` as "assert no tool call" — but only when
-    # `forbidden_tools` is empty. With a ban declared, the ban IS the
-    # constraint and any other call is legitimate; three shipped probes rely on
-    # that, banning `ask_about_content` while leaving other calls free.
+    # Empty `expected_tools` asserts "no tool call" — but only when
+    # `forbidden_tools` is also empty. With a ban declared, the ban is the
+    # constraint and other calls are legitimate; three shipped probes rely on it.
     expected_tools: list[str] = Field(default_factory=list)
     exact_match: bool = False
     forbidden_tools: list[str] = Field(default_factory=list)
@@ -149,40 +115,24 @@ class Probe(BaseModel):
     response_llm_judge: list[JudgeSpec] = Field(default_factory=list)
 
     # --- stability ---
-    # None means "not declared", which is distinct from a declared 1: the
-    # runner falls back to the PROBE_SAMPLES / PROBE_PASS_THRESHOLD env vars
-    # only when the probe is silent.
+    # None means "not declared", distinct from a declared 1: the runner falls
+    # back to PROBE_SAMPLES / PROBE_PASS_THRESHOLD only when the probe is silent.
     samples: int | None = Field(default=None, ge=1)
     pass_threshold: int | None = Field(default=None, ge=1)
 
     # --- lifecycle ---
     quarantine: str | None = None
     tier: Literal["gate", "observe"] = "gate"
-    """``gate`` (default) or ``observe``.
-
-    Two things decide where a check belongs: what its failure costs, and
-    whether the check itself is trustworthy. ``gate`` is for a failure that is
-    silent and harmful, asserted deterministically — tool identity, argument
-    values, an exact forbidden string. ``observe`` is for a check worth watching
-    that must not block a merge, either because it reads a stochastic behaviour
-    or because it leans on an LLM judge whose verdict is not stable enough to
-    attribute a red to a change.
-
-    Validated here rather than in the runner: the runner skips a quarantined
-    probe before it would read the tier, so a run-time check would let a
-    quarantined probe carry a broken tier until the day someone un-quarantined
-    it. Defaulting to ``gate`` keeps every probe written before this key
-    behaving exactly as it did.
-    """
+    """``gate`` blocks a merge; ``observe`` runs and reports without blocking —
+    for a check that is worth watching but too stochastic or judge-dependent to
+    attribute a red to a change. Validated here, not in the runner, which skips
+    a quarantined probe before it would read the tier. Defaults to ``gate`` so
+    probes predating this key are unchanged."""
 
     @model_validator(mode="after")
     def _check_quarantine_reason(self) -> "Probe":
-        """A quarantine must say why.
-
-        A silent quarantine is a deletion that still costs a file: the scenario
-        stays in the corpus, stops running, and nothing records what would have
-        to change for it to come back.
-        """
+        """A quarantine must say why — otherwise it is a deletion that still costs
+        a file, with no record of what would bring the probe back."""
         if self.quarantine is not None and not self.quarantine.strip():
             raise ValueError(
                 f"probe {self.name!r}: quarantine must be a non-empty reason string"
@@ -191,24 +141,15 @@ class Probe(BaseModel):
 
     @model_validator(mode="after")
     def _warn_on_dead_exact_match(self) -> "Probe":
-        """`exact_match` does nothing when no tools are expected.
-
-        The runner consults it only after finding `expected_tools` non-empty;
-        with an empty list the probe takes the "called nothing" path instead
-        and never reads the flag. Warned rather than rejected because ten
-        shipped probes declare the pair and failing them would gain nothing
-        this does not — but dead configuration that loads in silence is how a
-        probe ends up asserting less than its author believes it does.
-        """
+        """`exact_match` is never read when `expected_tools` is empty: the probe
+        takes the "called nothing" path instead. Warned, not rejected, because
+        ten shipped probes declare the pair."""
         if self.exact_match and not self.expected_tools and self.name not in _WARNED:
-            # Once per probe name per process. The corpus is re-loaded by many
-            # test modules, and the same advisory repeated hundreds of times is
-            # noise that buries the signal it exists to give.
+            # Once per probe per process; the corpus is re-loaded many times.
             _WARNED.add(self.name)
             warnings.warn(
-                f"probe {self.name!r}: exact_match has no effect when "
-                f"expected_tools is empty — the probe asserts that no tool was "
-                f"called, and exact_match is never read on that path",
+                f"probe {self.name!r}: exact_match has no effect with an empty "
+                f"expected_tools — that path asserts no tool was called",
                 UserWarning,
                 stacklevel=2,
             )
@@ -216,17 +157,9 @@ class Probe(BaseModel):
 
     @model_validator(mode="after")
     def _check_sampling(self) -> "Probe":
-        """A declared threshold must be reachable within the declared samples.
-
-        It was previously clamped in silence: a probe declaring "3 of 2 must
-        pass" ran as "2 of 2" and its author was never told the bar had been
-        lowered.
-
-        Only checked when the probe declares both. A ``pass_threshold`` with no
-        ``samples`` beside it is legitimate — the sample count then comes from
-        the ``PROBE_SAMPLES`` environment variable, which is how a whole run is
-        swept at a higher sample count without editing any fixture.
-        """
+        """A declared threshold must be reachable — "3 of 2" was previously clamped
+        to "2 of 2" in silence. Only checked when both are declared: a bare
+        ``pass_threshold`` takes its sample count from ``PROBE_SAMPLES``."""
         if self.pass_threshold is None or self.samples is None:
             return self
         if self.pass_threshold > self.samples:
