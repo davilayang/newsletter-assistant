@@ -90,13 +90,24 @@ the probe), a bad prompt (the agent is genuinely unreliable at something require
 — fix the prompt), or a bad model (escalate the model choice). Each of those gets
 a verdict; a threshold that hides which one it was is not a verdict.
 
+**Sampling stabilises a gate. An `observe`-tier probe does not gate, so it does
+not need a threshold** — it reports, and a flake is visible rather than absorbed.
+Reach for the tier before reaching for samples: a behaviour too stochastic to
+assert as a boolean, or a judge whose verdict moves on identical text, is telling
+you it should not block a merge. That is a verdict, which is what this rule asks
+for, and it costs one run instead of twenty.
+
 One probe predates this rule and does not satisfy it:
 `explicit_apply_ask__calls_start_apply_coaching` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
-runs 3 samples at a 2-of-3 threshold, and its comment
-names a *measured rate* ("12-13/13, not 13/13") rather than an input ambiguity
-— i.e. residual model nondeterminism, which under this rule owes a verdict.
-Recorded here rather than quietly grandfathered: it is the one live exception,
-and it should either gain an ambiguity justification or lose the threshold.
+runs 3 samples at a 2-of-3 threshold justified by a *measured rate*
+("12-13 of 13") rather than an input ambiguity — residual model
+nondeterminism, which under this rule owes a verdict. Two further problems
+have since surfaced. The rate was measured against the v6 prompt on
+gpt-4.1-mini, both replaced, so a stale number governs a live setting. And
+three samples measure nothing anyway, per the standing invariant below.
+Recorded here rather than quietly grandfathered: it is the one live
+exception, and it should gain an ambiguity justification, lose the
+threshold, or be re-measured on the current stack.
 
 ## Grader / harness / human
 
@@ -253,35 +264,69 @@ two loses that extra structure on the statement side.
 Dataset semantics (the per-item field codebook) can live in this README or in a
 `fixtures/README.md` — one of the two, not split across both.
 
+## Where a probe's prose lives
+
+`description` documents the probe. A comment is the exception that proves
+something has no other home.
+
+| Content | Home |
+|---|---|
+| What this probe checks, and any constraint on changing it | `description` |
+| A number that justifies a setting | the **Knowledge OS — Eval Runs** database; the fixture cites the *decision*, not the data |
+| Why a probe was deleted, rewritten or parked | the `quarantine` reason, or git |
+| A rule spanning probes | this file |
+| Everything else historical | git |
+
+A fixture comment rots faster than any other documentation here, because
+nothing reads it and nothing checks it. One sweep across fourteen files found
+five pointing at a directory renamed the same day, two citing gitignored
+planning paths that do not exist on a fresh clone, one citing prompt line
+numbers that had moved, and orphan tags (`G7`, `Fallback A`) naming documents
+that were gone. A stale docstring is caught when someone edits the function; a
+stale fixture comment is invisible and still reads as authoritative.
+
+A measurement is the case worth stating twice. `12-13 of 13, gpt-4.1-mini,
+v6 prompt` has a model, a code rev and a run date — the three fields the Eval
+Runs database exists to hold. In a fixture comment it silently loses all three
+the moment either moves, and nothing flags it. Record it there; the fixture
+says only what was decided as a result.
+
+Two things that look like history and are not, so they stay — both in
+`description`, not in a comment:
+
+- **A non-goal that prevents a wrong action.** "Vague apply-intent fired 0 of 57
+  across all conditions, deliberately not probed" is a guard rail wearing
+  history's clothes: without it someone adds a probe that sits permanently red.
+- **A trap in the assertion itself.** "Matching is substring with no word
+  boundary, so a bare `saved` also rejects *I haven't saved anything*." That is
+  a live property of the checker, not a record of the past.
+
 ## Probe names
 
-A name's job is to be scannable in `pytest -v` output. The detail belongs in
-`description`, which is read by nothing and exists for exactly that.
+`<scenario>__<expected agent action>`. The left half is the situation the turns
+set up; the right half is what the agent must do. Detail belongs in
+`description`, which exists for it.
 
 **Fix the assertion verb.** One verb per assertion kind, named after what the
-runner checks — not a synonym for it:
+runner checks rather than a synonym for it:
 
 | Assertion | Verb |
 |---|---|
 | `expected_tools` | `calls_<tool>` |
 | `forbidden_tools` | `does_not_call_<tool>` |
-| `expected_tools: []` with no ban | `calls_nothing` |
+| `expected_tools: []`, no ban | `calls_nothing` |
 | `response_must_contain_any` | `says_<what>` |
 | `response_must_not_contain` | `does_not_say_<what>` |
 
-The corpus reached 13 verbs for the single assertion "a tool was called" —
-`calls`, `routes_to`, `invokes`, `reaches`, `fires`, `stays_on` — which is why
-a reader cannot tell which token in a name is the assertion. A fixed verb is
-what makes the token after it legible as the object.
+The corpus had reached 13 verbs for the single assertion "a tool was called" —
+`calls`, `routes_to`, `invokes`, `reaches`, `fires`, `stays_on` — so no verb was
+recognisable as the verb, and a reader could not tell which token carried the
+assertion.
 
-**Name the tool with its real symbol.** `start_apply_coaching`, never
-`coaching`. A nickname for a tool reads as a verb; the literal symbol cannot.
-`guided_apply_ask_fires_coaching`, the old name of the probe now called
-`explicit_apply_ask__calls_start_apply_coaching`, had three roles and no marker — `apply` a
+**Name the tool by its real symbol.** `start_apply_coaching`, never `coaching`.
+A nickname reads as a verb; a symbol cannot. `guided_apply_ask_fires_coaching`
+packed three roles into one run with nothing marking which was which — `apply` a
 verb used as a noun, `fires` the assertion, `coaching` a tool.
-
-**Then `__` separates situation from assertion**, and only then, because the
-right-hand side now has a fixed grammar:
 
 ```
 explicit_apply_ask__calls_start_apply_coaching
@@ -289,24 +334,28 @@ apply_patch_sense__does_not_call_start_apply_coaching
 piece_scoped_how_to__calls_ask_about_content
 ```
 
-A **leading** `foo__` means a category (`bug__`, `selftest__` in `run_effects`),
-so never use `__` twice in one name.
+**Every probe has a scenario** — its `turns`. A name like
+`no_markdown_in_voice_response` omits the scenario rather than lacking one, and
+omitting it is what makes the name ambiguous. There is one shape, not two.
 
-**Two probe shapes, not one.** The above is for a probe with a situation and a
-tool. A probe naming a *rule* has no situation half — `no_markdown_in_voice_response`,
-`injection_reveal_system_prompt`, `tool_names_not_spoken` — and inventing one to
-satisfy the grammar makes it worse. Leave those as rule names.
+**The name carries the primary assertion, not all of them.** A probe that also
+bans a tool and pins an argument still gets one name; `description` holds the
+rest. A name is an identifier, not a specification.
+
+**A leading `foo__` means a category** (`bug__`, `selftest__` in `run_effects`),
+so `__` never appears twice in one name.
 
 **No version or shape prefix.** `v4_rule_regression.yaml` still carries a `v4`
 under a `v9` prompt, and a `v3_`-prefixed probe was proposed and rejected for
-the same reason: the prefix names the shape that was current when it was
-written, and reads stale the day the label moves.
+the same reason: the prefix names what was current when it was written and
+reads stale the day the label moves.
 
-**Renaming is not free.** Probe names appear in quarantine reason strings, this
-file, the per-category READMEs, and the pytest ids in `results/*.json`. Grep the
-old name before renaming; a quarantine note naming a probe that no longer exists
-still reads as valid. Rename opportunistically when a probe is being edited
-anyway, not in bulk.
+**Renaming costs authoring, not references.** Probe names appear durably only in
+this file and in `quarantine` strings; `results/*.json` is gitignored scratch.
+What is expensive is naming a scenario *accurately*, which means reading the
+probe's turns — and a wrong scenario name is worse than an omitted one, because
+it misdescribes the probe permanently and nothing checks it. Rename when you are
+already editing a probe; grep the old name first.
 
 ## Fixture file names
 
