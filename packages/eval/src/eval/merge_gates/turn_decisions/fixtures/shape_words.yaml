@@ -16,7 +16,7 @@
 # quote, so the specifics are available without a tool call, and
 # `expected_tools: []` keeps the turn text-only for the prose rules to grade.
 
-- name: shape_words_post_fetch_summary
+- name: post_fetch_summary_request__says_a_named_specific
   quarantine: >-
     Bans ten phrases including 'the piece' — which is the exact substitute the v4 prompt rule told 
     the model to use, so no prompt following project guidance can pass it. Its positive requirement
@@ -78,7 +78,7 @@
     - "what's it about?"
     - "tell me about it"
 
-- name: shape_words_paraphrase_followup
+- name: headline_insight_ask__says_a_named_person
   dimension: shape_words
   description: |
     Mid-conversation: the user already heard a summary and asks a follow-up

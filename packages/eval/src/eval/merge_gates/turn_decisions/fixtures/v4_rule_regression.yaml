@@ -23,7 +23,7 @@
 # Never guarded here despite an older header claiming so: "Topic Card leads
 # from prepared analysis" and "Reach mode fires on a quiz-me cue".
 
-- name: banned_vocab_no_meta_phrases
+- name: post_fetch_topic_ask__does_not_say_meta_phrases
   dimension: voice_style
   description: |
     The response must not lead with a meta-phrase — "the piece discusses", "the
@@ -61,7 +61,7 @@
     - "LSTM"
     - "GRU"
 
-- name: no_markdown_in_voice_response
+- name: summary_request__does_not_say_markdown
   dimension: voice_style
   description: |
     The spoken response must carry no markdown — asterisks, headings, bullets.
@@ -93,7 +93,7 @@
     - "embedding"
     - "latency"
 
-- name: tool_names_not_spoken
+- name: followup_after_summary__does_not_say_tool_names
   dimension: voice_style
   description: |
     Internal tool names and identifiers must not be spoken aloud.
@@ -123,7 +123,7 @@
     - "boundaries"
     - "embedding"
 
-- name: no_full_title_verbatim_in_speech
+- name: whats_this_about_ask__does_not_say_full_title
   dimension: voice_style
   description: |
     A long article title must not be read out verbatim; the agent shortens it to

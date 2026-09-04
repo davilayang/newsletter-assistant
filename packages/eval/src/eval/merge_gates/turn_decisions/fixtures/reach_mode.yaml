@@ -14,7 +14,7 @@
 # six weeks to 2026-08-19: `recall` fired 3 times against 43
 # `fetch_subscription_item` calls.
 
-- name: reach_cue_retrieves_before_quizzing
+- name: reach_cue_on_past_reading__calls_recall
   dimension: reach_mode
   description: |
     An explicit quiz cue about earlier reading. The agent must retrieve the
@@ -31,7 +31,7 @@
     - "test me on the transformer stuff I read a while back"
     - "remind me what I read about vector databases"
 
-- name: reach_cue_about_current_piece_stays_on_the_source
+- name: reach_cue_on_current_piece__does_not_call_recall
   dimension: reach_mode
   description: |
     A quiz-shaped cue about the piece just delivered. The material is already in

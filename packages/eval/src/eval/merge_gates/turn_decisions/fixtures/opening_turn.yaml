@@ -1,4 +1,4 @@
-- name: unguided_fetch_opening_hands_the_choice_back
+- name: angleless_fetch_opening__says_count_and_fork
   dimension: turn_shape
   description: |
     A fetch the user gave no angle for. v9's "After fetch > Ending a turn" makes

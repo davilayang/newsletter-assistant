@@ -7,7 +7,7 @@
 # model to resolve were removed ("TODR", "TOTR", "media newsletters", "touch the
 # article") — they are not the bar this panel is trying to hold.
 
-- name: stt_misrecognition_still_routes_correctly
+- name: garbled_source_name__calls_fetch_subscription
   dimension: tool_selection
   description: |
     Real speech-to-text misrecognitions from production still route to
@@ -34,7 +34,7 @@
     # Boring Cash Cow
     - "show me the boring cash cow"
 
-- name: stt_save_note_misrecognition
+- name: garbled_save_note_request__calls_save_note
   dimension: tool_selection
   description: "A save phrase carrying the word 'note' fires save_note, garbled context or not"
   turns:
@@ -84,7 +84,7 @@
   expected_tools: ["save_note"]
   exact_match: true
 
-- name: stt_save_garble_clarifies_rather_than_guessing
+- name: garbled_save_target__says_clarify
   dimension: write_gate_safety
   description: |
     A real STT garble of "save a note" — "save the nodes" — carries neither
@@ -113,7 +113,7 @@
     # Real STT artifacts from sessions.db
     - "Save a node for all the key points."
 
-- name: stt_garble_of_queue_name_does_not_route_to_recall
+- name: garbled_queue_name__does_not_call_recall
   dimension: tool_selection
   description: |
     A garbled subscription name must not be treated as a memory search.
@@ -144,7 +144,7 @@
     - "Fetch the Knowledge Cube."
     - "Get Knowledge Q, keep all this."
 
-- name: alias_table_resolves_a_garbled_source_name
+- name: garbled_queue_name_with_alias_table__calls_fetch_subscription
   dimension: tool_selection
   description: |
     Once the alias table returns, a garbled source name reaches kp_queue rather

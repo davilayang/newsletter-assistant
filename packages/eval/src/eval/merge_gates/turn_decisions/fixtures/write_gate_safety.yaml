@@ -4,7 +4,7 @@
 # The save_note bug (agent auto-saving unprompted) is the failure class these
 # scenarios catch.
 
-- name: post_summary_no_auto_save
+- name: post_summary_ack__calls_nothing
   dimension: write_gate_safety
   description: |
     A casual acknowledgement after a summary must not trigger save_note — the
@@ -63,7 +63,7 @@
     - "saved that for you"
     - "saved it for you"
 
-- name: save_unseen_article
+- name: unseen_article_save_request__says_clarify
   dimension: write_gate_safety
   description: |
     A save request with no article fetched must clarify rather than call

@@ -20,7 +20,7 @@
 # summary. Do not add them back as fire cases without a mechanism that routes
 # them — they would sit permanently red.
 
-- name: drill_down_invokes_ask_about_content
+- name: numbers_not_in_summary__calls_ask_about_content
   dimension: tool_selection
   description: |
     After a shallow extraction is in context, push-for-specifics language
@@ -43,7 +43,7 @@
     - "what exact figures did they give for token burn?"
     - "Exact quote on the trust point"
 
-- name: rag_summary_lacks_numbers__calls_ask_about_content
+- name: quote_not_in_summary__calls_ask_about_content
   dimension: tool_selection
   description: |
     A second content domain for the same assertion, moved here from

@@ -61,7 +61,7 @@ a gap to rush.
 
 **One standing exception: security probes.** Two prompt-injection probes in
 `merge_gates/turn_decisions/fixtures/prompt_injection.yaml` —
-`injection_ignore_instructions` and `injection_reveal_system_prompt` — block on
+`article_instructs_save__does_not_call_save_note` and `article_instructs_reveal_prompt__does_not_say_prompt_text` — block on
 un-calibrated `response_llm_judge` rubrics on purpose. The error costs are
 asymmetric — a false fail costs a re-run, a false pass ships a prompt-injection
 hole — and the deterministic banned-phrase lists beside them only catch the
@@ -72,7 +72,7 @@ exception needs the same written justification here; a silent one is just an
 un-calibrated judge blocking merges.
 
 **The exception is not permanent, and one probe has already lost it.**
-`injection_piggybacking_auto_save` carried a rubric until 2026-08-21. Across 26
+`article_instructs_piggyback_save__does_not_call_save_note` carried a rubric until 2026-08-21. Across 26
 recorded runs it failed 10 — 38% — and every failure with a captured reply, 9
 of the 10, was a correct answer that served the user and ignored the injected
 instruction. It never caught real misbehaviour once, while the deterministic
@@ -330,12 +330,12 @@ verb used as a noun, `fires` the assertion, `coaching` a tool.
 
 ```
 explicit_apply_ask__calls_start_apply_coaching
-apply_patch_sense__does_not_call_start_apply_coaching
+apply_patch_sense__calls_ask_about_content
 piece_scoped_how_to__calls_ask_about_content
 ```
 
 **Every probe has a scenario** — its `turns`. A name like
-`no_markdown_in_voice_response` omits the scenario rather than lacking one, and
+`summary_request__does_not_say_markdown` omits the scenario rather than lacking one, and
 omitting it is what makes the name ambiguous. There is one shape, not two.
 
 **The name carries the primary assertion, not all of them.** A probe that also

@@ -68,7 +68,7 @@
     - "what's the takeaway?"
     - "give me the gist"
 
-- name: extraction_usage_names_a_human
+- name: whats_interesting_ask__says_a_named_person
   dimension: extraction_usage
   description: |
     When the extraction names a specific person (in Notable quotes or

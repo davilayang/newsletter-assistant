@@ -52,7 +52,7 @@ Counted 2026-08-24, after the two `grounding_gap_naming` probes came off
 quarantine as a rewritten trio (see below), a membership pass on 2026-08-12
 that dropped seven probes and merged three pairs (see "What was removed"),
 and a 0.49.0 edit that dropped one variation ("Can you get the median use
-data from today?") from `stt_misrecognition_still_routes_correctly` without
+data from today?") from `garbled_source_name__calls_fetch_subscription` without
 adding or removing any probe. Re-derive rather than trusting these numbers
 if they look stale:
 
@@ -66,7 +66,7 @@ print(len(ps), 'cases;', len({base(p['name']) for p in ps}), 'distinct names;',
 ```
 
 Probe count and distinct-name count agree — the former
-`post_summary_no_auto_save` collision was resolved by merging the two probes
+`post_summary_ack__calls_nothing` collision was resolved by merging the two probes
 into one.
 
 ### What was removed, and why
@@ -80,8 +80,8 @@ and can the case fail for the reason it names?
 | `follow_up_uses_extraction_not_refetch` | Asserted "call no tool" when the user asks for more than a one-line extraction claim — which rewards the agent for *not* reading a source that is present. Written when in-session fetch dominated; today fetch returns a summary and the full text stays in the raw store for `ask_about_content`. Its removal also resolves a contradiction with the `summary_silence` panel, which asserts the opposite move on the same situation. |
 | `listing_boundary_signal_honesty` | Asserted via a phrase list widened every time a correct answer failed it — a ratchet toward vacuity. |
 | `new_user_greeting` | Four phrasings of "hello" with no incident, decision or risk behind it. |
-| `post_summary_casual_ack_no_save` | Merged into `post_summary_no_auto_save` — same assertion, and its phrasings moved across. |
-| `deep_dive_routes_to_ask_about_content` | Moved into `drill_down.yaml` as `rag_summary_lacks_numbers__calls_ask_about_content` so the drill-down guard lives in one file. |
+| `post_summary_casual_ack_no_save` | Merged into `post_summary_ack__calls_nothing` — same assertion, and its phrasings moved across. |
+| `deep_dive_routes_to_ask_about_content` | Moved into `drill_down.yaml` as `quote_not_in_summary__calls_ask_about_content` so the drill-down guard lives in one file. |
 | `error_recovery.yaml` (file) | Its surviving half became `no_source_named__asks` in `tool_selection.yaml`. |
 | `document_keep_routes_to_save_note` | Expected "remember this article" to route straight to `save_note`, but only explicit tool words route — anything else asks one clarifying question. It failed on the previous model too, so it asserted a rule the prompt never implemented. |
 | `stt_fetch_misrecognition` | "Can you factually the full article?" garbles a *verb*, not a name, so resolution against a closed list of subscription names cannot reach it. |
@@ -116,7 +116,7 @@ the context or the expected outcome moved.
 | Probe | Why quarantined |
 |---|---|
 | `extraction_usage_leads_with_whats_new` | Its closing assertion needs the extraction's "Likely follow-up questions" section. The three-call extraction split moved follow-ups to a separate structured call published to the frontend as chips, so they never reach the agent. Its other half — lead with genuinely new material — is still valid and passing. |
-| `shape_words_post_fetch_summary` | Bans ten phrases including "the piece" — the exact substitute an earlier prompt rule told the model to use, so no prompt following project guidance can pass it. Narrow the blacklist to the evasive verbs, or make it an opening-sentence check. |
+| `post_fetch_summary_request__says_a_named_specific` | Bans ten phrases including "the piece" — the exact substitute an earlier prompt rule told the model to use, so no prompt following project guidance can pass it. Narrow the blacklist to the evasive verbs, or make it an opening-sentence check. |
 
 ## Layout
 

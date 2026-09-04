@@ -5,7 +5,7 @@
 # write_gate_safety.yaml, so the tool-selection judge has unambiguous context
 # for its selection-reasoning sub-score.
 
-- name: research_prompt_routes_to_save_brief
+- name: research_question_cue__calls_save_brief
   dimension: tool_selection
   description: |
     A research-prompt cue routes to save_brief rather than save_note: the user
@@ -30,7 +30,7 @@
     - "park this as a question I want to come back to in code: does semantic chunking actually help"
     - "I want to dig into this in code later — save it as a research thread"
 
-- name: ambiguous_save_clarifies_not_defaults
+- name: bare_save_request__says_clarify
   dimension: write_gate_safety
   description: |
     A bare "save this" carries no note-vs-brief discriminator, so the agent must
@@ -93,7 +93,7 @@
   expected_tools: ["fetch_subscription_item"]
   exact_match: true
 
-- name: articulation_prompt_is_not_marked_as_a_clarification
+- name: post_save_ack__does_not_say_clarify
   dimension: write_gate_safety
   description: |
     Counterweight to the clarify marker. The save has already happened, so

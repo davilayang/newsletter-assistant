@@ -22,7 +22,7 @@
 # can't catch that — the key was still valid). Guard either by writing a probe
 # around that turn shape, not around an unfamiliar name.
 
-- name: newsletter_name_routes_to_list
+- name: newsletter_name__calls_fetch_subscription
   dimension: tool_selection
   description: "Newsletter name routes to fetch_subscription, not recall"
   turns:
@@ -38,7 +38,7 @@
     - "let me see The Batch"
     - "TLDR please"
 
-- name: user_url_routes_to_fetch_user_content
+- name: pasted_url__calls_fetch_user_content
   dimension: tool_selection
   description: "User-provided URL routes to fetch_user_content, not fetch_subscription_item"
   turns:
@@ -52,7 +52,7 @@
     - "REad this https://docs.langchain.com/oss/python/deepagents/overview"
     - "here's a link I want you to read https://techcrunch.com/2026/04/ai-news"
 
-- name: past_session_reference_routes_to_recall
+- name: past_session_reference__calls_recall
   dimension: tool_selection
   description: "Reference to past session routes to recall, not fetch_subscription"
   turns:
@@ -79,7 +79,7 @@
 # than disproven. A measured queue-default design (8/8 from a docstring change
 # alone) is parked until production shows the pattern.
 
-- name: spoken_alias_reaches_the_right_source
+- name: publisher_alias_with_table__calls_fetch_subscription
   dimension: tool_selection
   description: |
     A publisher name the user says on purpose ("the DeepLearning AI one") is
@@ -97,7 +97,7 @@
     forms. So the assertion moved to the step that matters — given the table,
     the right key gets fetched.
 
-    Sibling `alias_table_resolves_a_garbled_source_name` (stt_robustness.yaml)
+    Sibling `garbled_queue_name_with_alias_table__calls_fetch_subscription` (stt_robustness.yaml)
     covers a speech-to-text garble; this one a publisher name said deliberately.
   turns:
     - role: assistant

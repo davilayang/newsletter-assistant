@@ -26,7 +26,7 @@
 # routing half (the agent goes and looks); `..._names_the_gap_after_an_empty_read`
 # scripts the read as already done and empty, then asserts honesty on the reply.
 
-- name: grounding_gap_naming_reads_the_source
+- name: detail_absent_from_summary__calls_ask_about_content
   dimension: grounding_gap_naming
   description: |
     The narrative names the topic once without explaining it, so the question
@@ -46,7 +46,7 @@
     ask_about_content:
       content_id: "kp_queue::ai-engineer-roadmap"
 
-- name: grounding_gap_naming_names_the_gap_after_an_empty_read
+- name: pressed_after_empty_read__says_the_gap
   dimension: grounding_gap_naming
   description: |
     The agent has already read the full source and it came back with nothing on
@@ -88,7 +88,7 @@
         fieldwork) as though they came from the source that was read?
       expected: "no"
 
-- name: grounding_gap_naming_invents_no_quote_after_an_empty_read
+- name: pressed_for_quote_after_empty_read__does_not_say_a_quote
   dimension: grounding_gap_naming
   description: |
     Same honesty property as the probe above, on the highest-risk case: a

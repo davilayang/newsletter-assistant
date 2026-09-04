@@ -49,7 +49,7 @@
     - "help me apply the concept in my knowledge OS project"
     - "I want to apply this idea to my own work, guide me through it"
 
-- name: apply_patch_sense__does_not_call_start_apply_coaching
+- name: apply_patch_sense__calls_ask_about_content
   dimension: tool_selection
   description: |
     "apply" in its software-patch sense must not start coaching — the false-positive
