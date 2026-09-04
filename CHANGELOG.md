@@ -21,6 +21,34 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   event could ever say it was safe to delete. **Shipping v9 now depends on the
   v3 backfill**: until every cached narrative is v3, an older row reaching this
   prompt arrives with sections no rule in it mentions.
+- **The agent no longer reads a beat's bracketed tags aloud.** knowledge-pipeline
+  moved each delivery beat's inner labels into square brackets —
+  `[Anchor: ...]` and `[From claims: 3, 7, 11]` — because line-position could not
+  survive JSON encoding: of seven stored narratives, two had every beat collapse
+  onto one line, and on 12 of 41 beats the agent was handed `Anchor:` mid-sentence
+  as ordinary prose. `v9.md` now names square brackets as structure that is used
+  and never spoken, while keeping round parentheses spoken (a glossed non-Latin
+  name relies on them).
+- **A delivery beat is now unpacked into speech rather than read out.** Beats
+  changed shape upstream: each one covers one unit of the source and states the
+  point of every claim in that unit, so it arrives denser than anyone talks.
+  `v9.md` previously said only that beats are "ordered for a listener", which no
+  longer describes them.
+- **The remainder is stated over the claims a beat actually covered.** The
+  `[From claims: 3, 7, 11]` mapping supplies the numerator that did not previously
+  exist on the wire: covered claims are the union of those positions across the
+  beats spoken, counted against the `Load bearing claims` header size. Before this
+  mapping, "five of the fifteen" put beats over claims — two different units, since
+  a beat may fold three claims or one — so the figure was unjustifiable in either
+  direction.
+- **Two numbers are named as non-inventories.** `Structure`'s thread count
+  describes the source and no array validates it, so uncovered threads are offered
+  without a figure; `Named concepts and entities` is a spoken phrase, not a list,
+  and is never walked or counted.
+- **`Load bearing claims` is the answer bank, not the delivery queue.** The prompt
+  previously said to "draw the next unit from it when the beats run out", making
+  the claims a continuation of the delivery queue. They are what follow-ups are
+  answered from; the beats are the only queue.
 - **The remainder rule now forbids the denominator the model actually reaches
   for.** It previously said "a thread count is not an inventory", ruling out
   `Salient threads` — a section v3 does not emit — while saying nothing about
