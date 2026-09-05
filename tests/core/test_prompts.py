@@ -2,7 +2,12 @@
 
 import pytest
 
-from core.prompts import PROMPT_LABELS, discover_labels, get_prompt
+from core.prompts import (
+    PROMPT_LABELS,
+    discover_labels,
+    get_prompt,
+    strip_design_notes,
+)
 
 
 def test_v4_extraction_prompt_contains_topic_card_section() -> None:
@@ -145,3 +150,43 @@ def test_main_agent_v6_routes_apply_asks_to_coaching_tool() -> None:
     body = get_prompt("main_agent", "v6")
     assert "start_apply_coaching" in body
     assert "start_apply_coaching" not in get_prompt("main_agent", "v5")
+
+
+def test_strip_design_notes_removes_html_comments_from_the_body() -> None:
+    """`<!-- ... -->` is an author's aside to whoever edits the prompt, not an
+    instruction: the model must never receive it.
+
+    Design notes above the `---` are already discarded, but a question about a
+    rule belongs next to that rule, not in a header far from it. HTML comments
+    are the in-body equivalent and are stripped wherever they appear.
+    """
+    body = strip_design_notes(
+        "notes\n---\nSpeak in units.\n"
+        "<!--do we still need this? build an eval before dropping-->\n"
+        "Name the source.\n"
+    )
+    assert "<!--" not in body
+    assert "build an eval" not in body
+    assert "Speak in units." in body
+    assert "Name the source." in body
+
+
+def test_strip_design_notes_removes_a_comment_spanning_lines() -> None:
+    """An aside long enough to need its own paragraph is still an aside.
+
+    `_HTML_COMMENT` carries `re.DOTALL` for this: a question about a rule
+    usually runs to a few lines, and a line-bounded pattern would leave the
+    middle of it in the prompt while removing the delimiters.
+    """
+    body = strip_design_notes(
+        "notes\n---\nSpeak in units.\n"
+        "<!--\n"
+        "  do these two rules earn their place?\n"
+        "  build an eval, then test dropping them\n"
+        "-->\n"
+        "Name the source.\n"
+    )
+    assert "<!--" not in body and "-->" not in body
+    assert "earn their place" not in body
+    assert "Speak in units." in body
+    assert "Name the source." in body

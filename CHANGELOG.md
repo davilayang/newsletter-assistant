@@ -21,6 +21,31 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   event could ever say it was safe to delete. **Shipping v9 now depends on the
   v3 backfill**: until every cached narrative is v3, an older row reaching this
   prompt arrives with sections no rule in it mentions.
+### Added
+
+- **Prompt authors can leave questions beside the rule they are about.** The
+  prompt loader now strips HTML comments (`<!-- ... -->`, including multi-line
+  ones) from the prompt body, alongside the design-notes header it already
+  removed. A note like "do these two rules earn their place? build an eval, then
+  test whether dropping them breaks anything" belongs next to the clause it
+  questions, not in a header far from it — and the model must never receive
+  either. Both are stripped on one path, so everything a prompt author writes for
+  a human reader is removed in one place rather than two.
+
+### Changed
+
+- **The agent no longer states a count of anything in the narrative.** Not how
+  many claims a piece rests on, not how many beats or threads, not how much is
+  covered or left. Every counted form of the remainder rule was tried and each
+  leaked: over the v2 `Salient threads` section the denominator was inflated by
+  entries *about* the piece; over beats-against-claims it was two different units;
+  and over the union of `[From claims: ...]` the arithmetic came out correct
+  (3 of 3 stated counts verified against real v3 narratives) yet still failed —
+  the agent speaks a synthesis rather than one beat, so the tags describe the
+  notes rather than the delivery. One measured opening claimed to cover two claims
+  while speaking material from six. The opening turn still hands the choice back;
+  it now names two held items by what they say. Delivery beats are the talking
+  points and load-bearing claims are the context behind them.
 - **The agent no longer reads a beat's bracketed tags aloud.** knowledge-pipeline
   moved each delivery beat's inner labels into square brackets —
   `[Anchor: ...]` and `[From claims: 3, 7, 11]` — because line-position could not

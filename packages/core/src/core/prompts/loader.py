@@ -19,14 +19,18 @@ topic-card or followups label resolve those Settings fields themselves
 (`settings.extraction_topic_card_prompt_label`,
 `settings.extraction_followups_prompt_label`).
 
-A markdown design-notes header at the top of each `<label>.md` (everything
-above the first `\\n---\\n` separator) is stripped by `get_prompt()` before
-the prompt reaches the LLM — see `README.md` alongside this file.
+Two kinds of author-facing text are stripped by `get_prompt()` before the
+prompt reaches the LLM: the markdown design-notes header at the top of each
+`<label>.md` (everything above the first `\\n---\\n` separator), and any HTML
+comment (`<!-- ... -->`) in the body, which is how a prompt author raises a
+question beside the rule it is about. See `README.md` alongside this file.
 
 The public surface (`get_prompt`, `discover_labels`, `PROMPT_LABELS`,
 `strip_design_notes`) is re-exported from `core.prompts.__init__`. Callers
 import `from core.prompts import get_prompt`, never `from core.prompts.loader`.
 """
+
+import re
 
 from pathlib import Path
 from types import MappingProxyType
@@ -34,6 +38,9 @@ from typing import Final, Mapping
 
 _PROMPTS_DIR = Path(__file__).parent
 _NOTES_SEPARATOR: Final[str] = "\n---\n"
+# Author asides live beside the rule they question; `re.DOTALL` so a comment
+# may wrap across lines the way a sentence does.
+_HTML_COMMENT: Final[re.Pattern[str]] = re.compile(r"<!--.*?-->", re.DOTALL)
 
 _SETTINGS_FIELD_FOR_FAMILY: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -47,15 +54,23 @@ _SETTINGS_FIELD_FOR_FAMILY: Final[Mapping[str, str]] = MappingProxyType(
 
 
 def strip_design_notes(text: str) -> str:
-    """Return the prompt body, discarding the design-notes header if present.
+    """Return the prompt body, discarding the design-notes header and any
+    HTML comments in the body.
 
     The separator must be on its own line (`\\n---\\n`) so HRs inside a
     prompt body aren't mis-detected.
+
+    `<!-- ... -->` is an author's aside to whoever edits the prompt — a question
+    about whether a rule earns its place, a note that an eval should decide it —
+    and the model must never receive it. The design-notes header covers asides
+    about the file as a whole; a comment covers one about the rule it sits
+    beside, which is where such a question is actually useful. Both are stripped
+    on the same path, so anything a prompt author writes for a human reader is
+    removed in one place rather than two.
     """
-    if _NOTES_SEPARATOR not in text:
-        return text
-    _, body = text.split(_NOTES_SEPARATOR, 1)
-    return body.lstrip()
+    if _NOTES_SEPARATOR in text:
+        _, text = text.split(_NOTES_SEPARATOR, 1)
+    return _HTML_COMMENT.sub("", text).lstrip()
 
 
 def _resolve_label(family: str, label: str) -> str:

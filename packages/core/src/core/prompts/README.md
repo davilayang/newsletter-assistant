@@ -145,7 +145,14 @@ field (see `packages/core/src/core/config.py`).
 
 A markdown design-notes header at the top of the file documents *why* this
 version exists. Everything above the first `\n---\n` separator is metadata
-and is stripped by the loader before the prompt reaches the LLM. Shape:
+and is stripped by the loader before the prompt reaches the LLM.
+
+**HTML comments in the body are stripped too.** Write `<!-- ... -->` beside a
+rule to question it — "do these two rules earn their place? build an eval, then
+test whether dropping them breaks anything" — and the note stays with the rule
+it is about instead of drifting into a header far from it. The model never sees
+it. Use the header for what the file as a whole is doing, and a comment for a
+question about one clause. Shape:
 
 ```
 # v4 — add a structured Topic Card section
