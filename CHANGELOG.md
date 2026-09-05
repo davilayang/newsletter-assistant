@@ -7,40 +7,92 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.50.0] — 2026-09-05
+
+### Added
+
+- **Prompt authors can leave a question beside the rule it is about.** The prompt
+  loader now strips HTML comments (`<!-- ... -->`, including multi-line ones) from
+  the prompt body, alongside the design-notes header it already removed. A note
+  like "do these two rules earn their place? build an eval, then test whether
+  dropping them breaks anything" belongs next to the clause it questions rather
+  than in a header far from it, and the model must never receive either.
+  (`packages/core/src/core/prompts/loader.py`)
+
 ### Changed
 
-- **The voice agent now steers by the sections kp's reshaped narrative actually
-  carries, and no longer leads from two that a cached extraction never has.**
-  `v9.md` leads from `Delivery beats` with `Load bearing claims` as the queue
-  behind them and `Structure` deciding whether it walks an argument or names a
-  set, falling back to the older shapes where those sections are absent.
-  `What's new` and `Actionable takeaways` survive only where they are still
-  produced — this repo's own fallback extractor.
-- **The remainder rule is in the prompt.** After walking the beats the agent
-  says what is left over the claim inventory rather than letting a selection
-  stand as the whole piece. It was held out for want of an inventory to
-  subtract from; it stays out over `Salient threads`, whose count is inflated by
-  entries about the piece rather than in it.
+- **The voice agent speaks from knowledge-pipeline's reshaped narrative, and only
+  that.** `v9.md` leads from `Delivery beats`, reads `Structure` to decide whether
+  it walks one argument or names a set, and treats `Load bearing claims` as the
+  answer bank behind the beats rather than a queue to read out. Its fallback to
+  the older `Salient threads` / `What's new` / `Actionable takeaways` sections is
+  deleted — the current extractor does not emit them, and
+  `MAIN_AGENT_PROMPT_LABEL=v8` is the compatibility mechanism rather than a second
+  branch inside `v9`. **Shipping this depends on the narrative backfill**: until
+  every cached narrative carries the new shape, an older row reaching this prompt
+  arrives with sections no rule in it mentions.
+- **The agent no longer states a count of anything in the narrative.** Not how
+  many claims a piece rests on, not how many beats or threads, not how much is
+  covered or left. Every counted form was tried and each leaked: over the old
+  `Salient threads` section the denominator was inflated by entries *about* the
+  piece; over beats-against-claims it was two different units; and over the union
+  of each beat's covered-claim positions the arithmetic came out correct (3 of 3
+  stated counts verified against real narratives) yet still failed — the agent
+  speaks a synthesis rather than one beat, so the positions describe the notes
+  rather than the delivery. One measured opening claimed to cover two claims while
+  speaking material from six. The opening turn still hands the choice back; it now
+  names two held items by what they say.
+- **A delivery beat is unpacked into speech rather than read out, and its
+  bracketed tags are never spoken.** Each beat now states the point of every claim
+  in one unit of the source, so it arrives denser than anyone talks. Its
+  `[Anchor: ...]` gives the specific to build the unit around and its
+  `[From claims: ...]` points at the claims standing behind it — both are used,
+  neither is spoken. Round parentheses stay spoken, since a romanised name carries
+  its gloss in them.
+- **The agent no longer narrates the conversation.** Observed ending a turn with
+  "The next turn is his fuller picture of what 'full-stack' now means" — describing
+  its own speech structure instead of the piece, and inventing a section label the
+  source never used. Measured caveat: the behaviour was already intermittent
+  before the rule (present in 2 of 3 unruled replay runs over the same two
+  sources), so the one clean run after adding it does not validate it.
+- **`v9.md` has a rule for `Named concepts and entities`.** The section is present
+  on every narrative and the prompt said nothing about it, which the cross-repo
+  narrative contract names as its one illegal state — a consumer must not leave a
+  delivered field unacknowledged. It is now identified as the piece's own
+  vocabulary, tied to the existing glossing rule, and marked as not material to
+  recite or count.
+- **The prompt's "what to lead from" section is split by job, and three dead
+  clauses are gone.** Removed: a second `Lead from "Core idea" instead when the
+  piece rehashes consensus`, which had no trigger the artefact can supply (its
+  surviving half — read `Core idea` as a set rather than a thesis under
+  independent threads — moved beside the `Structure` sentence it depends on);
+  `Anchor each delivery unit in one named specific`, obsolete since the narrative
+  began supplying an anchor per beat and per claim; and a duplicated
+  `ask_about_content` escalation stated in two bullets. What remains splits into
+  **What to lead from** (the opening turn) and **When they follow up** (the claims
+  answer bank, and escalation to the source). Nine bullets became seven.
 - **A rendered narrative numbers its list sections and states their size in the
-  header.** Mirrors how kp renders the same json; neither side imports the
-  other's model, and neither names a section in code — the rule is keyed on the
-  value's type. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
-- **`fetch_subscription_item` and `fetch_user_content` no longer promise a fixed
-  set of extraction sections.** Their descriptions listed the local extractor's
-  sections as always present, which was untrue for any kp-cached extraction.
-- **The claim inventory is described as material to draw from, not a queue to
-  read out.** Calling it a queue invited the agent to recite it once the beats
-  ran out, which is the run of headlines the delivery beats exist to replace.
+  header.** Mirrors how knowledge-pipeline renders the same json; neither side
+  imports the other's model, and neither names a section in code — the rule is
+  keyed on the value's type.
+  (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
 - **A narrative row whose sections are not readable text now yields no narrative,
   so the caller falls through to local extraction.** An empty list rendered a
   header with nothing under it — which the agent reads as a source that had
   nothing to say, not as a broken row — and a null rendered as the word `None`
-  mid-prose. kp's own model rejects these before writing; nothing checked them on
-  arrival, and this is the last step before a voice agent reads them aloud.
+  mid-prose. knowledge-pipeline's own model rejects these before writing; nothing
+  checked them on arrival, and this is the last step before a voice agent reads
+  them aloud.
 - **Only a missing shape-discriminator now reads a narrative row as the older
   markdown.** A blank one took that branch, which returns the stored column
   verbatim — so a json row carrying one would have reached the voice agent as
   braces and quotes to read aloud.
+- **`fetch_subscription_item` and `fetch_user_content` no longer promise a fixed
+  set of extraction sections.** Their descriptions listed the local extractor's
+  sections as always present, which was untrue for any cached extraction from
+  knowledge-pipeline.
 
 ---
 
