@@ -61,12 +61,9 @@ def strip_design_notes(text: str) -> str:
     prompt body aren't mis-detected.
 
     `<!-- ... -->` is an author's aside to whoever edits the prompt — a question
-    about whether a rule earns its place, a note that an eval should decide it —
-    and the model must never receive it. The design-notes header covers asides
-    about the file as a whole; a comment covers one about the rule it sits
-    beside, which is where such a question is actually useful. Both are stripped
-    on the same path, so anything a prompt author writes for a human reader is
-    removed in one place rather than two.
+    about whether a rule earns its place — and the model must never receive it.
+    The header covers the file as a whole, a comment covers one clause; both
+    strip here, so there is one place to change rather than two.
     """
     if _NOTES_SEPARATOR in text:
         _, text = text.split(_NOTES_SEPARATOR, 1)
