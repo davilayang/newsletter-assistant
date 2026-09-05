@@ -6,28 +6,41 @@
 
 import pytest
 
+from eval.merge_gates.turn_decisions.loader import Probe
 from eval.merge_gates.turn_decisions.runner import quarantine_reason
 
 
+def _probe(**fields) -> Probe:
+    return Probe.model_validate(
+        {"name": "x", "turns": [{"role": "user", "content": "hi"}], **fields}
+    )
+
+
 def test_probe_without_the_key_is_not_quarantined():
-    assert quarantine_reason({"name": "x", "expected_tools": []}) is None
+    assert quarantine_reason(_probe(expected_tools=[])) is None
 
 
 def test_probe_with_the_key_returns_its_reason():
-    probe = {
-        "name": "x",
-        "quarantine": "asserts a rule the product reversed on 2026-08-10",
-    }
+    probe = _probe(quarantine="asserts a rule the product reversed on 2026-08-10")
     assert (
         quarantine_reason(probe) == "asserts a rule the product reversed on 2026-08-10"
     )
 
 
-def test_empty_reason_is_rejected_so_quarantine_cannot_be_silent():
-    """A bare `quarantine: true` would hide a probe with no explanation —
-    the reason is the whole point of quarantining rather than deleting."""
-    with pytest.raises(ValueError, match="quarantine"):
-        quarantine_reason({"name": "x", "quarantine": True})
+def test_a_bare_boolean_quarantine_is_rejected_when_the_probe_is_parsed():
+    """`quarantine: true` would hide a probe with no explanation.
+
+    The reason is the whole point of quarantining rather than deleting, so a
+    bool is rejected when the probe is parsed rather than when it is run — a
+    quarantined probe is skipped, so a run-time check would never reach it.
+    """
+    with pytest.raises(ValueError):
+        _probe(quarantine=True)
+
+
+def test_a_blank_quarantine_reason_is_rejected():
+    with pytest.raises(ValueError):
+        _probe(quarantine="   ")
 
 
 class TestForbiddenTools:
@@ -42,7 +55,7 @@ class TestForbiddenTools:
     def test_no_forbidden_tools_declared_is_a_noop(self):
         from eval.merge_gates.turn_decisions.runner import assert_no_forbidden_tools
 
-        assert_no_forbidden_tools([], {"name": "x"})
+        assert_no_forbidden_tools([], _probe())
 
     def test_forbidden_tool_called_raises(self):
         from eval.merge_gates.turn_decisions.helpers import ToolCall
@@ -51,7 +64,7 @@ class TestForbiddenTools:
         with pytest.raises(AssertionError, match="save_note"):
             assert_no_forbidden_tools(
                 [ToolCall(name="save_note", arguments="{}")],
-                {"name": "x", "forbidden_tools": ["save_note", "save_brief"]},
+                _probe(forbidden_tools=["save_note", "save_brief"]),
             )
 
     def test_unrelated_tool_call_passes(self):
@@ -60,5 +73,5 @@ class TestForbiddenTools:
 
         assert_no_forbidden_tools(
             [ToolCall(name="ask_about_content", arguments="{}")],
-            {"name": "x", "forbidden_tools": ["save_note", "save_brief"]},
+            _probe(forbidden_tools=["save_note", "save_brief"]),
         )

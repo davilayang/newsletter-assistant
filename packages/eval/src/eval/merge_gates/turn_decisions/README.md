@@ -194,10 +194,11 @@ blocker.
 
 ```python
 from eval.merge_gates.turn_decisions import (
-    load_probes,           # YAML loader with variation expansion
+    load_probes,           # YAML loader with variation expansion — returns list[Probe]
     probe_ids,             # parametrise-id helper
     run_turn_decisions,         # one-shot LLM call against tool schemas
     run_turn_decisions_test,    # pytest-shim entry point
+    Probe,                 # the validated pydantic model a probe parses into
     LlmProbeResponse,      # text + tool_calls dataclass
     ToolCall,              # name + arguments dataclass
     extract_tool_schemas,  # @function_tool → OpenAI JSON schema
@@ -239,6 +240,10 @@ reserved for `session_scores` checks only.
   quarantine: "Non-empty reason the probe is skipped rather than run"   # optional — a bare
                                               # `quarantine: true` raises ValueError; the scenario
                                               # stays in the corpus, just not executed
+  tier: gate                                  # optional — "gate" (default, blocks a merge) or
+                                              # "observe" (runs and reports without failing the
+                                              # run); a quarantined probe never runs at all, so
+                                              # quarantine wins over tier
 ```
 
 `samples` and `pass_threshold` can also be set globally via the
@@ -288,6 +293,13 @@ treating a call error as a genuine assertion failure.
 A probe carrying `quarantine: <reason>` is skipped outright — used when
 a probe's assertion no longer matches intended agent behaviour but the
 scenario is worth keeping on record rather than deleting.
+
+A probe carrying `tier: observe` (default is `gate`) runs and its result
+is reported, but a failure does not fail the run — it surfaces as an
+`xfail` in the pytest summary instead. Use it for a check worth watching
+that is too stochastic or judge-dependent to attribute a red to a
+specific change. `quarantine` wins over `tier`: a quarantined probe does
+not run at all, so there is no result to report.
 
 ## Adding a probe
 
