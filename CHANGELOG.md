@@ -34,6 +34,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **The prompt's "what to lead from" section is split by job, and three dead
+  clauses are gone.** It had grown to nine bullets covering five different jobs.
+  Removed: a second `Lead from "Core idea" instead when the piece rehashes
+  consensus`, which sat four bullets below the first `Lead from` and had no
+  trigger the artefact can supply (its surviving half — read `Core idea` as a set
+  rather than a thesis under independent threads — moved beside the `Structure`
+  sentence it depends on); `Anchor each delivery unit in one named specific`,
+  obsolete since the v3 narrative began supplying an anchor per beat and per
+  claim, and read as a menu inviting the agent to find a specific it had already
+  been handed; and a duplicated `ask_about_content` escalation stated in two
+  bullets. The rest split into **What to lead from** (the opening turn) and a new
+  **When they follow up** (the claims answer bank, and escalation to the source).
+  Nine bullets became seven.
 - **The agent no longer states a count of anything in the narrative.** Not how
   many claims a piece rests on, not how many beats or threads, not how much is
   covered or left. Every counted form of the remainder rule was tried and each
