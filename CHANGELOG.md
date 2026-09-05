@@ -34,6 +34,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **The agent is told not to narrate the conversation.** Observed ending a turn
+  with "The next turn is his fuller picture of what 'full-stack' now means" — the
+  agent describing its own speech structure instead of the piece, and inventing a
+  section label the source never used. `Voice style` now forbids announcing what
+  a later turn will cover, naming your own turns or steps, and speaking an
+  invented label for a stretch of the piece. Measured caveat: the behaviour was
+  already intermittent before the rule (present in 2 of 3 unruled runs over the
+  same two sources), so the one clean run after adding it does not validate it.
 - **The prompt's "what to lead from" section is split by job, and three dead
   clauses are gone.** It had grown to nine bullets covering five different jobs.
   Removed: a second `Lead from "Core idea" instead when the piece rehashes
