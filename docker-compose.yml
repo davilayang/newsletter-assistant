@@ -140,7 +140,7 @@ services:
       - /data/corpus.db
       - /data/sessions.db
       - /data/user_model.db
-      # kp's DBs (queue.db + wiki.db) mounted via SIBLING_DATA_DIR
+      # kp's DBs (queue.db + wiki.db + fetches.db) mounted via SIBLING_DATA_DIR
       # (defaults to the sibling knowledge-pipeline checkout). Each file
       # must exist at startup — datasette won't start on a missing mount.
       # When kp isn't checked out locally, override SIBLING_DATA_DIR to a
@@ -150,6 +150,7 @@ services:
       # only checkpoints into the main DB periodically.
       - /kp-data/queue.db
       - /kp-data/wiki.db
+      - /kp-data/fetches.db
       - "--host"
       - "0.0.0.0"
       - "--port"

@@ -158,7 +158,7 @@ uv run poe mcp-inspector       # Launch MCP Inspector (browser UI) to probe loca
 
 ## Datasette (DB Browser + JSON API)
 
-Datasette serves `corpus.db`, `sessions.db`, `user_model.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db` via web UI and JSON API on port 8081.
+Datasette serves `corpus.db`, `sessions.db`, `user_model.db`, and (RO-mounted from the sibling kp checkout via `SIBLING_DATA_DIR`) `queue.db`, `wiki.db`, and `fetches.db` via web UI and JSON API on port 8081.
 
 ```bash
 # Local: start via Docker
