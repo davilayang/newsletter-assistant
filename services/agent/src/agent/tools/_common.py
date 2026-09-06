@@ -5,7 +5,7 @@ import asyncio
 import json
 import logging
 
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
 
 from core.config import settings
@@ -15,18 +15,19 @@ from knowledge import session_store
 from livekit.agents import RunContext, ToolError
 from pydantic import ValidationError
 
+if TYPE_CHECKING:
+    from knowledge.fetcher.extract_client import ExtractResult
+
 logger = logging.getLogger(__name__)
 
 # Asked for together: they read one article and share one prompt-cache prefix,
-# so the service can charge for that article once. Which prompt each task runs
-# is the service's to decide — naming versions here as well would let this repo
-# record one that never ran.
+# so the service charges for that article once. Which prompt each runs is the
+# service's to decide — naming versions here would record one that never ran.
 _EXTRACTION_TASKS = ("narrative", "topic_card", "followups")
 
-# The model each payload was validated against, recorded on its telemetry row.
-# Null for the narrative: the agent reads it as prose and this repo deliberately
-# holds no mirrored model for it, so its sections can change without a release
-# here.
+# Schema each payload was validated against, recorded on its telemetry row.
+# Null for the narrative: this repo holds no mirrored model for it, so kp can
+# change its sections without a release here.
 _SCHEMA_NAMES: dict[str, str | None] = {
     "narrative": None,
     "topic_card": "TopicCard",
@@ -138,34 +139,27 @@ async def extract_content(
 ) -> str:
     """Extract one piece of content through knowledge-pipeline's service.
 
-    One request asks for the narrative, topic card and follow-ups together: they
-    read the same article and share one prompt-cache prefix, so the service pays
-    for that article once where three requests would not.
+    One request asks for all three outputs together so they share one
+    prompt-cache prefix:
 
-    1. **Narrative** — rendered to the headed prose returned to the voice agent
-       as the tool result. Required: without it there is nothing to say, and the
-       tool falls back to the raw content.
-    2. **Topic Card** — persisted to `corpus.topic_attrs` via `persist_topic_card`.
+    1. **Narrative** — the headed prose returned as the tool result. Required;
+       without it the tool falls back to the raw content.
+    2. **Topic Card** — persisted to `corpus.topic_attrs`.
     3. **Follow-ups** — published to the frontend as chip suggestions.
 
     Short content (< MIN_EXTRACTION_CHARS) skips the call and returns the raw
-    content wrapped in <untrusted_content> tags.
-
-    Failure handling is unchanged in effect, simpler in mechanism: the service
-    reports a partial batch rather than failing it, so topic card and follow-ups
-    can each be absent without affecting the other or the narrative. A live
-    voice turn is where partial extraction beats none.
+    content wrapped in <untrusted_content> tags. The service reports a partial
+    batch rather than failing it, so a missing card or follow-ups costs only
+    itself — on a live voice turn, partial extraction beats none.
 
     Args:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
         caller: Logger label (e.g. "fetch_subscription_item").
         content_type: kp's content type for this source; its prompts branch on
-            it, and a transcript asked for as an article is read as prose. Map
-            NA's source keys with `content_type_for_source`.
-        context: Tool RunContext — when present, follow-up questions are
-            pushed to the frontend over LiveKit's data channel as chip
-            suggestions. Optional so console/test runners that lack a room
+            it. Map NA's source keys with `content_type_for_source`.
+        context: Tool RunContext — when present, follow-ups are pushed to the
+            frontend as chips. Optional so console/test runners without a room
             still work.
     """
     from knowledge.fetcher.extract_client import (
@@ -259,19 +253,18 @@ async def extract_content(
     return offer + f"{prefix}\n\n{wrap_extraction(narrative_md)}"
 
 
-def _record_extraction_calls(result, *, content: str, narrative_md: str) -> None:
+def _record_extraction_calls(
+    result: "ExtractResult", *, content: str, narrative_md: str
+) -> None:
     """Write one `core_llm_calls` row per task the service ran.
 
-    Not bookkeeping. These rows used to appear on their own, because every
-    extraction call went through `core.llm` and its telemetry chokepoint wrote
-    them; an HTTP request passes through none of it. `eval.session_replays`
-    reads its canned tool results out of these rows by `caller_name`, so without
-    this it returns empty strings and reports nothing wrong — silence is the
-    failure mode, hence writing them explicitly.
+    `core.llm`'s telemetry chokepoint used to write these; an HTTP request
+    passes through none of it. `eval.session_replays` reads its canned tool
+    results out of these rows by `caller_name` and returns empty strings when
+    they are absent, so the loss would be silent.
 
-    `instruction` stays NULL: the service returns the prompt's label and hash,
-    not its body, and rebuilding the body from a local file would falsify the
-    field the moment the two drift.
+    `instruction` stays NULL — the service returns the prompt's label and hash,
+    not its body, and rebuilding it locally would falsify the field on drift.
     """
     from core.llm import state as llm_state
 
@@ -289,8 +282,7 @@ def _record_extraction_calls(result, *, content: str, narrative_md: str) -> None
         try:
             sink(
                 session_id=session_id,
-                # A lookup key in another package, not a log label: this is
-                # how the replay substrate finds these rows.
+                # A lookup key for the replay substrate, not a log label.
                 caller_name=f"extract_{task}",
                 instruction=None,
                 content=content,

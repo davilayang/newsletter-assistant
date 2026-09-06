@@ -7,7 +7,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | Subsystem | What it does | Outputs to |
 |---|---|---|
 | `parsers/`  | Convert newsletter emails / RSS feeds / YouTube Atom feeds into `SubscriptionItemRef` listings; also exposes `fetch_feed()` for the RSS-XML HTTP wrapper | (returned as Python objects) |
-| `fetcher/`  | URL classification + dispatch to kp's standalone fetcher service over the shared `kos-network` (plus one local tier, `kp_queue_cache`) | `data/corpus.db` (auto-cached) |
+| `fetcher/`  | URL classification + dispatch to kp's standalone fetcher service over the shared `kos-network` — both fetch (`/v1/fetch`) and LLM extraction (`/v1/extract`) — plus one local tier, `kp_queue_cache` | `data/corpus.db` (auto-cached) |
 | `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities`, `topic_attrs` tables) | `data/corpus.db` |
 | `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, policy log, core.llm call payloads (input + output); `lens_log` table is frozen as of v0.31.0 (no new rows written) | `data/sessions.db` |
 | `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/user_model.db` |
@@ -42,6 +42,7 @@ packages/knowledge/
 │   └── fetcher/
 │       ├── orchestrator.py            ← fetch_and_cache() — single entry point, dispatches to kp service
 │       ├── service_client.py          ← HTTP client for kp's POST /v1/fetch (sync + async)
+│       ├── extract_client.py          ← HTTP client for kp's POST /v1/extract (narrative + topic card + follow-ups)
 │       ├── url_kinds.py               ← URL classifiers (arxiv/youtube/facebook/pdf/audio) + ID extractors
 │       ├── data_models.py             ← FetchResult dataclass
 │       └── kp_queue.py                ← Local tier: kp's queue.db extraction cache (kp_queue subscription only)
@@ -94,6 +95,8 @@ State machine on each cached row:
 - **Vector store is read-only** — `vector_store.py` is a consumer: it connects via `chromadb.HttpClient` to the shared knowledge-pipeline Chroma server and never chunks, embeds, or writes locally. Queries embed with OpenAI `text-embedding-3-small` (1536-dim, matching the producer). The `wiki` collection is fetched with `get_collection` (not `get_or_create`) — before kp's wiki-ingest populates it, the missing collection degrades to an empty hit list without side-effect-creating it. The `briefings` collection (chunked brief markdown produced by kp; the producer stamps each chunk's `source_ref` as `local:<filename>`) goes through the standard `get_or_create` episodic path like `notes`/`contents` — so a missing collection is created empty and simply returns no hits (harmless: kp's populate also uses `get_or_create`). Recall across all five collections is eventually consistent with the producer's ingest schedule.
 - **Wiki pages are read-only filesystem reads** — `wiki_pages.py` reads kp's rendered `.md` files and `_index/resolve.json` on the RO `/kp-data` bind mount. It never connects to `wiki.db`. Any missing, malformed, or pruned page degrades to `None`; the episodic recall lanes answer regardless. `WikiPage.has_derived` is read from the `resolve.json` entity entry, not the page's own `.md` frontmatter — kp stamps the flag only on the resolve entry. Since kp 0.36.8 that entry carries **two spellings of the same value**: `has_user_claims` is read first, `has_derived` is the legacy fallback (`_USER_CLAIMS_KEYS`, first match wins). The field on `WikiPage` keeps the old name deliberately, so the public `wiki://` MCP payload key does not move.
 - **`kp_queue_cache` reads the narrative in two storage shapes** — `kp_queue.py`'s `_narrative_text` discriminates on `extraction_calls.schema_name`: `NULL` means kp wrote the narrative as plain headed markdown (the original shape), any other value means kp wrote it as JSON keyed by section. `_render_sections` renders the JSON shape back into the same headed markdown, generically over whatever keys are present, so a new kp section ships without an NA-side schema change.
+- **Both narrative paths share one renderer** — `kp_queue.render_narrative_sections` is called by the `kp_queue_cache` read path above *and* by the live extraction path in `agent/tools/_common.py`, so a section renders identically whether it was read back from kp's `queue.db` or returned by `/v1/extract`. It returns `""` rather than partial prose when any section is off-contract.
+- **Extraction is dispatched, not run here** — `extract_client.py` wraps `POST /v1/extract`, asking for the narrative, topic card and follow-ups in one request so they share a prompt-cache prefix. A partial batch arrives as a 200 with entries in `errors`, so one failed task leaves its siblings usable. `content_type_for_source` maps NA's source keys onto kp's taxonomy; kp does not validate the value, so an unmapped key silently takes each prompt's generic branch rather than erroring.
 
 ## How to extend
 

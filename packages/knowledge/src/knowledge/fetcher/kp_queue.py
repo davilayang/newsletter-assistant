@@ -262,11 +262,9 @@ def _narrative_text(output: str | None, schema_name: str | None) -> str:
 def render_narrative_sections(sections: dict[str, Any]) -> str:
     """The headed prose for one narrative's sections, or "" if any is unreadable.
 
-    Shared by the two ways a narrative reaches this repo — read back from kp's
-    queue.db, or returned live by the extraction service — so a section renders
-    the same whichever way it arrived. Returns "" rather than partial prose: a
-    narrative missing a section is one the agent would read with a gap in it and
-    no way to say so.
+    Shared by both ways a narrative reaches this repo — read back from kp's
+    queue.db, or returned live by the extraction service. Returns "" rather than
+    partial prose: the agent would read a gap without being able to say so.
     """
     off_contract = [k for k, v in sections.items() if not _is_renderable(v)]
     if off_contract:

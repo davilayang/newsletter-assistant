@@ -421,13 +421,10 @@ async def test_service_extraction_writes_one_core_llm_call_row_per_task(
     """Each task the service ran gets a `core_llm_calls` row under the
     `extract_<task>` caller_name.
 
-    These rows used to appear on their own, because every extraction call went
-    through `core.llm` and its telemetry chokepoint wrote them; an HTTP request
-    passes through none of it. `eval.session_replays.recorded_tool_result`
-    looks its canned tool output up by exactly these caller_names and returns
-    an empty string when the row is absent — so a drift in the name or in the
-    field mapping loses replay's inputs and reports nothing wrong. Silence is
-    the failure mode, which is why the write is asserted rather than assumed.
+    `eval.session_replays.recorded_tool_result` looks its canned tool output up
+    by exactly these names and returns an empty string when the row is absent,
+    so a drift in the name or field mapping would lose replay's inputs
+    silently. Hence asserted rather than assumed.
     """
     from agent.tools import _common as common_mod
     from core.llm import state as llm_state
@@ -479,10 +476,8 @@ async def test_service_extraction_writes_one_core_llm_call_row_per_task(
 async def test_failed_task_records_its_call_with_an_empty_output(
     raw_db: Path, monkeypatch
 ) -> None:
-    """A task the service ran but could not complete still gets its row, with
-    an empty output. The call was made and billed; dropping the row would hide
-    that, and replay reading "" for a task that genuinely produced nothing is
-    the honest answer."""
+    """A task that ran but could not complete still gets its row, with an empty
+    output. The call was billed; dropping the row would hide that."""
     from agent.tools import _common as common_mod
     from core.llm import state as llm_state
     from knowledge import store

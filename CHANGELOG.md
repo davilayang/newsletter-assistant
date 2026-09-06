@@ -7,31 +7,39 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.51.0] — 2026-09-06
+
 ### Changed
 
 - **Extraction now runs on knowledge-pipeline's service** (`POST /v1/extract`)
-  rather than three LLM calls made here. The same work existed in both repos and
-  the copies had drifted on prompt version, model, call shape and failure mode,
-  so a stored narrative could not be traced to which one produced it. One
-  request asks for the narrative, topic card and follow-ups together; they read
-  one article and share one prompt-cache prefix, so it is charged for once.
+  rather than three LLM calls made here. The same work existed in both repos
+  and had drifted on prompt version, model, call shape and failure mode, so a
+  stored narrative could not be traced to which copy produced it. One request
+  asks for the narrative, topic card and follow-ups together; they share one
+  prompt-cache prefix, so the article is charged for once. Needs kp's fetcher
+  deployed — without it every fetch falls back to raw content.
+  (`packages/knowledge/src/knowledge/fetcher/extract_client.py`)
 
 - **The source kind now reaches extraction.** kp's prompts branch on content
-  type, and a transcript asked for as an article is read as prose, so NA's
-  source keys are mapped to kp's taxonomy rather than defaulting.
+  type, so NA's source keys map onto kp's taxonomy instead of defaulting — a
+  transcript asked for as an article was read as prose. Verified against the
+  deployed service: a YouTube URL sends `youtube`, a blog post `article`.
+  (`content_type_for_source`)
 
-- **Partial extraction is now reported rather than raised.** The service returns
-  what succeeded plus what failed, so a missing topic card or follow-ups no
-  longer depends on `asyncio.gather(..., return_exceptions=True)` to stay
-  independent. A missing narrative still falls back to raw content, and now
-  drops the siblings with it: persisting a topic card for a turn the user heard
-  raw content on would leave the corpus claiming an extraction they never got.
+- **Partial extraction is reported rather than raised.** A missing topic card
+  or follow-ups no longer depends on `asyncio.gather(..., return_exceptions=True)`
+  to stay independent. A missing narrative still falls back to raw content, and
+  now drops its siblings with it: persisting a topic card for a turn the user
+  heard raw content on would leave the corpus claiming an extraction that never
+  reached them.
 
 - **`core_llm_calls` rows are written explicitly.** They used to appear by
   themselves because every extraction call passed through `core.llm`'s telemetry
-  chokepoint. An HTTP request passes through none of it, and the session-replay
-  eval reads its canned tool results out of exactly those rows — so without the
-  explicit write it would return empty strings and report nothing wrong.
+  chokepoint; an HTTP request passes through none of it, and
+  `eval.session_replays` reads its canned tool results out of exactly those rows
+  — so the loss would have been silent. (`_record_extraction_calls`)
 
 ---
 
