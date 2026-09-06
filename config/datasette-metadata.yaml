@@ -1,7 +1,21 @@
-title: Newsletter Assistant
+title: Knowledge OS
 # When adding a new dashboard below, also add a link for it here so it shows
 # up on the homepage. There's no auto-discovery — this list is hand-maintained.
 description_html: |
+  <p>Voice-agent + ingestion databases for the personal knowledge OS —
+  <strong>newsletter-assistant</strong> owns <code>corpus</code>,
+  <code>sessions</code> and <code>user_model</code>;
+  <strong>knowledge-pipeline</strong> owns <code>queue</code>, <code>wiki</code>
+  and <code>fetches</code>, read here over a shared data mount.</p>
+  <p><strong>📘 Design docs</strong> (private hub repo
+  <code>davilayang/data-context-builder</code>):
+    <a href="https://github.com/davilayang/data-context-builder/blob/main/documents/knowledge-os/framing.md"
+       target="_blank" rel="noopener">Framing</a> ·
+    <a href="https://github.com/davilayang/data-context-builder/blob/main/documents/knowledge-os/architecture.md"
+       target="_blank" rel="noopener">Architecture</a> ·
+    <a href="https://github.com/davilayang/data-context-builder/blob/main/documents/knowledge-os/contracts"
+       target="_blank" rel="noopener">Cross-repo contracts</a>
+  </p>
   <p><strong>📊 Dashboards:</strong>
     <a href="-/dashboards/product-review">Product Review</a> ·
     <a href="-/dashboards/content-health">Content Health</a> ·
@@ -687,3 +701,23 @@ databases:
            target="_blank" rel="noopener">view diagram ↗</a>
         (source: <code>docs/schema/corpus.dbml</code>)
       </p>
+  user_model:
+    description_html: |
+      <p>Durable user model — atomic facts, their change log, and the composed
+      Profile Card. Never pruned. (source: <code>docs/schema/user_model.dbml</code>)</p>
+  queue:
+    description_html: |
+      <p>🔗 <strong>knowledge-pipeline</strong> — the ingestion queue and its
+      extraction calls. Source-of-truth for what has been fetched and extracted;
+      this repo reads it, never writes it.</p>
+  wiki:
+    description_html: |
+      <p>🔗 <strong>knowledge-pipeline</strong> — synthesized entity wiki:
+      claims, entities and rendered pages. The voice agent's recall wiki lane
+      reads the rendered files, not these tables.</p>
+  fetches:
+    description_html: |
+      <p>🔗 <strong>knowledge-pipeline</strong> — the kp-fetcher service's
+      state: <code>cache</code> (URL → fetched markdown, ETag-keyed),
+      <code>fetches</code> (async job rows) and <code>url_aliases</code>
+      (canonicalisation).</p>

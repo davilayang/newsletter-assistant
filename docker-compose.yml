@@ -140,7 +140,7 @@ services:
       - /data/corpus.db
       - /data/sessions.db
       - /data/user_model.db
-      # kp's DBs (queue.db + wiki.db + fetches.db) mounted via SIBLING_DATA_DIR
+      # kp's DBs (queue + wiki + fetches) mounted via SIBLING_DATA_DIR
       # (defaults to the sibling knowledge-pipeline checkout). Each file
       # must exist at startup — datasette won't start on a missing mount.
       # When kp isn't checked out locally, override SIBLING_DATA_DIR to a
@@ -160,6 +160,11 @@ services:
       - "--setting"
       - "default_page_size"
       - "50"
+      # Preview long text (contents.content_md) in table view; full value is on
+      # the row page.
+      - "--setting"
+      - "truncate_cells_html"
+      - "400"
       - "--setting"
       - "base_url"
       - "/databases/"
@@ -177,7 +182,7 @@ services:
       - ./data:/data
       - ./config/datasette-metadata.yaml:/config/datasette-metadata.yaml:ro
       # RW bind-mount of knowledge-pipeline's data dir so datasette can
-      # browse kp's `queue.db` + `wiki.db` alongside NA's own DBs. Dir-mount (not file-mount)
+      # browse kp's DBs alongside NA's own. Dir-mount (not file-mount)
       # so SQLite WAL sidecars are visible. RW (not :ro) because SQLite
       # in WAL mode needs to create/update `.shm` and `.wal` sidecar
       # files even on a read-only logical query — a :ro mount makes
