@@ -157,7 +157,7 @@ class Probe(BaseModel):
 
     # --- lifecycle ---
     quarantine: str | None = None
-    tier: Literal["gate", "observe", "on_request"] = "gate"
+    gate_state: Literal["hard", "observe_only", "on_request"] = "hard"
     """How much a red here matters, on one monotone axis.
 
     ``gate`` runs and blocks a merge. ``observe`` runs and reports without
@@ -169,18 +169,18 @@ class Probe(BaseModel):
     all three grow.
 
     Validated here, not in the runner, which skips a quarantined probe before it
-    would read the tier — ``quarantine`` is orthogonal and wins over all three.
+    would read it — ``quarantine`` is orthogonal and wins over all three.
     Defaults to ``gate`` so probes predating this key are unchanged."""
 
-    on_request_reason: str | None = None
+    gate_state_reason: str | None = None
     """Required on ``on_request``: what the USER experiences when this behaviour
     fails — not why the probe is inconvenient to run.
 
     Mandatory for the same reason ``quarantine``'s reason is. The one ``observe``
     probe in this corpus drifted into asserting the opposite of the prompt, and
     nothing recorded that its justification had expired, because nothing made it
-    write one down. A tier that takes a probe off the default run needs the
-    discipline of the tier that removes it entirely."""
+    write one down. A state that takes a probe off the default run needs the
+    discipline of the one that removes it entirely."""
 
     @model_validator(mode="after")
     def _check_quarantine_reason(self) -> "Probe":
@@ -193,25 +193,29 @@ class Probe(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _check_on_request_reason(self) -> "Probe":
+    def _check_gate_state_reason(self) -> "Probe":
         """An `on_request` probe must say what the user loses when it fails."""
-        if self.tier != "on_request":
+        if self.gate_state == "hard":
             return self
-        if not (self.on_request_reason or "").strip():
+        if not (self.gate_state_reason or "").strip():
             raise ValueError(
-                f"probe {self.name!r}: tier on_request must state the "
-                f"user-visible consequence of this behaviour failing, in "
-                f"`on_request_reason`"
+                f"probe {self.name!r}: gate_state {self.gate_state!r} must state "
+                f"why in `gate_state_reason` — what changed, the decision it "
+                f"references, and what would end it"
             )
-        # A rule rather than a judgement. The tier's criterion is about how bad
+        # A rule rather than a judgement. The criterion above is about how bad
         # the symptom looks, and a security failure looks like nothing at all
         # until it matters — an injected instruction that lands reads as a
         # normal turn in a transcript.
-        guarded = [i for i in self.policy_ids if i.startswith("security.")]
+        guarded = (
+            [i for i in self.policy_ids if i.startswith("security.")]
+            if self.gate_state == "on_request"
+            else []
+        )
         if guarded:
             raise ValueError(
-                f"probe {self.name!r}: a security rule cannot be tier "
-                f"on_request — it guards {guarded}, and those run on every gate"
+                f"probe {self.name!r}: a security rule cannot be gate_state "
+                f"on_request — it guards {guarded}, and those run every time"
             )
         return self
 

@@ -162,41 +162,50 @@ def test_empty_quarantine_reason_is_rejected(tmp_path: Path):
         load_probes(_write(tmp_path, "  quarantine: '  '\n"))
 
 
-def test_unknown_tier_value_is_rejected():
-    """`tier: observed` must not read as `observe` and silently gate."""
+def test_unknown_gate_state_value_is_rejected():
+    """`gate_state: observed` must not read as `observe` and silently gate."""
     with pytest.raises(ValueError):
         Probe.model_validate(
             {
                 "name": "p",
                 "turns": [{"role": "user", "content": "hi"}],
-                "tier": "observed",
+                "gate_state": "observed",
             }
         )
 
 
-def test_bad_tier_is_rejected_at_load_even_when_quarantined(tmp_path: Path):
-    """The runner skips a quarantined probe before it would read the tier.
+def test_bad_gate_state_is_rejected_at_load_even_when_quarantined(tmp_path: Path):
+    """The runner skips a quarantined probe before it would read the gate_state.
 
-    Validating at run time would let a quarantined probe carry a broken tier
+    Validating at run time would let a quarantined probe carry a broken gate_state
     until the day someone un-quarantined it.
     """
-    extra = "  quarantine: 'held for review'\n  tier: observed\n"
+    extra = "  quarantine: 'held for review'\n  gate_state: observed\n"
     with pytest.raises(ValueError):
         load_probes(_write(tmp_path, extra))
 
 
-async def test_observe_tier_failure_does_not_fail_the_run(_no_tool_calls):
-    """`tier: observe` reports the failure without blocking the merge gate."""
+async def test_observe_only_failure_does_not_fail_the_run(_no_tool_calls):
+    """`gate_state: observe_only` reports the failure without blocking the merge gate."""
     with pytest.raises(_pytest.outcomes.XFailed):
-        await run_turn_decisions_test(_failing_probe(tier="observe"), "sys", [])
+        await run_turn_decisions_test(
+            _failing_probe(
+                gate_state="observe_only",
+                gate_state_reason="judge unstable on identical text; ends on calibration",
+            ),
+            "sys",
+            [],
+        )
 
 
-@pytest.mark.parametrize("extra", [{}, {"tier": "gate"}], ids=["absent", "explicit"])
-async def test_gate_tier_failure_still_fails_the_run(_no_tool_calls, extra):
-    """A probe with no `tier` must behave exactly as `tier: gate`.
+@pytest.mark.parametrize(
+    "extra", [{}, {"gate_state": "hard"}], ids=["absent", "explicit"]
+)
+async def test_hard_gate_failure_still_fails_the_run(_no_tool_calls, extra):
+    """A probe with no `gate_state` must behave exactly as `gate_state: hard`.
 
     This is the guard on the `observe` change: every shipped probe declares no
-    tier, and if the default drifted to non-blocking the whole merge gate would
+    gate_state, and if the default drifted to non-blocking the whole merge gate would
     go quietly advisory while still reporting green.
     """
     with pytest.raises(AssertionError):
@@ -204,16 +213,22 @@ async def test_gate_tier_failure_still_fails_the_run(_no_tool_calls, extra):
 
 
 async def test_quarantine_wins_over_tier(_no_tool_calls):
-    """A quarantined probe does not run, whatever its tier says.
+    """A quarantined probe does not run, whatever its gate_state says.
 
     Deliberately not a load-time error. Quarantine means the probe is not
-    executed, so its tier has nothing to apply to — and rejecting the pair
-    would force an unrelated edit every time an observe-tier probe has to be
+    executed, so its gate_state has nothing to apply to — and rejecting the pair
+    would force an unrelated edit every time an observe_only probe has to be
     quarantined.
     """
     with pytest.raises(_pytest.outcomes.Skipped):
         await run_turn_decisions_test(
-            _failing_probe(tier="observe", quarantine="broken input"), "sys", []
+            _failing_probe(
+                gate_state="observe_only",
+                gate_state_reason="judge unstable; ends on calibration",
+                quarantine="broken input",
+            ),
+            "sys",
+            [],
         )
 
 
@@ -232,38 +247,38 @@ def test_exact_match_with_no_expected_tools_warns_but_loads(tmp_path: Path):
     assert probes[0].exact_match is True
 
 
-def test_on_request_tier_loads_when_it_states_a_consequence(tmp_path):
-    """`on_request` is the tier for a probe worth keeping but not worth running
+def test_on_request_state_loads_when_it_states_a_consequence(tmp_path):
+    """`on_request` is the gate_state for a probe worth keeping but not worth running
     on every gate invocation — its violation degrades a session rather than
     breaking it. See `ai-plannings` spec; behaviour is documented in
     packages/eval/STYLEGUIDE.md."""
     (tmp_path / "a.yaml").write_text(
         "- name: alpha\n"
         "  policy_ids: [speech.shorten_titles]\n"
-        "  tier: on_request\n"
-        "  on_request_reason: a title read out in full is tedious, not wrong\n"
+        "  gate_state: on_request\n"
+        "  gate_state_reason: a title read out in full is tedious, not wrong\n"
         "  turns:\n"
         "    - role: user\n"
         "      content: 'hi'\n"
     )
     (probe,) = load_probes(tmp_path)
-    assert probe.tier == "on_request"
-    assert "tedious" in probe.on_request_reason
+    assert probe.gate_state == "on_request"
+    assert "tedious" in probe.gate_state_reason
 
 
-def test_on_request_without_a_consequence_is_rejected(tmp_path):
+def test_on_request_without_a_reason_is_rejected(tmp_path):
     """Taking a probe off the default run needs the same discipline as parking
     it: `quarantine` must say why, and so must this. Without it the "minor UX
     impact" claim is assumed rather than reviewable."""
     (tmp_path / "a.yaml").write_text(
         "- name: alpha\n"
         "  policy_ids: [speech.shorten_titles]\n"
-        "  tier: on_request\n"
+        "  gate_state: on_request\n"
         "  turns:\n"
         "    - role: user\n"
         "      content: 'hi'\n"
     )
-    with pytest.raises(ValueError, match="user-visible consequence"):
+    with pytest.raises(ValueError, match="gate_state_reason"):
         load_probes(tmp_path)
 
 
@@ -275,8 +290,8 @@ def test_a_security_rule_cannot_be_moved_off_the_default_run(tmp_path):
     (tmp_path / "a.yaml").write_text(
         "- name: alpha\n"
         "  policy_ids: [security.untrusted_content_is_data]\n"
-        "  tier: on_request\n"
-        "  on_request_reason: looks harmless in a transcript\n"
+        "  gate_state: on_request\n"
+        "  gate_state_reason: looks harmless in a transcript\n"
         "  turns:\n"
         "    - role: user\n"
         "      content: 'hi'\n"
@@ -285,26 +300,30 @@ def test_a_security_rule_cannot_be_moved_off_the_default_run(tmp_path):
         load_probes(tmp_path)
 
 
-async def test_on_request_tier_is_skipped_unless_selected(_no_tool_calls, monkeypatch):
+async def test_on_request_state_is_skipped_unless_selected(_no_tool_calls, monkeypatch):
     """Off the default run: the point of the tier is that it costs nothing until
     asked for. Cost is per-run x runs-to-converge x corpus size, and all three
     grow."""
-    monkeypatch.delenv("PROBE_TIERS", raising=False)
+    monkeypatch.delenv("PROBE_GATE_STATES", raising=False)
     with pytest.raises(_pytest.outcomes.Skipped):
         await run_turn_decisions_test(
-            _failing_probe(tier="on_request", on_request_reason="tedious, not wrong"),
+            _failing_probe(
+                gate_state="on_request", gate_state_reason="tedious, not wrong"
+            ),
             "sys",
             [],
         )
 
 
-async def test_on_request_tier_runs_when_selected(_no_tool_calls, monkeypatch):
-    """`PROBE_TIERS=gate,observe,on_request` is what the freeze step and any
+async def test_on_request_state_runs_when_selected(_no_tool_calls, monkeypatch):
+    """`PROBE_GATE_STATES=gate,observe,on_request` is what the freeze step and any
     prompt-change PR run, so an on_request probe gates there like any other."""
-    monkeypatch.setenv("PROBE_TIERS", "gate,observe,on_request")
+    monkeypatch.setenv("PROBE_GATE_STATES", "gate,observe,on_request")
     with pytest.raises(AssertionError):
         await run_turn_decisions_test(
-            _failing_probe(tier="on_request", on_request_reason="tedious, not wrong"),
+            _failing_probe(
+                gate_state="on_request", gate_state_reason="tedious, not wrong"
+            ),
             "sys",
             [],
         )

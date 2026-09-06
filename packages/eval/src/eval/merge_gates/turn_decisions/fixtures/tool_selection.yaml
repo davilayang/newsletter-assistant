@@ -206,7 +206,7 @@
     the source names themselves are not banned.
 
     A judge question would read more directly on "did it ask?", but the style
-    guide holds uncalibrated judge axes to observe tier, and that would take the
+    guide holds uncalibrated judge axes to observe_only, and that would take the
     deterministic no-tool assertion non-blocking with it — losing the half that
     actually gates.
   turns:

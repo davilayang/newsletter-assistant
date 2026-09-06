@@ -119,7 +119,7 @@
 
     Asserts ONE half of the rule: that the answer is not supplied. The other
     half — "ask one question at a time" — is not asserted, because counting
-    questions needs either a judge (uncalibrated, so observe tier, which would
+    questions needs either a judge (uncalibrated, so observe_only, which would
     take this deterministic assertion non-blocking with it) or an assertion type
     the runner does not have. Recorded rather than faked.
 

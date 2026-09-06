@@ -279,7 +279,7 @@ shell = """
 envfile = ".env.eval"
 # `-rxXs` adds skip reasons to the xfail/xpass listing: an on_request probe that
 # is selected here should never report as skipped, and a bare `s` would hide it.
-env = { EVAL_GATE_REQUIRED = "1", PROBE_TIERS = "gate,observe,on_request" }
+env = { EVAL_GATE_REQUIRED = "1", PROBE_GATE_STATES = "hard,observe_only,on_request" }
 help = "Run EVERY probe including tier: on_request — required before freezing a prompt version, and on any PR touching a prompt"
 
 [tool.poe.tasks.test-turn-decisions-one]

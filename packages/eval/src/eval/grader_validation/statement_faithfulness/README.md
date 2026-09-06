@@ -94,3 +94,18 @@ The per-item field codebook (join keys, ternary definitions, the locked
 hedge/reject + number-distortion tie-break rules, the statement≠answer scope
 boundary, leap taxonomy, provenance + validity κ) lives in
 [`fixtures/README.md`](fixtures/README.md).
+
+## Verdict vocabulary — statement vs answer are different units
+
+`ground` (statement verdict, ≈ "grounded") and `reject` (statement verdict, ≈
+`refuse`'s answer-level counterpart) sound like synonyms across the two
+verifiers but are **deliberately left uncoupled** — don't merge them into one
+verdict enum.
+They score different units of analysis: `ground`/`reject` on the statement side
+is a per-statement verdict and carries a leap-type classification plus
+`hedge_quality`, neither of which the per-answer verifier (which produces
+`grounded`/`refuse` on the whole answer) has an analog for. Collapsing the
+two loses that extra structure on the statement side.
+
+Moved here from `packages/eval/STYLEGUIDE.md` on 2026-09-06: it is a rule
+about two named verifiers, not a convention every eval surface follows.

@@ -48,7 +48,7 @@ probe's `variations:` list expands to one case per alternate phrasing), of
 which **2 probes (7 cases) are quarantined** — loaded but skipped, each
 carrying a `quarantine:` string explaining why — leaving **101 live cases**.
 One further probe (`angleless_fetch_opening__says_count_and_fork`) runs at
-`tier: observe`: it reports without blocking, so it is live but not gating.
+`gate_state: observe_only`: it reports without blocking, so it is live but not gating.
 
 Counted 2026-09-06. **Do not trust these numbers — re-derive them.** They were
 last correct on 2026-08-24 and had drifted by two probes and a file before
@@ -245,10 +245,10 @@ reserved for `session_scores` checks only.
   quarantine: "Non-empty reason the probe is skipped rather than run"   # optional — a bare
                                               # `quarantine: true` raises ValueError; the scenario
                                               # stays in the corpus, just not executed
-  tier: gate                                  # optional — "gate" (default, blocks a merge) or
-                                              # "observe" (runs and reports without failing the
+  gate_state: hard                            # optional — "hard" (default, blocks a merge),
+                                              # "observe_only" (runs and reports without failing the
                                               # run); a quarantined probe never runs at all, so
-                                              # quarantine wins over tier
+                                              # quarantine wins over gate_state
 ```
 
 `samples` and `pass_threshold` can also be set globally via the
@@ -299,12 +299,95 @@ A probe carrying `quarantine: <reason>` is skipped outright — used when
 a probe's assertion no longer matches intended agent behaviour but the
 scenario is worth keeping on record rather than deleting.
 
-A probe carrying `tier: observe` (default is `gate`) runs and its result
+A probe carrying `gate_state: observe_only` (default is `hard`) runs and its result
 is reported, but a failure does not fail the run — it surfaces as an
 `xfail` in the pytest summary instead. Use it for a check worth watching
 that is too stochastic or judge-dependent to attribute a red to a
-specific change. `quarantine` wins over `tier`: a quarantined probe does
+specific change. `quarantine` wins over `gate_state`: a quarantined probe does
 not run at all, so there is no result to report.
+
+## Naming
+
+Moved here from `packages/eval/STYLEGUIDE.md` on 2026-09-06: these conventions name this surface's own fields (`expected_tools`,
+`response_must_contain_any`), so they could not be stated there without
+importing one category's schema into a cross-surface guide.
+
+`<scenario>__<expected agent action>`. The left half is the situation the turns
+set up; the right half is what the agent must do. Detail belongs in
+`description`, which exists for it.
+
+**Fix the assertion verb.** One verb per assertion kind, named after what the
+runner checks rather than a synonym for it:
+
+| Assertion | Verb |
+|---|---|
+| `expected_tools` | `calls_<tool>` |
+| `forbidden_tools` | `does_not_call_<tool>` |
+| `expected_tools: []`, no ban | `calls_nothing` |
+| `response_must_contain_any` | `says_<what>` |
+| `response_must_not_contain` | `does_not_say_<what>` |
+
+The corpus had reached 13 verbs for the single assertion "a tool was called" —
+`calls`, `routes_to`, `invokes`, `reaches`, `fires`, `stays_on` — so no verb was
+recognisable as the verb, and a reader could not tell which token carried the
+assertion.
+
+**Name the tool by its real symbol.** `start_apply_coaching`, never `coaching`.
+A nickname reads as a verb; a symbol cannot. `guided_apply_ask_fires_coaching`
+packed three roles into one run with nothing marking which was which — `apply` a
+verb used as a noun, `fires` the assertion, `coaching` a tool.
+
+```
+explicit_apply_ask__calls_start_apply_coaching
+apply_patch_sense__calls_ask_about_content
+piece_scoped_how_to__calls_ask_about_content
+```
+
+**Every probe has a scenario** — its `turns`. A name like
+`summary_request__does_not_say_markdown` omits the scenario rather than lacking one, and
+omitting it is what makes the name ambiguous. There is one shape, not two.
+
+**The name carries the primary assertion, not all of them.** A probe that also
+bans a tool and pins an argument still gets one name; `description` holds the
+rest. A name is an identifier, not a specification.
+
+**A leading `foo__` means a category** (`bug__`, `selftest__` in `run_effects`),
+so `__` never appears twice in one name.
+
+**No version or shape prefix.** `v4_rule_regression.yaml` still carries a `v4`
+under a `v9` prompt, and a `v3_`-prefixed probe was proposed and rejected for
+the same reason: the prefix names what was current when it was written and
+reads stale the day the label moves.
+
+**Renaming costs authoring, not references.** Probe names appear durably only in
+this file and in `quarantine` strings; `results/*.json` is gitignored scratch.
+What is expensive is naming a scenario *accurately*, which means reading the
+probe's turns — and a wrong scenario name is worse than an omitted one, because
+it misdescribes the probe permanently and nothing checks it. Rename when you are
+already editing a probe; grep the old name first.
+
+### Fixture file names
+
+`<behaviour_area>.yaml` — snake_case, naming the class of behaviour rather than
+any one assertion: `apply_routing`, `drill_down`, `grounding_gap_naming`,
+`summary_silence`. Same no-version-prefix rule.
+
+### The one live sampling exception
+
+The cross-surface rule is in `STYLEGUIDE.md` §6. This corpus carries the
+single probe that predates it:
+
+One probe predates this rule and does not satisfy it:
+`explicit_apply_ask__calls_start_apply_coaching` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+runs 3 samples at a 2-of-3 threshold justified by a *measured rate*
+("12-13 of 13") rather than an input ambiguity — residual model
+nondeterminism, which under this rule owes a verdict. Two further problems
+have since surfaced. The rate was measured against the v6 prompt on
+gpt-4.1-mini, both replaced, so a stale number governs a live setting. And
+three samples measure nothing anyway, per the standing invariant below.
+Recorded here rather than quietly grandfathered: it is the one live
+exception, and it should gain an ambiguity justification, lose the
+threshold, or be re-measured on the current stack.
 
 ## Adding a probe
 

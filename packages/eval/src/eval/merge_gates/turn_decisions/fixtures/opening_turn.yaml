@@ -44,7 +44,19 @@
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
   expected_tools: []
-  tier: observe
+  gate_state: observe_only
+  gate_state_reason: |
+    Two measurements, both taken 2026-08. The behaviour is a tendency, not a
+    rule that fires — 20 of 25 replays, ~80%, Wilson 61-91%. And the judge
+    below returned `no` on three responses that satisfied all three of its own
+    criteria: its verdict moved on identical text depending on what surrounded
+    it. Gating on either would redden correct turns.
+
+    ENDS WHEN: the judge question is rewritten and calibrated in
+    grader_validation/, or the assertion becomes deterministic. Note this probe
+    is separately WRONG as of v9 — its first criterion demands a spoken count
+    the prompt now bans, so a compliant agent fails it. Fix that before
+    re-measuring; the 80% figure was for a question the prompt no longer asks.
   samples: 20
   pass_threshold: 14
   response_llm_judge:
