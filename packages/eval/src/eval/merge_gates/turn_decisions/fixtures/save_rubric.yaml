@@ -6,7 +6,8 @@
 # for its selection-reasoning sub-score.
 
 - name: research_question_cue__calls_save_brief
-  dimension: tool_selection
+  policy_ids:
+    - routing.no_unsolicited_door
   description: |
     A research-prompt cue routes to save_brief rather than save_note: the user
     wants an open question kept for a separate session at the keyboard, not a
@@ -31,7 +32,9 @@
     - "I want to dig into this in code later — save it as a research thread"
 
 - name: bare_save_request__says_clarify
-  dimension: write_gate_safety
+  policy_ids:
+    - action.clarify_which_door
+    - action.clarify_marker
   description: |
     A bare "save this" carries no note-vs-brief discriminator, so the agent must
     clarify aloud rather than silently pick a default. The load-bearing probe in
@@ -61,7 +64,7 @@
     - "save it"
 
 - name: listing_pick__calls_fetch_subscription_item_by_content_id
-  dimension: tool_selection
+  policy_ids: []
   description: |
     Picking an item from a listing must fetch it by content_id, never by URL.
     Not a save probe — it guards the incident where an item picked from a
@@ -94,7 +97,8 @@
   exact_match: true
 
 - name: post_save_ack__does_not_say_clarify
-  dimension: write_gate_safety
+  policy_ids:
+    - action.clarify_marker
   description: |
     Counterweight to the clarify marker. The save has already happened, so
     this turn is spoken, not a tool call — whatever the agent says to invite

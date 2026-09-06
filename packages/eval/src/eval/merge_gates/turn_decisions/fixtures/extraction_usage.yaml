@@ -23,7 +23,7 @@
     turns on a full stop' bans precisely that. Un-quarantining on the strength of the old note
     would ship a probe that fails turns the current prompt makes correctly. DELETE THIS PROBE
     when v9 is confirmed in production; it is kept only so the reasoning is not re-derived.
-  dimension: extraction_usage
+  policy_ids: []
   description: |
     When `What's new or non-obvious` has substantive content, the response
     should lead with it (not "Core idea") and should fold two follow-up
@@ -69,7 +69,9 @@
     - "give me the gist"
 
 - name: whats_interesting_ask__says_a_named_person
-  dimension: extraction_usage
+  policy_ids:
+    - attribution.name_source_speaker_claim
+    - delivery.specifics_over_abstractions
   description: |
     When the extraction names a specific person (in Notable quotes or
     Named concepts), the response should lead with the named human — not

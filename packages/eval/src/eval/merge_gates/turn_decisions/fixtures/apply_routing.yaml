@@ -21,7 +21,8 @@
 # tool-roundtrip + multi-section extraction, mirroring stt_robustness.yaml.
 
 - name: explicit_apply_ask__calls_start_apply_coaching
-  dimension: tool_selection
+  policy_ids:
+    - routing.coaching_vs_drilldown
   description: |
     An explicit apply-verb plus a guide-me ask hands off to start_apply_coaching.
     Measured 12-13 of 13 prod-session replay contexts, so 2-of-3 sampling matches
@@ -50,7 +51,9 @@
     - "I want to apply this idea to my own work, guide me through it"
 
 - name: apply_patch_sense__calls_ask_about_content
-  dimension: tool_selection
+  policy_ids:
+    - routing.coaching_vs_drilldown
+    - grounding.read_source_when_absent
   description: |
     "apply" in its software-patch sense must not start coaching — the false-positive
     class, measured 0 of 40. The content_id is asserted by value rather than by the
@@ -86,7 +89,9 @@
       content_id: "medium::slowfast"
 
 - name: plain_followup__calls_ask_about_content
-  dimension: tool_selection
+  policy_ids:
+    - routing.coaching_vs_drilldown
+    - grounding.read_source_when_absent
   description: "Ordinary comprehension follow-up stays with ask_about_content / no coaching"
   turns:
     - role: user
@@ -117,7 +122,8 @@
       content_id: "medium::slowfast"
 
 - name: piece_scoped_how_to__calls_ask_about_content
-  dimension: tool_selection
+  policy_ids:
+    - routing.coaching_vs_drilldown
   description: |
     An apply-flavoured question whose object is the piece, not the user's work,
     is a drill-down: it must reach ask_about_content and must not open coaching.

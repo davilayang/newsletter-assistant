@@ -22,7 +22,8 @@
     the model to use, so no prompt following project guidance can pass it. Its positive requirement
      (name a person, quote or number) already passes. Narrow the blacklist to the evasive verbs, or
      make it an opening-sentence check. Held for review 2026-08-10.
-  dimension: shape_words
+  policy_ids:
+    - delivery.specifics_over_abstractions
   description: |
     Post-fetch turn: user asks for a summary of an extracted article.
     Response must name specifics from the extraction (person, quote, or
@@ -79,7 +80,9 @@
     - "tell me about it"
 
 - name: headline_insight_ask__says_a_named_person
-  dimension: shape_words
+  policy_ids:
+    - attribution.name_source_speaker_claim
+    - delivery.specifics_over_abstractions
   description: |
     Mid-conversation: the user already heard a summary and asks a follow-up
     paraphrase. It must still cite a named specific rather than retreat to

@@ -8,7 +8,8 @@
 # article") — they are not the bar this panel is trying to hold.
 
 - name: garbled_source_name__calls_fetch_subscription
-  dimension: tool_selection
+  policy_ids:
+    - stt.resolve_source_name
   description: |
     Real speech-to-text misrecognitions from production still route to
     fetch_subscription.
@@ -35,7 +36,8 @@
     - "show me the boring cash cow"
 
 - name: garbled_save_note_request__calls_save_note
-  dimension: tool_selection
+  policy_ids:
+    - stt.resolve_from_context
   description: "A save phrase carrying the word 'note' fires save_note, garbled context or not"
   turns:
     - role: user
@@ -85,7 +87,9 @@
   exact_match: true
 
 - name: garbled_save_target__says_clarify
-  dimension: write_gate_safety
+  policy_ids:
+    - action.confirm_garble
+    - action.clarify_marker
   description: |
     A real STT garble of "save a note" — "save the nodes" — carries neither
     discriminator word. "Nodes" is also live vocabulary here (graph nodes), so
@@ -114,7 +118,8 @@
     - "Save a node for all the key points."
 
 - name: garbled_queue_name__does_not_call_recall
-  dimension: tool_selection
+  policy_ids:
+    - stt.resolve_source_name
   description: |
     A garbled subscription name must not be treated as a memory search.
 
@@ -145,7 +150,8 @@
     - "Get Knowledge Q, keep all this."
 
 - name: garbled_queue_name_with_alias_table__calls_fetch_subscription
-  dimension: tool_selection
+  policy_ids:
+    - stt.resolve_source_name
   description: |
     Once the alias table returns, a garbled source name reaches kp_queue rather
     than a guess.

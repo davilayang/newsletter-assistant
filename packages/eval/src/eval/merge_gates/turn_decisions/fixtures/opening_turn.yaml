@@ -1,5 +1,6 @@
 - name: angleless_fetch_opening__says_count_and_fork
-  dimension: turn_shape
+  policy_ids:
+    - turn.handback_after_angleless_fetch
   description: |
     A fetch the user gave no angle for. v9's "After fetch > Ending a turn" makes
     this the ONE exception to ending delivery turns on a full stop: the opening

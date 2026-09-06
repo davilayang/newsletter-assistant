@@ -1,0 +1,72 @@
+"""Every probe names the prompt rules it guards, and every name resolves.
+
+Needs no API key: this reads the fixture corpus and the prompt file, nothing
+else, so it runs in `poe check` alongside the rest of the suite rather than
+skipping with the LLM-driven probes.
+
+Two failures it exists to catch, both seen in this corpus:
+
+- A probe naming a rule the prompt no longer has. When a rule is deleted its
+  anchor goes with it, so the probe fails here instead of continuing to pass
+  against nothing. `angleless_fetch_opening__says_count_and_fork` kept
+  demanding a spoken count for weeks after v9 replaced that rule with a ban on
+  speaking one, and nothing connected the two.
+- A probe with no ids at all, which cannot be reviewed for coverage without
+  re-reading its assertions — the hand re-derivation the ids exist to end.
+"""
+
+import re
+
+from pathlib import Path
+
+from eval.merge_gates.turn_decisions.loader import load_probes
+
+_V9 = (
+    Path(__file__).resolve().parents[1]
+    / "../packages/core/src/core/prompts/main_agent/v9.md"
+).resolve()
+
+
+def _anchored_ids() -> set[str]:
+    return set(re.findall(r"policy_id:\s*([a-z_.]+)", _V9.read_text()))
+
+
+def test_prompt_carries_policy_anchors():
+    assert _anchored_ids(), f"{_V9} carries no policy_id anchors"
+
+
+def test_every_policy_id_resolves_to_an_anchor_in_the_prompt():
+    anchored = _anchored_ids()
+    unknown = {
+        p.name: sorted(set(p.policy_ids) - anchored)
+        for p in load_probes()
+        if set(p.policy_ids) - anchored
+    }
+    assert not unknown, f"probes naming a rule the prompt does not have: {unknown}"
+
+
+def test_only_known_probes_may_carry_no_policy_id():
+    """An empty list is a claim that no prompt rule backs this probe.
+
+    Two probes make it today and both are findings rather than oversights:
+    `extraction_usage_leads_with_whats_new` is quarantined with "retired" in its
+    own reason — its rules are gone, which is why nothing resolves; and
+    `listing_pick__calls_fetch_subscription_item_by_content_id` guards an
+    incident (an item picked from a listing fetched by URL) that v9 states
+    nowhere, so it is testing tool-description behaviour, not prompt behaviour.
+
+    Kept as an allow-list so a *new* probe cannot join them silently.
+    """
+    allowed = {
+        "extraction_usage_leads_with_whats_new",
+        "listing_pick__calls_fetch_subscription_item_by_content_id",
+    }
+    # `load_probes` returns expanded cases: a probe with `variations` becomes
+    # `<name>::<slug>` per variation, so compare the base name.
+    unbacked = {
+        p.name.split("::")[0] for p in load_probes() if not p.policy_ids
+    } - allowed
+    assert not unbacked, (
+        f"probes with no policy_ids and no recorded reason: {sorted(unbacked)}. "
+        f"Name the rule it guards, or add it to the allow-list saying why none exists."
+    )

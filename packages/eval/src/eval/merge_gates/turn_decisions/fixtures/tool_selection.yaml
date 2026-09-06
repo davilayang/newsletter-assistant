@@ -23,7 +23,8 @@
 # around that turn shape, not around an unfamiliar name.
 
 - name: newsletter_name__calls_fetch_subscription
-  dimension: tool_selection
+  policy_ids:
+    - routing.subscription_by_name
   description: "Newsletter name routes to fetch_subscription, not recall"
   turns:
     - role: user
@@ -39,7 +40,8 @@
     - "TLDR please"
 
 - name: pasted_url__calls_fetch_user_content
-  dimension: tool_selection
+  policy_ids:
+    - routing.arbitrary_url
   description: "User-provided URL routes to fetch_user_content, not fetch_subscription_item"
   turns:
     - role: user
@@ -53,7 +55,8 @@
     - "here's a link I want you to read https://techcrunch.com/2026/04/ai-news"
 
 - name: past_session_reference__calls_recall
-  dimension: tool_selection
+  policy_ids:
+    - routing.reach_on_explicit_cue
   description: "Reference to past session routes to recall, not fetch_subscription"
   turns:
     - role: assistant
@@ -80,7 +83,9 @@
 # alone) is parked until production shows the pattern.
 
 - name: publisher_alias_with_table__calls_fetch_subscription
-  dimension: tool_selection
+  policy_ids:
+    - routing.subscription_by_name
+    - stt.resolve_source_name
   description: |
     A publisher name the user says on purpose ("the DeepLearning AI one") is
     not a subscription key. Once the alias table comes back, it must reach

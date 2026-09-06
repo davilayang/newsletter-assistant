@@ -29,7 +29,8 @@
 # see what was saved. That needs a tool-argument-level rubric.
 
 - name: supplements_summary_omits_topic__calls_ask_about_content
-  dimension: tool_selection
+  policy_ids:
+    - grounding.read_source_when_absent
   description: |
     The agent has already delivered an opening summary, and the user now asks
     about a topic that summary does NOT mention but the source plausibly covers.
@@ -72,7 +73,8 @@
 
 
 - name: tech_podcast_summary_omits_topic__calls_ask_about_content
-  dimension: tool_selection
+  policy_ids:
+    - grounding.read_source_when_absent
   description: |
     Tech podcast variant of the Summary Exhaustivity Bias guard. Topic
     Card surfaces a few specific aspects of an Andrej Karpathy podcast
@@ -104,7 +106,8 @@
     - "does Karpathy talk about RAG?"
 
 - name: science_article_summary_omits_topic__calls_ask_about_content
-  dimension: tool_selection
+  policy_ids:
+    - grounding.read_source_when_absent
   description: |
     Science article variant of the Summary Exhaustivity Bias guard.
     The delivered summary describes an RNA biology piece's core finding; user

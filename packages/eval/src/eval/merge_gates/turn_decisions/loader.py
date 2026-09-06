@@ -111,9 +111,25 @@ class Probe(BaseModel):
 
     # --- identity and documentation ---
     name: str
-    # Read by nothing; both are for whoever opens the fixture next.
-    dimension: str | None = None
     description: str | None = None
+    policy_ids: list[str] = Field(default_factory=list)
+    """Ids of the prompt rules this probe guards, each anchored in the prompt as
+    `<!-- policy_id: <area>.<rule> -->` beside the rule itself.
+
+    Replaced `dimension`, which was read by nothing and in twelve of fourteen
+    files restated the filename, so it could not answer the only question a
+    reviewer has: what does this probe protect?
+
+    Ids rather than section headings because sections move — this prompt gained
+    fourteen heading lines in a single commit — while an id travels with its
+    rule and breaks only when the rule is genuinely deleted. That is the one
+    case that should break: a rule removed takes its anchor with it, and
+    `tests/eval/test_policy_id_wiring.py` then fails rather than leaving the
+    probe passing against a rule nobody has.
+
+    An empty list asserts that no prompt rule backs this probe; the same test
+    holds the allow-list of probes permitted to make that claim.
+    """
 
     # --- the scripted input ---
     turns: list[Turn]

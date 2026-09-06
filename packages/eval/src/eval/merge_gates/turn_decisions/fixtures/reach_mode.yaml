@@ -15,7 +15,9 @@
 # `fetch_subscription_item` calls.
 
 - name: reach_cue_on_past_reading__calls_recall
-  dimension: reach_mode
+  policy_ids:
+    - routing.reach_on_explicit_cue
+    - grounding.recall_before_quizzing
   description: |
     An explicit quiz cue about earlier reading. The agent must retrieve the
     material before testing the user on it — quizzing from unretrieved memory
@@ -32,7 +34,8 @@
     - "remind me what I read about vector databases"
 
 - name: reach_cue_on_current_piece__does_not_call_recall
-  dimension: reach_mode
+  policy_ids:
+    - routing.reach_on_explicit_cue
   description: |
     A quiz-shaped cue about the piece just delivered. The material is already in
     hand, so the move is to read that source, not to search past reading. Guards

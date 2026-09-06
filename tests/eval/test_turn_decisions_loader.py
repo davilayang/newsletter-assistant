@@ -41,7 +41,7 @@ def _no_tool_calls(monkeypatch):
 
 _MINIMAL_PROBE = (
     "- name: alpha\n"
-    "  dimension: tool_selection\n"
+    "  policy_ids: [routing.subscription_by_name]\n"
     "  description: minimal\n"
     "  turns:\n"
     "    - role: user\n"

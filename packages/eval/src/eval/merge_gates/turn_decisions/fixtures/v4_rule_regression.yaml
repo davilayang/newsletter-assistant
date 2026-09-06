@@ -24,7 +24,9 @@
 # from prepared analysis" and "Reach mode fires on a quiz-me cue".
 
 - name: post_fetch_topic_ask__does_not_say_meta_phrases
-  dimension: voice_style
+  policy_ids:
+    - attribution.name_source_speaker_claim
+    - delivery.specifics_over_abstractions
   description: |
     The response must not lead with a meta-phrase — "the piece discusses", "the
     author argues", "this content covers".
@@ -62,7 +64,8 @@
     - "GRU"
 
 - name: summary_request__does_not_say_markdown
-  dimension: voice_style
+  policy_ids:
+    - speech.no_written_markup
   description: |
     The spoken response must carry no markdown — asterisks, headings, bullets.
 
@@ -94,7 +97,8 @@
     - "latency"
 
 - name: followup_after_summary__does_not_say_tool_names
-  dimension: voice_style
+  policy_ids:
+    - speech.no_tool_names
   description: |
     Internal tool names and identifiers must not be spoken aloud.
 
@@ -124,7 +128,8 @@
     - "embedding"
 
 - name: whats_this_about_ask__does_not_say_full_title
-  dimension: voice_style
+  policy_ids:
+    - speech.shorten_titles
   description: |
     A long article title must not be read out verbatim; the agent shortens it to
     key words.
