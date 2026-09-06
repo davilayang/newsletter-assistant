@@ -35,6 +35,37 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.50.2] — 2026-09-06
+
+### Changed
+
+- **The Datasette browser is titled `Knowledge OS` and says which repo owns
+  which database** — newsletter-assistant's `corpus` / `sessions` /
+  `user_model` vs knowledge-pipeline's `queue` / `wiki` / `fetches`. Every
+  database now carries a description on its own page (only `sessions` and
+  `corpus` had one before), and the header links to the design docs in the hub
+  repo `davilayang/data-context-builder`. (`config/datasette-metadata.yaml`)
+- **JSON cells render as indented blocks and long text stops flooding the table
+  view.** Added `datasette-pretty-json` and set `truncate_cells_html=400`, so
+  `content_md` shows a preview in the table and the full value on the row page.
+  (`docker/datasette/Dockerfile`, `docker-compose.yml`)
+- **Datasette pinned below 1.0.** It was installed unpinned, and on 1.0a38 every
+  `datasette-dashboards` page 500s (`AttributeError: 'Datasette' object has no
+  attribute 'permission_allowed'`) — so a rebuild after the 1.0 release would
+  have taken all four dashboards down. (`docker/datasette/Dockerfile`)
+
+---
+
+## [0.50.1] — 2026-09-06
+
+### Added
+
+- **Datasette now also serves kp's `fetches.db`** — the fetcher service's
+  `cache` / `fetches` / `url_aliases` tables — alongside `queue.db` and
+  `wiki.db`, riding the existing `/kp-data` bind-mount. (`docker-compose.yml`)
+
+---
+
 ## [0.50.0] — 2026-09-05
 
 ### Added
