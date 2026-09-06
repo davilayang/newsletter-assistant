@@ -138,10 +138,9 @@ async def extract_content(
 ) -> str:
     """Extract one piece of content through knowledge-pipeline's service.
 
-    One request asks for the narrative, topic card and follow-ups together. They
-    read the same article and share one prompt-cache prefix, so the service runs
-    them in an order that pays for that article once; splitting them across
-    requests would not.
+    One request asks for the narrative, topic card and follow-ups together: they
+    read the same article and share one prompt-cache prefix, so the service pays
+    for that article once where three requests would not.
 
     1. **Narrative** — rendered to the headed prose returned to the voice agent
        as the tool result. Required: without it there is nothing to say, and the
@@ -152,18 +151,18 @@ async def extract_content(
     Short content (< MIN_EXTRACTION_CHARS) skips the call and returns the raw
     content wrapped in <untrusted_content> tags.
 
-    Failure handling is unchanged in effect and simpler in mechanism. The
-    service reports a partial batch rather than failing it, so topic card and
-    follow-ups can each be absent without touching the other or the narrative.
-    A live voice turn is exactly where partial extraction beats none.
+    Failure handling is unchanged in effect, simpler in mechanism: the service
+    reports a partial batch rather than failing it, so topic card and follow-ups
+    can each be absent without affecting the other or the narrative. A live
+    voice turn is where partial extraction beats none.
 
     Args:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
         caller: Logger label (e.g. "fetch_subscription_item").
-        content_type: kp's content type for this source, which its prompts
-            branch on — a transcript asked for as an article is read as prose.
-            Use `content_type_for_source` to map one of NA's source keys.
+        content_type: kp's content type for this source; its prompts branch on
+            it, and a transcript asked for as an article is read as prose. Map
+            NA's source keys with `content_type_for_source`.
         context: Tool RunContext — when present, follow-up questions are
             pushed to the frontend over LiveKit's data channel as chip
             suggestions. Optional so console/test runners that lack a room
@@ -178,9 +177,8 @@ async def extract_content(
 
     prefix = f"[content_id: {content_id}]"
 
-    # Set BEFORE the call so an immediate user follow-up mid-extraction still
-    # sees the active content_id (content_md is already persisted by the
-    # upstream fetcher; only the Topic Card lags).
+    # Set BEFORE the call so a user follow-up mid-extraction still sees the
+    # active content_id — the body is already persisted, only the card lags.
     from agent import tracing
 
     set_active_content_id(tracing._session_id, content_id)
@@ -264,18 +262,16 @@ async def extract_content(
 def _record_extraction_calls(result, *, content: str, narrative_md: str) -> None:
     """Write one `core_llm_calls` row per task the service ran.
 
-    Not bookkeeping. These rows used to appear by themselves, because every
-    extraction call went through `core.llm`, whose telemetry chokepoint wrote
-    them. An HTTP request passes through none of that, and the session-replay
-    eval reads its canned tool results out of exactly these rows by
-    `caller_name` — so without this the replay substrate returns empty strings
-    and reports nothing wrong. Silence is the failure mode, which is why it is
-    written explicitly rather than relied upon.
+    Not bookkeeping. These rows used to appear on their own, because every
+    extraction call went through `core.llm` and its telemetry chokepoint wrote
+    them; an HTTP request passes through none of it. `eval.session_replays`
+    reads its canned tool results out of these rows by `caller_name`, so without
+    this it returns empty strings and reports nothing wrong — silence is the
+    failure mode, hence writing them explicitly.
 
-    `instruction` stays NULL. The service returns the prompt's label and hash,
-    not its body, and reconstructing the body from a local file would falsify
-    the field the moment the two drift — which is the whole reason the service
-    owns prompts now.
+    `instruction` stays NULL: the service returns the prompt's label and hash,
+    not its body, and rebuilding the body from a local file would falsify the
+    field the moment the two drift.
     """
     from core.llm import state as llm_state
 
@@ -293,8 +289,8 @@ def _record_extraction_calls(result, *, content: str, narrative_md: str) -> None
         try:
             sink(
                 session_id=session_id,
-                # The names the replay substrate looks these up by. They are a
-                # lookup key in another package, not a log label.
+                # A lookup key in another package, not a log label: this is
+                # how the replay substrate finds these rows.
                 caller_name=f"extract_{task}",
                 instruction=None,
                 content=content,

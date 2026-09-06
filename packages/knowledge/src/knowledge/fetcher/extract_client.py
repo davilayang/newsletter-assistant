@@ -1,10 +1,10 @@
 """HTTP client for kp's extraction endpoint.
 
 Wraps ``POST {settings.fetcher_url}/v1/extract``, the single implementation of
-LLM extraction across the personal-knowledge-OS. It used to exist twice — here,
-inside a LiveKit tool, and in knowledge-pipeline's Dagster assets — and the two
-copies drifted on prompt version, model, call shape and failure mode. Whichever
-was better, nobody could say which one produced a given stored narrative.
+LLM extraction across the personal-knowledge-OS. It used to exist twice — here
+and in knowledge-pipeline's Dagster assets — and the copies drifted on prompt
+version, model, call shape and failure mode, with nothing recording which one
+produced a given stored narrative.
 
 Wire shape (see ``knowledge-pipeline/services/fetcher/src/fetcher/endpoints/extract.py``)::
 
@@ -17,13 +17,13 @@ Wire shape (see ``knowledge-pipeline/services/fetcher/src/fetcher/endpoints/extr
       "cache_hits": [str]
     }
 
-A partial batch is a 200 with entries in ``errors``. That matters here more than
-anywhere else: this runs inside a voice turn, and a narrative plus a named
-failure is worth far more to a waiting user than an exception.
+A partial batch is a 200 with entries in ``errors``, which matters most here:
+this runs inside a voice turn, where a narrative plus a named failure beats an
+exception.
 
-``calls`` is why the response carries more than payloads. The old in-process path
-emitted a ``core_llm_calls`` row per call through ``core.llm``; an HTTP request
-passes through none of that, so the rows have to be written from here or the
+``calls`` is why the response carries more than payloads. The old in-process
+path emitted a ``core_llm_calls`` row per call through ``core.llm``; an HTTP
+request passes through none of it, so those rows are written from here or the
 session-replay eval silently reads back nothing.
 """
 
@@ -38,15 +38,14 @@ from core.config import settings
 
 _EXTRACT_PATH = "/v1/extract"
 
-# Generous next to a fetch: four sequential model calls over a long article. The
-# voice agent is already inside a tool call here, so the ceiling is a backstop
-# against a hung request, not a latency target.
+# Generous next to a fetch: several sequential model calls over a long article.
+# A backstop against a hung request, not a latency target.
 _DEFAULT_TIMEOUT_S = 180.0
 
-# NA names its sources for its own routing; kp's prompts branch on its taxonomy.
-# Mapped rather than passed through, because an unrecognised value silently gets
-# the generic branch of every prompt — a transcript would be read as an article
-# and nothing would report that it had been.
+# NA names sources for its own routing; kp's prompts branch on kp's taxonomy.
+# Mapped rather than passed through: an unrecognised value silently takes the
+# generic branch of every prompt, so a transcript would be read as an article
+# with nothing reporting it.
 _CONTENT_TYPE_BY_SOURCE = {
     "youtube": "youtube",
     "arxiv": "arxiv",
@@ -62,9 +61,8 @@ _CONTENT_TYPE_BY_SOURCE = {
 def content_type_for_source(src_key: str | None) -> str:
     """kp's content type for one of NA's source keys.
 
-    Falls back to ``article``, which is what the prompts treat as prose — the
-    right default for an unknown web source and the wrong one for spoken audio,
-    which is why the spoken sources are mapped explicitly above.
+    Falls back to ``article``, which the prompts treat as prose: right for an
+    unknown web source, wrong for spoken audio — hence the explicit mappings.
     """
     return _CONTENT_TYPE_BY_SOURCE.get(src_key or "", "article")
 
@@ -81,8 +79,8 @@ class ExtractResult:
 
 class ExtractionUnavailable(RuntimeError):
     """The request produced no results at all — unreachable, timed out, or
-    refused. Distinct from a task that ran and failed, which arrives inside a
-    200 and leaves its siblings usable."""
+    refused. Distinct from a task that ran and failed, which arrives in a 200
+    and leaves its siblings usable."""
 
 
 async def extract_via_service(
