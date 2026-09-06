@@ -301,6 +301,53 @@ Two things that look like history and are not, so they stay — both in
   boundary, so a bare `saved` also rejects *I haven't saved anything*." That is
   a live property of the checker, not a record of the past.
 
+## Open a description with floor or pressure
+
+Every probe's `description` opens with one of two words, naming whether the
+model would already behave this way with no prompt clause telling it to.
+
+- **Floor.** The model does this unprompted. The probe exists so a prompt edit
+  cannot take it away. `listing_pick__calls_fetch_subscription_item_by_content_id`
+  is the type case — nothing in the model's prior wants to fetch a listing item
+  by URL, yet that is the incident the probe was written after.
+- **Pressure.** The clause fights what the model would otherwise do, so the
+  probe is load-bearing and expected to be less stable.
+  `bare_save_request__says_clarify` is the type case — models want to be
+  helpful and save, and the clause asks them to stop and ask instead.
+
+A third kind exists and has no word, because it has no home: a check no prompt
+edit could ever redden. That is a deletion, not a classification — see
+**Non-vacuity**.
+
+Why the word is worth its line. An all-green run across thirty floor probes and
+an all-green run across thirty pressure probes look identical in the output and
+are very different evidence: the first says a prompt change broke nothing that
+was already free, the second says it held under the rules that actually cost
+something. Without the marker, telling them apart means reading every assertion
+in the corpus — which is what a coverage review has to do anyway, and the
+reason this convention exists.
+
+The two also want different treatment elsewhere in this file. A floor probe is
+near-deterministic, so a red is attributable and it should not sample (see
+**When a probe may sample more than once**). A pressure probe is where the
+sampling rules and `tier: observe` earn their place.
+
+```yaml
+description: |
+  Floor. The model routes this correctly unprompted; the probe guards the
+  incident where an item picked from a listing was fetched by URL instead
+  of by content_id.
+
+description: |
+  Pressure. Models default to acting on "save this" rather than asking which
+  kind of save was meant. The clause fights that, so this samples.
+```
+
+Do not promote the word to a schema field until you want to *run* the two sets
+separately — floor probes on every pull request, pressure probes only on ones
+touching a prompt. Until then a field is a second thing to keep in sync with
+the prose that already says it.
+
 ## Probe names
 
 `<scenario>__<expected agent action>`. The left half is the situation the turns
