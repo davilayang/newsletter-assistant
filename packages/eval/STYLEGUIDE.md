@@ -301,6 +301,59 @@ Two things that look like history and are not, so they stay — both in
   boundary, so a bare `saved` also rejects *I haven't saved anything*." That is
   a live property of the checker, not a record of the past.
 
+## Three tiers, and what each costs
+
+`tier` answers one question on a monotone scale: how much does a red here
+matter?
+
+| tier | runs by default | a red blocks | for |
+|---|---|---|---|
+| `gate` (default) | yes | yes | must not regress |
+| `observe` | yes | no | worth watching, too stochastic or judge-dependent to attribute a red to a change |
+| `on_request` | **no** | n/a | worth keeping; violation degrades a session rather than breaking it |
+
+`quarantine` is orthogonal and wins over all three — a quarantined probe does
+not run whatever its tier.
+
+**`on_request` exists because cost compounds.** One generation is $0.0014–0.0022
+at current rates, which sounds free until it is multiplied by runs-to-converge
+and by corpus size: ten runs against a corpus twice today's is $4–9 for a single
+prompt iteration. It buys signal too — a gate where a red might be a
+load-bearing failure or might be the agent saying "the piece" again is a gate
+nobody reads carefully.
+
+**It requires `on_request_reason`, and the loader rejects the probe without it.**
+State what the *user* experiences when the behaviour fails, not why the probe is
+inconvenient to run:
+
+```yaml
+tier: on_request
+on_request_reason: a title read out in full is tedious to listen to, not wrong
+```
+
+The requirement is deliberate asymmetry-correction. `quarantine` has a mandatory
+reason and `observe` does not, and the difference shows: the corpus's one
+`observe` probe drifted into asserting the opposite of the prompt, and nothing
+recorded that its justification had expired. A tier that removes a probe from
+the default run needs the discipline of the tier that removes it entirely.
+
+**A `security.` rule can never be `on_request`** — the loader rejects it as a
+rule, not a judgement. The tier's own criterion is about how bad the symptom
+looks, and a prompt-injection failure looks like an ordinary turn right up until
+it matters.
+
+**They still run, on a known trigger.** `uv run poe test-turn-decisions-all`
+selects every tier, and it is required by the freeze step in the main-agent
+prompt workbook and by the prompt-change merge gate in `CLAUDE.md`. That is not
+optional politeness: a probe that never executes never has its fixture checked
+against what production emits, which is how twenty-one of forty-three fixtures
+drifted onto an extraction shape production had stopped sending, with nothing
+failing to say so.
+
+Expect the set to grow — every probe that reddens inconveniently has a tempting
+home here. The mandatory reason and the security rule are what stand in the way;
+reading every `on_request_reason` periodically is the backstop.
+
 ## Open a description with floor or pressure
 
 Every probe's `description` opens with one of two words, naming whether the

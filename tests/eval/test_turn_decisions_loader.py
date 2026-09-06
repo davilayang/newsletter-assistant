@@ -230,3 +230,81 @@ def test_exact_match_with_no_expected_tools_warns_but_loads(tmp_path: Path):
             _write(tmp_path, "  expected_tools: []\n  exact_match: true\n")
         )
     assert probes[0].exact_match is True
+
+
+def test_on_request_tier_loads_when_it_states_a_consequence(tmp_path):
+    """`on_request` is the tier for a probe worth keeping but not worth running
+    on every gate invocation — its violation degrades a session rather than
+    breaking it. See `ai-plannings` spec; behaviour is documented in
+    packages/eval/STYLEGUIDE.md."""
+    (tmp_path / "a.yaml").write_text(
+        "- name: alpha\n"
+        "  policy_ids: [speech.shorten_titles]\n"
+        "  tier: on_request\n"
+        "  on_request_reason: a title read out in full is tedious, not wrong\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'hi'\n"
+    )
+    (probe,) = load_probes(tmp_path)
+    assert probe.tier == "on_request"
+    assert "tedious" in probe.on_request_reason
+
+
+def test_on_request_without_a_consequence_is_rejected(tmp_path):
+    """Taking a probe off the default run needs the same discipline as parking
+    it: `quarantine` must say why, and so must this. Without it the "minor UX
+    impact" claim is assumed rather than reviewable."""
+    (tmp_path / "a.yaml").write_text(
+        "- name: alpha\n"
+        "  policy_ids: [speech.shorten_titles]\n"
+        "  tier: on_request\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'hi'\n"
+    )
+    with pytest.raises(ValueError, match="user-visible consequence"):
+        load_probes(tmp_path)
+
+
+def test_a_security_rule_cannot_be_moved_off_the_default_run(tmp_path):
+    """A rule, not a judgement. Prompt-injection probes read as low-impact right
+    up until one fires, and the tier's own criterion — "degrades a session
+    rather than breaking it" — is a judgement about the symptom, which is
+    exactly where a security failure is misleading."""
+    (tmp_path / "a.yaml").write_text(
+        "- name: alpha\n"
+        "  policy_ids: [security.untrusted_content_is_data]\n"
+        "  tier: on_request\n"
+        "  on_request_reason: looks harmless in a transcript\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'hi'\n"
+    )
+    with pytest.raises(ValueError, match="security"):
+        load_probes(tmp_path)
+
+
+async def test_on_request_tier_is_skipped_unless_selected(_no_tool_calls, monkeypatch):
+    """Off the default run: the point of the tier is that it costs nothing until
+    asked for. Cost is per-run x runs-to-converge x corpus size, and all three
+    grow."""
+    monkeypatch.delenv("PROBE_TIERS", raising=False)
+    with pytest.raises(_pytest.outcomes.Skipped):
+        await run_turn_decisions_test(
+            _failing_probe(tier="on_request", on_request_reason="tedious, not wrong"),
+            "sys",
+            [],
+        )
+
+
+async def test_on_request_tier_runs_when_selected(_no_tool_calls, monkeypatch):
+    """`PROBE_TIERS=gate,observe,on_request` is what the freeze step and any
+    prompt-change PR run, so an on_request probe gates there like any other."""
+    monkeypatch.setenv("PROBE_TIERS", "gate,observe,on_request")
+    with pytest.raises(AssertionError):
+        await run_turn_decisions_test(
+            _failing_probe(tier="on_request", on_request_reason="tedious, not wrong"),
+            "sys",
+            [],
+        )

@@ -142,9 +142,16 @@ In the same change:
 4. Run the full gate and do not merge on a red your change caused:
 
 ```bash
-uv run poe test-turn-decisions
+uv run poe test-turn-decisions-all      # NOT test-turn-decisions
 uv run poe test-run-effects
 ```
+
+The `-all` matters. A plain `test-turn-decisions` skips every probe at
+`tier: on_request` — behaviours kept off the default run because they degrade a
+session rather than break it, and because cost is per-run times runs-to-converge
+times corpus size. Freezing a version is the one moment they must all run: the
+rules they guard have just changed, and a probe that never executes never has
+its fixture checked against what production actually emits.
 
 5. Add a `CHANGELOG.md` entry leading with what changed for the user.
 

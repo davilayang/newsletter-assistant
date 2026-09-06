@@ -265,6 +265,23 @@ envfile = ".env.eval"
 env = { EVAL_GATE_REQUIRED = "1" }
 help = "Run LLM-probe evals, save results to results/eval_<model>_<timestamp>.json"
 
+[tool.poe.tasks.test-turn-decisions-all]
+shell = """
+  model="${EVAL_MODEL:-unknown}"
+  safe_model=$(echo "$model" | tr ':/' '-')
+  ts=$(date +%Y-%m-%dT%H-%M-%S)
+  outfile="results/eval_all_${safe_model}_${ts}.json"
+  mkdir -p results
+  pytest -v -rxXs -m eval --json-report --json-report-file="$outfile"
+  echo ""
+  echo "Results saved to $outfile"
+"""
+envfile = ".env.eval"
+# `-rxXs` adds skip reasons to the xfail/xpass listing: an on_request probe that
+# is selected here should never report as skipped, and a bare `s` would hide it.
+env = { EVAL_GATE_REQUIRED = "1", PROBE_TIERS = "gate,observe,on_request" }
+help = "Run EVERY probe including tier: on_request — required before freezing a prompt version, and on any PR touching a prompt"
+
 [tool.poe.tasks.test-turn-decisions-one]
 cmd = "pytest tests/agent/test_turn_decisions.py -v -m eval -k ${name}"
 envfile = ".env.eval"

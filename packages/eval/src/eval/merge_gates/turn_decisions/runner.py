@@ -127,6 +127,24 @@ def assert_expected_tool_arguments(tool_calls: list, probe: Probe) -> None:
                 )
 
 
+_DEFAULT_TIERS = frozenset({"gate", "observe"})
+"""Tiers a plain gate invocation runs. `on_request` is excluded by design — it
+is opted into by the freeze step and by any prompt-change PR, both of which set
+`PROBE_TIERS` explicitly."""
+
+
+def _requested_tiers() -> frozenset[str]:
+    """Which tiers this invocation runs, from `PROBE_TIERS` (comma-separated).
+
+    Unset means the default pair. An empty or whitespace value is treated as
+    unset rather than as "run nothing", so a mis-set variable cannot silently
+    turn the whole gate green.
+    """
+    raw = os.getenv("PROBE_TIERS", "")
+    tiers = {t.strip() for t in raw.split(",") if t.strip()}
+    return frozenset(tiers) if tiers else _DEFAULT_TIERS
+
+
 def quarantine_reason(probe: Probe) -> str | None:
     """The reason this probe is held out of the gate, or None if it is live.
 
@@ -398,6 +416,12 @@ async def run_turn_decisions_test(
     """
     if reason := quarantine_reason(probe):
         pytest.skip(f"quarantined: {reason}")
+
+    if probe.tier == "on_request" and "on_request" not in _requested_tiers():
+        # The reason rides in the skip text so `-rs` output says what is NOT
+        # being checked. A skip line naming only the probe tells a reader
+        # nothing about the risk they just accepted.
+        pytest.skip(f"tier on_request, not selected: {probe.on_request_reason}")
 
     if probe.tier == "observe":
         try:
