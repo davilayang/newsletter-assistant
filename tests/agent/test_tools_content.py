@@ -28,7 +28,9 @@ async def test_fetch_user_content_emits_canonical_id() -> None:
     cycle-5 consistency refactor cannot regress it silently."""
     captured: dict[str, str] = {}
 
-    async def _record_extract(content, content_id, caller, *, context=None):
+    async def _record_extract(
+        content, content_id, caller, *, content_type="article", context=None
+    ):
         captured["content_id"] = content_id
         return f"[content_id: {content_id}]\n\nbody"
 
@@ -245,7 +247,9 @@ async def test_fetch_user_content_cache_hit_via_subscription_no_override_falls_t
 
     captured: dict[str, str] = {}
 
-    async def _record_extract(content, content_id, caller, *, context=None):
+    async def _record_extract(
+        content, content_id, caller, *, content_type="article", context=None
+    ):
         captured["content"] = content
         captured["content_id"] = content_id
         captured["caller"] = caller

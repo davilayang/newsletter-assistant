@@ -256,10 +256,20 @@ def _narrative_text(output: str | None, schema_name: str | None) -> str:
             type(sections).__name__,
         )
         return ""
+    return render_narrative_sections(sections)
+
+
+def render_narrative_sections(sections: dict[str, Any]) -> str:
+    """The headed prose for one narrative's sections, or "" if any is unreadable.
+
+    Shared by both ways a narrative reaches this repo — read back from kp's
+    queue.db, or returned live by the extraction service. Returns "" rather than
+    partial prose: the agent would read a gap without being able to say so.
+    """
     off_contract = [k for k, v in sections.items() if not _is_renderable(v)]
     if off_contract:
         logger.warning(
-            "kp_queue_cache: narrative sections %s are not text the agent can read",
+            "narrative sections %s are not text the agent can read",
             ", ".join(sorted(off_contract)),
         )
         return ""

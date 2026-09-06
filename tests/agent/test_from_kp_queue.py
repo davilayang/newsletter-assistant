@@ -388,15 +388,34 @@ def _make_context() -> MagicMock:
     return ctx
 
 
-def _make_sub_agent_result(text: str):
-    from core.llm import LLMCallResult
+def _extract_result(text: str):
+    """A `/v1/extract` response carrying only a narrative.
 
-    return LLMCallResult(
-        text=text,
-        model="llm/test",
-        input_tokens=100,
-        output_tokens=50,
-        duration_ms=100.0,
+    Enough for the fall-through paths here, which care that NA ran its own
+    extraction rather than reading kp's precomputed one. The topic card and
+    follow-ups come back as named failures, which the agent tolerates.
+    """
+    from knowledge.fetcher.extract_client import ExtractResult
+
+    return ExtractResult(
+        payloads={"narrative": {"core_idea": text}},
+        failures={
+            "topic_card": "TASK_FAILED: not needed here",
+            "followups": "TASK_FAILED: not needed here",
+        },
+        calls=[
+            {
+                "task": "narrative",
+                "prompt_label": "narrative_v3",
+                "prompt_sha256": "sha",
+                "provider": "openai",
+                "model": "llm/test",
+                "tokens_in": 100,
+                "tokens_out": 50,
+                "cached_tokens": 0,
+                "duration_ms": 100.0,
+            }
+        ],
     )
 
 
@@ -749,10 +768,10 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
         patch("agent.subscriptions._handlers.mark_consumed"),
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch(
-            "core.llm.call",
+            "knowledge.fetcher.extract_client.extract_via_service",
             new_callable=AsyncMock,
-            return_value=_make_sub_agent_result("NA sub-agent summary."),
-        ) as mock_llm,
+            return_value=_extract_result("NA sub-agent summary."),
+        ) as mock_extract,
     ):
         from agent.tools.subscriptions import fetch_subscription_item
 
@@ -761,7 +780,7 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
             content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
-    mock_llm.assert_called()  # sub-agent extract ran
+    mock_extract.assert_called()  # own extraction ran
     assert result is not None
 
 
@@ -796,9 +815,9 @@ async def test_fetch_subscription_item_non_kp_queue_does_not_prepend_cache_tier(
         patch("agent.subscriptions._handlers.mark_consumed") as mock_mark,
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_fake_fetch_and_cache),
         patch(
-            "core.llm.call",
+            "knowledge.fetcher.extract_client.extract_via_service",
             new_callable=AsyncMock,
-            return_value=_make_sub_agent_result("Summarised."),
+            return_value=_extract_result("Summarised."),
         ),
     ):
         from agent.tools.subscriptions import fetch_subscription_item
@@ -936,9 +955,9 @@ async def test_fetch_subscription_item_says_filler_on_slow_fetch():
         patch("agent.subscriptions._handlers.mark_consumed"),
         patch("knowledge.fetcher.fetch_and_cache", side_effect=_slow_fetch_and_cache),
         patch(
-            "core.llm.call",
+            "knowledge.fetcher.extract_client.extract_via_service",
             new_callable=AsyncMock,
-            return_value=_make_sub_agent_result("Summarised."),
+            return_value=_extract_result("Summarised."),
         ),
     ):
         from agent.tools.subscriptions import fetch_subscription_item
