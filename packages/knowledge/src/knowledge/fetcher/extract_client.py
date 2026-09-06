@@ -27,8 +27,6 @@ request passes through none of it, so those rows are written from here or the
 session-replay eval silently reads back nothing.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -46,15 +44,19 @@ _DEFAULT_TIMEOUT_S = 180.0
 # Mapped rather than passed through: an unrecognised value silently takes the
 # generic branch of every prompt, so a transcript would be read as an article
 # with nothing reporting it.
+#
+# One key per value `orchestrator.source_key_for_url` can return, `web`
+# included even though it maps to the same `article` the fallback would give —
+# the guard above is only real if the commonest source reaches its answer by
+# being listed rather than by missing.
 _CONTENT_TYPE_BY_SOURCE = {
     "youtube": "youtube",
     "arxiv": "arxiv",
     "medium": "medium",
     "pdf": "file_pdf",
     "podcast": "file_audio",
-    "article": "article",
-    "github": "github",
     "facebook": "facebook",
+    "web": "article",
 }
 
 
@@ -63,6 +65,8 @@ def content_type_for_source(src_key: str | None) -> str:
 
     Falls back to ``article``, which the prompts treat as prose: right for an
     unknown web source, wrong for spoken audio — hence the explicit mappings.
+    kp does not validate the value, so a key that goes missing here is not an
+    error, just every prompt quietly reading a transcript as prose.
     """
     return _CONTENT_TYPE_BY_SOURCE.get(src_key or "", "article")
 
