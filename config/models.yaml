@@ -36,7 +36,9 @@ fallback:
 attempt_timeout: 8.0
 
 # ---------------------------------------------------------------------------
-# Sub-agent LLM chain (article extraction, ask_about_content, profile_processor).
+# Sub-agent LLM chain (ask_about_content, session summary, profile_processor).
+# Article extraction no longer runs here — it moved to knowledge-pipeline's
+# /v1/extract service, which picks its own model.
 # `attempt_timeout` follows the backend, not the chain position: OpenAI gets
 # 60s headroom for long content, Ollama Cloud 20s (past that it's hung).
 # The Ollama leg is a degradation backstop — it fails structured output via the

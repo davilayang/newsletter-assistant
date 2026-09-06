@@ -14,6 +14,7 @@ from core.grounding_format import format_numbered_source
 from core.llm import call_structured as llm_call_structured
 from knowledge import store
 from knowledge.fetcher import fetch_and_cache, tiers_for_url
+from knowledge.fetcher.extract_client import content_type_for_source
 from knowledge.fetcher.orchestrator import normalize_url, source_key_for_url
 from livekit.agents import RunContext, function_tool
 
@@ -132,7 +133,11 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
         )
 
     return await extract_content(
-        content, content_id, caller="fetch_user_content", context=context
+        content,
+        content_id,
+        caller="fetch_user_content",
+        content_type=content_type_for_source(src_key),
+        context=context,
     )
 
 
@@ -224,7 +229,11 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
         return open_precomputed_extraction(cached.content_id, override.narrative_md)
 
     return await extract_content(
-        content, content_id, caller="fetch_user_content", context=context
+        content,
+        content_id,
+        caller="fetch_user_content",
+        content_type=content_type_for_source(source_key_for_url(stub_url)),
+        context=context,
     )
 
 

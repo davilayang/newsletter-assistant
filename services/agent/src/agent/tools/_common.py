@@ -5,24 +5,34 @@ import asyncio
 import json
 import logging
 
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
 
 from core.config import settings
 from core.config_loaders import load_subscriptions
 from core.extraction.schemas import Followups, TopicCard
-from core.llm import LLMCallResult
-from core.prompts import get_prompt
 from knowledge import session_store
 from livekit.agents import RunContext, ToolError
+from pydantic import ValidationError
+
+if TYPE_CHECKING:
+    from knowledge.fetcher.extract_client import ExtractResult
 
 logger = logging.getLogger(__name__)
 
-NARRATIVE_PROMPT = get_prompt("extraction", settings.extraction_narrative_prompt_label)
-TOPIC_CARD_PROMPT = get_prompt(
-    "extraction", settings.extraction_topic_card_prompt_label
-)
-FOLLOWUPS_PROMPT = get_prompt("extraction", settings.extraction_followups_prompt_label)
+# Asked for together: they read one article and share one prompt-cache prefix,
+# so the service charges for that article once. Which prompt each runs is the
+# service's to decide — naming versions here would record one that never ran.
+_EXTRACTION_TASKS = ("narrative", "topic_card", "followups")
+
+# Schema each payload was validated against, recorded on its telemetry row.
+# Null for the narrative: this repo holds no mirrored model for it, so kp can
+# change its sections without a release here.
+_SCHEMA_NAMES: dict[str, str | None] = {
+    "narrative": None,
+    "topic_card": "TopicCard",
+    "followups": "Followups",
+}
 
 
 # Per-session "active content_id" — the most recently extracted content.
@@ -124,50 +134,45 @@ async def extract_content(
     content_id: str,
     caller: str,
     *,
+    content_type: str = "article",
     context: RunContext | None = None,
 ) -> str:
-    """Run the three-call extraction sub-agent on content.
+    """Extract one piece of content through knowledge-pipeline's service.
 
-    Three focused LLM calls share the same content prefix so calls 2 and 3
-    hit OpenAI's prefix cache (~75% off input tokens after call 1 primes it):
+    One request asks for all three outputs together so they share one
+    prompt-cache prefix:
 
-    1. **Narrative** (sequential) — `core.llm.call` against
-       `narrative_v1.md`. Produces the markdown sections returned to the
-       voice agent as the tool result. Required for the tool to succeed.
-    2. **Topic Card** (parallel with call 3) — `core.llm.call_structured`
-       against `topic_card_v1.md`, returns a `TopicCard` pydantic instance.
-       Persisted to `corpus.topic_attrs` via `persist_topic_card`.
-    3. **Follow-ups** (parallel with call 2) — `core.llm.call_structured`
-       against `followups_v1.md`, returns a `Followups` instance. Published
-       to the frontend as chip suggestions via `publish_followups`.
+    1. **Narrative** — the headed prose returned as the tool result. Required;
+       without it the tool falls back to the raw content.
+    2. **Topic Card** — persisted to `corpus.topic_attrs`.
+    3. **Follow-ups** — published to the frontend as chip suggestions.
 
-    Short content (< MIN_EXTRACTION_CHARS) skips all three calls and returns
-    the raw content wrapped in <untrusted_content> tags.
-
-    Failure-mode handling: narrative is required (its failure falls back to
-    raw content like v4). Topic Card and Follow-ups are independent —
-    `asyncio.gather(..., return_exceptions=True)` lets either fail without
-    aborting the other. The voice agent has a live latency budget; partial
-    extraction (narrative only, or narrative + one of the two) is strictly
-    better than zero.
+    Short content (< MIN_EXTRACTION_CHARS) skips the call and returns the raw
+    content wrapped in <untrusted_content> tags. The service reports a partial
+    batch rather than failing it, so a missing card or follow-ups costs only
+    itself — on a live voice turn, partial extraction beats none.
 
     Args:
         content: Raw fetched article/transcript text.
         content_id: Opaque ID from store.make_content_id.
         caller: Logger label (e.g. "fetch_subscription_item").
-        context: Tool RunContext — when present, follow-up questions are
-            pushed to the frontend over LiveKit's data channel as chip
-            suggestions. Optional so console/test runners that lack a room
+        content_type: kp's content type for this source; its prompts branch on
+            it. Map NA's source keys with `content_type_for_source`.
+        context: Tool RunContext — when present, follow-ups are pushed to the
+            frontend as chips. Optional so console/test runners without a room
             still work.
     """
-    from core.llm import call as llm_call
-    from core.llm import call_structured
+    from knowledge.fetcher.extract_client import (
+        ExtractionUnavailable,
+        extract_via_service,
+        make_client,
+    )
+    from knowledge.fetcher.kp_queue import render_narrative_sections
 
     prefix = f"[content_id: {content_id}]"
 
-    # Set BEFORE the LLM call so an immediate user follow-up mid-extraction
-    # still sees the active content_id (content_md is already persisted by
-    # the upstream fetcher; only the Topic Card lags).
+    # Set BEFORE the call so a user follow-up mid-extraction still sees the
+    # active content_id — the body is already persisted, only the card lags.
     from agent import tracing
 
     set_active_content_id(tracing._session_id, content_id)
@@ -179,77 +184,126 @@ async def extract_content(
         )
         return offer + f"{prefix}\n\n{wrap_untrusted(content)}"
 
-    # Call 1 (sequential): narrative. Primes the prefix cache for calls 2+3.
     try:
-        narrative_result = await llm_call(
-            content=content,
-            instruction=NARRATIVE_PROMPT,
-            caller_name="extract_narrative",
-        )
-    except Exception:
+        async with make_client() as client:
+            result = await extract_via_service(
+                client,
+                content=content,
+                content_type=content_type,
+                tasks=list(_EXTRACTION_TASKS),
+            )
+    except ExtractionUnavailable:
         logger.warning(
-            "%s: narrative call failed, falling back to raw content",
+            "%s: extraction service unavailable, falling back to raw content",
             caller,
             exc_info=True,
         )
         return offer + f"{prefix}\n\n{wrap_untrusted(content)}"
 
-    # Calls 2 + 3 (parallel): topic_card + followups. Either may fail
-    # without aborting the other — they sink to independent stores.
-    # gather() with return_exceptions=True returns the success tuple OR a
-    # BaseException for each task; explicit annotation so mypy narrows on
-    # the isinstance(BaseException) branches below. Note: BaseException
-    # catches CancelledError too, so if `extract_content` is cancelled
-    # mid-gather the cancellation does NOT propagate — we treat both slots
-    # as "failed" and return the narrative result. Acceptable for a
-    # fail-soft side-effect path; surfaces as a logged warning, not a crash.
-    topic_result: tuple[TopicCard, LLMCallResult] | BaseException
-    followups_result: tuple[Followups, LLMCallResult] | BaseException
-    topic_result, followups_result = await asyncio.gather(
-        call_structured(
-            content=content,
-            instruction=TOPIC_CARD_PROMPT,
-            schema=TopicCard,
-            caller_name="extract_topic_card",
-        ),
-        call_structured(
-            content=content,
-            instruction=FOLLOWUPS_PROMPT,
-            schema=Followups,
-            caller_name="extract_followups",
-        ),
-        return_exceptions=True,
-    )
+    narrative_md = ""
+    if "narrative" in result.payloads:
+        narrative_md = render_narrative_sections(result.payloads["narrative"])
+    _record_extraction_calls(result, content=content, narrative_md=narrative_md)
 
-    if isinstance(topic_result, BaseException):
+    if not narrative_md:
         logger.warning(
-            "%s: topic_card call failed; skipping topic_attrs persistence",
+            "%s: no usable narrative (%s), falling back to raw content",
             caller,
-            exc_info=topic_result,
+            result.failures.get("narrative", "unreadable sections"),
         )
+        return offer + f"{prefix}\n\n{wrap_untrusted(content)}"
+
+    if "topic_card" in result.payloads:
+        try:
+            card = TopicCard.model_validate(result.payloads["topic_card"])
+        except ValidationError:
+            logger.warning("%s: topic_card failed validation", caller, exc_info=True)
+        else:
+            await asyncio.get_running_loop().run_in_executor(
+                None, persist_topic_card, content_id, card
+            )
     else:
-        topic_card, _ = topic_result
-        await asyncio.get_running_loop().run_in_executor(
-            None, persist_topic_card, content_id, topic_card
+        logger.warning(
+            "%s: topic_card missing (%s); skipping topic_attrs persistence",
+            caller,
+            result.failures.get("topic_card", "no result"),
         )
 
-    if isinstance(followups_result, BaseException):
+    if "followups" in result.payloads and context is not None:
+        try:
+            followups = Followups.model_validate(result.payloads["followups"])
+        except ValidationError:
+            logger.warning("%s: followups failed validation", caller, exc_info=True)
+        else:
+            spawn_publish_followups(context, content_id, followups.questions)
+    elif "followups" not in result.payloads:
         logger.warning(
-            "%s: followups call failed; skipping chip publish",
+            "%s: followups missing (%s); skipping chip publish",
             caller,
-            exc_info=followups_result,
+            result.failures.get("followups", "no result"),
         )
-    elif context is not None:
-        followups, _ = followups_result
-        spawn_publish_followups(context, content_id, followups.questions)
 
     logger.info(
-        "%s: extracted %d narrative chars from %d input chars (3-call shape)",
+        "%s: extracted %d narrative chars from %d input chars (service, cache hits: %s)",
         caller,
-        len(narrative_result.text),
+        len(narrative_md),
         len(content),
+        ", ".join(result.cache_hits) or "none",
     )
-    return offer + f"{prefix}\n\n{wrap_extraction(narrative_result.text)}"
+    return offer + f"{prefix}\n\n{wrap_extraction(narrative_md)}"
+
+
+def _record_extraction_calls(
+    result: "ExtractResult", *, content: str, narrative_md: str
+) -> None:
+    """Write one `core_llm_calls` row per task the service ran.
+
+    `core.llm`'s telemetry chokepoint used to write these; an HTTP request
+    passes through none of it. `eval.session_replays` reads its canned tool
+    results out of these rows by `caller_name` and returns empty strings when
+    they are absent, so the loss would be silent.
+
+    `instruction` stays NULL — the service returns the prompt's label and hash,
+    not its body, and rebuilding it locally would falsify the field on drift.
+    """
+    from core.llm import state as llm_state
+
+    sink = llm_state.get_core_llm_call_sink()
+    session_id = llm_state.get_session_id()
+    if sink is None or not session_id:
+        return
+    outputs = {
+        "narrative": narrative_md,
+        "topic_card": _payload_json(result.payloads.get("topic_card")),
+        "followups": _payload_json(result.payloads.get("followups")),
+    }
+    for call in result.calls:
+        task = call["task"]
+        try:
+            sink(
+                session_id=session_id,
+                # A lookup key for the replay substrate, not a log label.
+                caller_name=f"extract_{task}",
+                instruction=None,
+                content=content,
+                output=outputs.get(task, ""),
+                model_label=call.get("model", ""),
+                is_fallback=False,
+                schema_name=_SCHEMA_NAMES.get(task),
+                prompt_label=call.get("prompt_label"),
+                duration_ms=call.get("duration_ms"),
+                input_tokens=call.get("tokens_in"),
+                output_tokens=call.get("tokens_out"),
+                cached_tokens=call.get("cached_tokens"),
+                generation_hash=call.get("prompt_sha256"),
+            )
+        except Exception:
+            # Telemetry must never take down a voice turn.
+            logger.warning("failed to record core_llm_call for %s", task, exc_info=True)
+
+
+def _payload_json(payload: dict | None) -> str:
+    return json.dumps(payload) if payload else ""
 
 
 def open_precomputed_extraction(content_id: str, narrative_md: str) -> str:
