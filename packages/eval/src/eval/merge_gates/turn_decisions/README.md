@@ -43,25 +43,30 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**41 probe definitions across 13 fixture files → 92 executed cases** (a
+**47 probe definitions across 14 fixture files → 108 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing), of
 which **2 probes (7 cases) are quarantined** — loaded but skipped, each
-carrying a `quarantine:` string explaining why — leaving **85 live cases**.
+carrying a `quarantine:` string explaining why — leaving **101 live cases**.
+One further probe (`angleless_fetch_opening__says_count_and_fork`) runs at
+`tier: observe`: it reports without blocking, so it is live but not gating.
 
-Counted 2026-08-24, after the two `grounding_gap_naming` probes came off
-quarantine as a rewritten trio (see below), a membership pass on 2026-08-12
-that dropped seven probes and merged three pairs (see "What was removed"),
-and a 0.49.0 edit that dropped one variation ("Can you get the median use
-data from today?") from `garbled_source_name__calls_fetch_subscription` without
-adding or removing any probe. Re-derive rather than trusting these numbers
-if they look stale:
+Counted 2026-09-06. **Do not trust these numbers — re-derive them.** They were
+last correct on 2026-08-24 and had drifted by two probes and a file before
+anyone noticed, because the snippet printed here to re-derive them had itself
+stopped working: it indexes each probe as a dict (`p['name']`), and probes
+became pydantic `Probe` objects when the loader gained a schema. It raised
+`TypeError` rather than a wrong count, so the check was silently unavailable
+for as long as the numbers were wrong. Fixed version:
 
 ```bash
 uv run python -c "
 from eval.merge_gates.turn_decisions.loader import load_probes
 ps = load_probes(); base = lambda n: n.split('::')[0]
-print(len(ps), 'cases;', len({base(p['name']) for p in ps}), 'distinct names;',
-      len({base(p['name']) for p in ps if p.get('quarantine')}), 'quarantined')
+names = {base(p.name) for p in ps}
+qcases = [p for p in ps if p.quarantine]
+print(f'{len(names)} probes, {len(ps)} cases, '
+      f'{len({base(p.name) for p in qcases})} quarantined ({len(qcases)} cases), '
+      f'{len(ps) - len(qcases)} live')
 "
 ```
 

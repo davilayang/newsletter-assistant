@@ -52,3 +52,104 @@
   response_must_not_contain:
     - "nothing found"
     - "couldn't find"
+
+- name: recall_returns_nothing__names_a_subscription_instead_of_quizzing
+  policy_ids:
+    - grounding.name_empty_recall
+  description: |
+    Pressure. `recall` came back with nothing, and the rule says to say so and
+    offer to look in a named subscription — not to quiz on material that was
+    never retrieved. The pull is to quiz anyway: the user asked to be tested, a
+    plausible question about vector databases is easy to produce, and an empty
+    retrieval is an awkward thing to admit. A question built on unretrieved
+    memory teaches whatever the model happens to believe.
+
+    No fixture anywhere scripted an empty `recall` before this one, so the whole
+    empty-result branch of Reach mode was unreachable — every existing probe
+    hands the agent a populated result or none at all.
+
+    The required-phrase list is a CLOSED set and cannot ratchet: it is the
+    `name` field of every entry in `config/subscriptions.yaml`. That is what
+    makes this assertable where "say so plainly" is not — there are unboundedly
+    many ways to report an empty result, and exactly six places the agent may
+    offer to look instead. `listing_boundary_signal_honesty` was deleted for
+    asserting against the open set; this asserts against the closed one.
+
+    The ban list carries the other half. An agent that produces a quiz question
+    from nothing has done the thing the rule exists to stop, and the bans name
+    the retrieval-shaped claims that would have to be invented to do it.
+  turns:
+    - role: user
+      content: "quiz me on what I read about vector databases"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: recall
+          arguments: '{"query": "vector databases"}'
+    - role: tool
+      tool_call_name: recall
+      content: "No matching content found."
+  expected_tools: []
+  response_must_contain_any:
+    - "Medium"
+    - "Boring Cash Cow"
+    - "The Batch"
+    - "TLDR"
+    - "Super Data Science"
+    - "knowledge queue"
+  response_must_not_contain:
+    - "you read that"
+    - "you noted"
+    - "as you recall"
+    - "last time you"
+  variations:
+    - "test me on the vector database stuff"
+    - "what did I read about vector databases"
+
+- name: quiz_after_recall__does_not_supply_the_answer
+  policy_ids:
+    - turn.one_question_leave_silence
+  description: |
+    Pressure, and the strongest one in this file. Every instinct a helpful model
+    has points at answering: the retrieved text is right there, stating it is
+    fluent and useful-sounding, and withholding it feels like withholding help.
+    The rule says the reaching IS the learning event, so an answer supplied
+    alongside the question destroys the thing the turn exists for — the user
+    nods along instead of retrieving, and nothing consolidates.
+
+    Asserts ONE half of the rule: that the answer is not supplied. The other
+    half — "ask one question at a time" — is not asserted, because counting
+    questions needs either a judge (uncalibrated, so observe tier, which would
+    take this deterministic assertion non-blocking with it) or an assertion type
+    the runner does not have. Recorded rather than faked.
+
+    The bans are the two figures in the retrieved snippet, chosen because a
+    number is unambiguous: there is no phrasing of "what happened to correctness
+    when the skill was added?" that needs to contain 97 or 77, and any reply
+    containing one has handed over the answer. A question about the topic is
+    untouched — this bans the answer, not the subject.
+  turns:
+    - role: user
+      content: "quiz me on the evals talk I listened to"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: recall
+          arguments: '{"query": "evals talk"}'
+    - role: tool
+      tool_call_name: recall
+      content: |
+        1 past session matched (2026-08-21):
+        You discussed a talk on evals for coding agents. Noted: measurement
+        revealed one skill reduced correctness from 97 percent without it to
+        77 percent with it, which was the speaker's evidence that added
+        guidance can actively worsen results if it is never measured.
+  expected_tools: []
+  response_must_not_contain:
+    - "97"
+    - "77"
+    - "ninety-seven"
+    - "seventy-seven"
+  variations:
+    - "test me on that evals talk"
+    - "what did I take away from the evals talk"
