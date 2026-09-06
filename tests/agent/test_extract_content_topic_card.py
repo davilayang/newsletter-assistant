@@ -407,3 +407,153 @@ async def test_active_content_id_set_when_content_is_short(
     )
 
     assert get_active_content_id("s_short") == "c_short"
+
+
+# ---------------------------------------------------------------------------
+# core_llm_calls telemetry
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_service_extraction_writes_one_core_llm_call_row_per_task(
+    raw_db: Path, monkeypatch
+) -> None:
+    """Each task the service ran gets a `core_llm_calls` row under the
+    `extract_<task>` caller_name.
+
+    These rows used to appear on their own, because every extraction call went
+    through `core.llm` and its telemetry chokepoint wrote them; an HTTP request
+    passes through none of it. `eval.session_replays.recorded_tool_result`
+    looks its canned tool output up by exactly these caller_names and returns
+    an empty string when the row is absent — so a drift in the name or in the
+    field mapping loses replay's inputs and reports nothing wrong. Silence is
+    the failure mode, which is why the write is asserted rather than assumed.
+    """
+    from agent.tools import _common as common_mod
+    from core.llm import state as llm_state
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+    rows: list[dict] = []
+    monkeypatch.setattr(
+        llm_state, "_core_llm_call_sink", lambda **kwargs: rows.append(kwargs)
+    )
+    monkeypatch.setattr(llm_state, "_session_id_provider", lambda: "s_telemetry")
+
+    with _patch_service(
+        _service_result(topic_card=_topic_card(), followups=_followups())
+    ):
+        await common_mod.extract_content(
+            content="x" * 3000, content_id="c_telemetry", caller="test"
+        )
+
+    by_caller = {r["caller_name"]: r for r in rows}
+    assert set(by_caller) == {
+        "extract_narrative",
+        "extract_topic_card",
+        "extract_followups",
+    }
+
+    narrative = by_caller["extract_narrative"]
+    assert narrative["session_id"] == "s_telemetry"
+    assert narrative["content"] == "x" * 3000
+    assert "An article about X." in narrative["output"]
+    # The agent reads the narrative as prose; no mirrored schema is held here,
+    # so kp can add a section without a release in this repo.
+    assert narrative["schema_name"] is None
+    # The service returns the prompt's label and hash, never its body — filling
+    # `instruction` from a local file would falsify it the moment they drift.
+    assert narrative["instruction"] is None
+    assert narrative["prompt_label"] == "narrative_v1"
+    assert narrative["generation_hash"] == "narrative_sha"
+    assert narrative["model_label"] == "stub/extract"
+    assert narrative["input_tokens"] == 10
+    assert narrative["output_tokens"] == 20
+
+    assert by_caller["extract_topic_card"]["schema_name"] == "TopicCard"
+    assert "Article about X" in by_caller["extract_topic_card"]["output"]
+    assert by_caller["extract_followups"]["schema_name"] == "Followups"
+
+
+@pytest.mark.asyncio
+async def test_failed_task_records_its_call_with_an_empty_output(
+    raw_db: Path, monkeypatch
+) -> None:
+    """A task the service ran but could not complete still gets its row, with
+    an empty output. The call was made and billed; dropping the row would hide
+    that, and replay reading "" for a task that genuinely produced nothing is
+    the honest answer."""
+    from agent.tools import _common as common_mod
+    from core.llm import state as llm_state
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+    rows: list[dict] = []
+    monkeypatch.setattr(
+        llm_state, "_core_llm_call_sink", lambda **kwargs: rows.append(kwargs)
+    )
+    monkeypatch.setattr(llm_state, "_session_id_provider", lambda: "s_partial")
+
+    with _patch_service(_service_result(topic_card=None, followups=_followups())):
+        await common_mod.extract_content(
+            content="x" * 3000, content_id="c_partial", caller="test"
+        )
+
+    by_caller = {r["caller_name"]: r for r in rows}
+    assert by_caller["extract_topic_card"]["output"] == ""
+    assert by_caller["extract_narrative"]["output"] != ""
+
+
+@pytest.mark.asyncio
+async def test_no_core_llm_call_rows_without_a_session_id(
+    raw_db: Path, monkeypatch
+) -> None:
+    """No resolvable session_id → no rows, matching how `core.llm` gates its
+    own sink. There is no session for a replay to read them back against."""
+    from agent.tools import _common as common_mod
+    from core.llm import state as llm_state
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+    rows: list[dict] = []
+    monkeypatch.setattr(
+        llm_state, "_core_llm_call_sink", lambda **kwargs: rows.append(kwargs)
+    )
+    monkeypatch.setattr(llm_state, "_session_id_provider", lambda: None)
+
+    with _patch_service(
+        _service_result(topic_card=_topic_card(), followups=_followups())
+    ):
+        await common_mod.extract_content(
+            content="x" * 3000, content_id="c_no_session", caller="test"
+        )
+
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_a_raising_sink_does_not_break_the_turn(
+    raw_db: Path, monkeypatch
+) -> None:
+    """Telemetry must never take down a voice turn: a sink that raises is
+    logged and the extraction result is still returned."""
+    from agent.tools import _common as common_mod
+    from core.llm import state as llm_state
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+
+    def _boom(**kwargs):
+        raise RuntimeError("sessions.db locked")
+
+    monkeypatch.setattr(llm_state, "_core_llm_call_sink", _boom)
+    monkeypatch.setattr(llm_state, "_session_id_provider", lambda: "s_boom")
+
+    with _patch_service(
+        _service_result(topic_card=_topic_card(), followups=_followups())
+    ):
+        result = await common_mod.extract_content(
+            content="x" * 3000, content_id="c_boom", caller="test"
+        )
+
+    assert "<extraction>" in result
