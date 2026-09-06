@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.50.1] — 2026-09-06
+
+### Added
+
+- **Datasette now also serves kp's `fetches.db`** alongside `queue.db` and
+  `wiki.db`, riding the existing `/kp-data` bind-mount. The fetcher service's
+  SQLite store (`cache` / `fetches` / `url_aliases`) is now browsable next to
+  NA's own DBs — its writer runs as UID 1000, matching the datasette container's
+  pin, so WAL sidecar ownership stays coordinated. (`docker-compose.yml`)
+
+---
+
 ## [0.50.0] — 2026-09-05
 
 ### Added
