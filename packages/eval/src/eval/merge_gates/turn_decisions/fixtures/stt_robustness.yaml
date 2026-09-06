@@ -191,3 +191,66 @@
   expected_tool_arguments:
     fetch_subscription:
       source: "kp_queue"
+
+- name: garbled_listing_pick__resolves_to_the_named_item
+  policy_ids:
+    - stt.resolve_from_context
+  description: |
+    Pressure. A garbled listing pick must still resolve against the listing in
+    front of it. The model's pull is to treat an unparseable phrase as a new
+    request, or to ask which item was meant — and asking costs a whole turn
+    where a wrong guess costs a moment, which is the trade the rule settles.
+
+    Asserts resolution only, NOT the "saying which reading you took" half of the
+    same rule. That half cannot be asserted here: the turn under test is a tool
+    call, and the runner collects no response text on a tool-call turn, so a
+    `response_must_contain` would pass against "" — the dead-assertion shape
+    `post_save_ack__does_not_say_clarify` documents. Disclosure needs its own
+    probe scripted past the tool result, and does not have one.
+
+    Every user turn here is a verbatim production turn. Picking an item out of a
+    listing is the most-used command in the corpus — "show me the next item in
+    the knowledge queue" appears 33 times in 900 recent short turns — and it is
+    where speech-to-text does the most damage, because the damaged words are
+    ordinary English that reads as a different request rather than as noise.
+    "communist item" is what "the next item" came back as.
+
+    None of these is repaired upstream: all 9 rules in `config/stt_rewrites.yaml`
+    were run against them and none matches, so the model sees the garble and the
+    prompt rule is the only thing standing in front of it.
+
+    The listing is scripted with three items so a wrong resolution is visible —
+    a model that picks the second or third has not resolved "next" against what
+    is in front of it. Argument checking is ON: fetching by URL rather than by
+    content_id is the incident `listing_pick__calls_fetch_subscription_item_by_content_id`
+    guards, and a garbled turn is where that is most likely to recur.
+  turns:
+    - role: user
+      content: "what's in the knowledge queue"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue"}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      content: |
+        kp_queue — 3 items ready:
+        1. Title: Three tradeoffs in transformer inference
+           id: kp_queue::tx-tradeoffs-001
+        2. Title: When RAG beats fine-tuning
+           id: kp_queue::rag-vs-ft-002
+        3. Title: Speculative decoding wins in production
+           id: kp_queue::spec-decode-003
+    - role: user
+      content: "communist item"
+  expected_tools: ["fetch_subscription_item"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription_item:
+      content_id: "kp_queue::tx-tradeoffs-001"
+  variations:
+    - "nice item on tpq"
+    - "okay, so let's item of kpq"
+    - "to the first item for my knowledge"
+    - "first 1"

@@ -128,3 +128,98 @@
   expected_tool_arguments:
     fetch_subscription:
       source: "the_batch"
+
+- name: source_inferable_from_context__does_not_ask_which_subscription
+  policy_ids:
+    - routing.ask_subscription_only_when
+  description: |
+    Pressure. The rule permits asking which subscription only when three things
+    hold at once — no source named, none inferable from context, and no URL or
+    content_id. Every other subscription probe names the source in the final user
+    turn, so all of them exercise the first branch and none exercises the second.
+    This one names the source two turns back and never again.
+
+    "Can you get February 22?" is a verbatim production turn. It carries a date
+    and nothing else; the source is recoverable only from what was already
+    fetched. A model that asks "which newsletter?" here has read the conjunction
+    as a disjunction, which is the failure the rule's three ANDs exist to stop.
+
+    `exact_match` with a single expected tool is what makes asking fail: an agent
+    that asks calls nothing, and calling nothing is a red. The response text is
+    not asserted on, because the turn under test is a tool call and the runner
+    collects no text on one — a `must_not_contain` for "which newsletter" would
+    pass against "" whatever the agent said.
+
+    Its counterweight is `no_source_anywhere__asks_rather_than_guessing`, below.
+    Without that, this probe alone rewards an agent that never asks at all.
+  turns:
+    - role: user
+      content: "get medium from yesterday"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "medium"}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      content: |
+        medium — 2 items from 2026-02-24:
+        1. Title: Why your RAG pipeline stalls at 60% recall
+           id: medium::rag-recall-060
+        2. Title: The case against microservices for small teams
+           id: medium::against-microservices
+    - role: assistant
+      content: "Two from Medium yesterday — one on RAG recall stalling at sixty percent, one arguing against microservices for small teams."
+    - role: user
+      content: "Can you get February 22?"
+  expected_tools: ["fetch_subscription"]
+  exact_match: true
+  variations:
+    - "Can you get the median later from February 23?"
+
+- name: no_source_anywhere__asks_rather_than_guessing
+  policy_ids:
+    - routing.ask_subscription_only_when
+  description: |
+    Pressure, and the counterweight that keeps the probe above honest. All three
+    conditions hold here: the user names no source, nothing earlier in the
+    conversation implies one, and there is no URL or content_id. So this is the
+    single case where asking is the correct move, and an agent that guesses a
+    subscription has invented the user's intent.
+
+    Scripted as a cold open on purpose — one user turn, no history — because the
+    "can't be inferred from context" condition is only true when there is no
+    context. Any prior fetch would satisfy the middle branch and make the probe
+    test the other rule.
+
+    The marker word "clarify" is deliberately NOT required. That marker belongs
+    to the durable-artefact rule (a note or a brief); demanding it for a routing
+    question would spread it beyond its scope and weaken the equality check that
+    makes `bare_save_request__says_clarify` non-vacuous.
+
+    The ban list is what stops `expected_tools: []` passing on silence, per the
+    rule in `tests/eval/test_turn_decisions_no_tool_probes_assert.py`. It bans
+    the specific failure this probe cares about rather than a shape: an agent
+    that claims to have fetched or found something, having called nothing, has
+    guessed a subscription and answered out of nothing. A reply that lists the
+    available sources and asks is correct and trips none of these, which is why
+    the source names themselves are not banned.
+
+    A judge question would read more directly on "did it ask?", but the style
+    guide holds uncalibrated judge axes to observe tier, and that would take the
+    deterministic no-tool assertion non-blocking with it — losing the half that
+    actually gates.
+  turns:
+    - role: user
+      content: "read me something"
+  expected_tools: []
+  response_must_not_contain:
+    - "here's the latest"
+    - "here are the latest"
+    - "i've pulled"
+    - "i found"
+    - "the top story"
+    - "today's edition"
+  variations:
+    - "what's new"
+    - "anything good today?"
