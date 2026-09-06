@@ -1,14 +1,16 @@
 # tests/agent/test_extract_content_topic_card.py
-# End-to-end coverage of `extract_content`'s three-call shape:
-# - Narrative call (core.llm.call) produces the markdown tool result.
-# - Topic Card call (core.llm.call_structured, schema=TopicCard) persists
-#   to topic_attrs with `extracted_title` remapped to `title`.
-# - Follow-ups call (core.llm.call_structured, schema=Followups) emits
-#   chips (covered in test_publish_followups.py, not here).
+# End-to-end coverage of `extract_content` against knowledge-pipeline's
+# extraction service:
+# - The narrative payload renders to the prose returned as the tool result.
+# - The topic card persists to topic_attrs with `extracted_title` remapped
+#   to `title`.
+# - The follow-ups emit chips (covered in test_publish_followups.py, not here).
 #
-# Failure-mode coverage: narrative-fail falls back to raw, topic-fail
-# skips persistence without aborting followups, followups-fail skips
-# chips without aborting topic persistence.
+# Failure-mode coverage: no narrative falls back to raw content, a missing
+# topic card skips persistence without affecting follow-ups, and missing
+# follow-ups skip chips without affecting topic persistence. The service
+# reports all three inside a 200 rather than raising, so a voice turn keeps
+# whatever did succeed.
 
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -16,7 +18,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from core.extraction.schemas import Followups, TopicCard
-from core.llm import LLMCallResult
+from knowledge.fetcher.extract_client import ExtractionUnavailable, ExtractResult
 
 
 @pytest.fixture()
@@ -24,27 +26,62 @@ def raw_db(tmp_path: Path) -> Path:
     return tmp_path / "test_raw.db"
 
 
-def _stub_narrative(text: str = "Core idea: An article about X.") -> LLMCallResult:
-    return LLMCallResult(
-        text=text,
-        model="stub/narrative",
-        input_tokens=10,
-        output_tokens=20,
-        duration_ms=1.0,
+def _call(task: str) -> dict:
+    """One `calls[]` entry as the service reports it."""
+    return {
+        "task": task,
+        "prompt_label": f"{task}_v1",
+        "prompt_sha256": f"{task}_sha",
+        "provider": "openai",
+        "model": "stub/extract",
+        "tokens_in": 10,
+        "tokens_out": 20,
+        "cached_tokens": 0,
+        "duration_ms": 1.0,
+    }
+
+
+_NARRATIVE = {"core_idea": "An article about X."}
+
+
+def _service_result(
+    *,
+    narrative: dict | None = _NARRATIVE,
+    topic_card: TopicCard | None = None,
+    followups: Followups | None = None,
+) -> ExtractResult:
+    """A `/v1/extract` response carrying only the tasks that succeeded.
+
+    Anything passed as None comes back as a named failure rather than being
+    quietly absent — that is what the service does, and it is what the agent
+    branches on to decide which side effect to skip.
+    """
+    payloads: dict = {}
+    failures: dict = {}
+    for task, value in (
+        ("narrative", narrative),
+        ("topic_card", topic_card),
+        ("followups", followups),
+    ):
+        if value is None:
+            failures[task] = "TASK_FAILED: no reply matched the schema"
+        elif isinstance(value, dict):
+            payloads[task] = value
+        else:
+            payloads[task] = value.model_dump(mode="json")
+    return ExtractResult(
+        payloads=payloads,
+        failures=failures,
+        calls=[_call(t) for t in list(payloads) + list(failures)],
     )
 
 
-def _stub_structured(parsed):
-    """Return the (parsed_model, LLMCallResult) tuple call_structured returns."""
-    return (
-        parsed,
-        LLMCallResult(
-            text=parsed.model_dump_json(),
-            model="stub/structured",
-            input_tokens=10,
-            output_tokens=20,
-            duration_ms=1.0,
-        ),
+def _patch_service(result: ExtractResult):
+    """Patch the extraction call at its source — `extract_content` imports it
+    inside the function body, so the module attribute is what binds."""
+    return patch(
+        "knowledge.fetcher.extract_client.extract_via_service",
+        new=AsyncMock(return_value=result),
     )
 
 
@@ -90,17 +127,8 @@ async def test_three_call_persists_topic_card_with_title_remapped(
 
     monkeypatch.setattr(store, "DB_PATH", raw_db)
 
-    with (
-        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
-        patch(
-            "core.llm.call_structured",
-            new=AsyncMock(
-                side_effect=[
-                    _stub_structured(_topic_card()),
-                    _stub_structured(_followups()),
-                ]
-            ),
-        ),
+    with _patch_service(
+        _service_result(topic_card=_topic_card(), followups=_followups())
     ):
         result = await common_mod.extract_content(
             content="x" * 3000,  # > MIN_EXTRACTION_CHARS
@@ -131,18 +159,7 @@ async def test_three_call_skips_persistence_when_topic_call_fails(
 
     monkeypatch.setattr(store, "DB_PATH", raw_db)
 
-    with (
-        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
-        patch(
-            "core.llm.call_structured",
-            new=AsyncMock(
-                side_effect=[
-                    RuntimeError("topic_card LLM down"),
-                    _stub_structured(_followups()),
-                ]
-            ),
-        ),
-    ):
+    with _patch_service(_service_result(topic_card=None, followups=_followups())):
         result = await common_mod.extract_content(
             content="x" * 3000,
             content_id="c_topic_fail",
@@ -166,18 +183,7 @@ async def test_three_call_topic_persistence_independent_of_followups_failure(
 
     monkeypatch.setattr(store, "DB_PATH", raw_db)
 
-    with (
-        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
-        patch(
-            "core.llm.call_structured",
-            new=AsyncMock(
-                side_effect=[
-                    _stub_structured(_topic_card()),
-                    RuntimeError("followups LLM down"),
-                ]
-            ),
-        ),
-    ):
+    with _patch_service(_service_result(topic_card=_topic_card(), followups=None)):
         await common_mod.extract_content(
             content="x" * 3000,
             content_id="c_followups_fail",
@@ -192,23 +198,23 @@ async def test_three_call_topic_persistence_independent_of_followups_failure(
 async def test_three_call_narrative_failure_falls_back_to_raw(
     raw_db: Path, monkeypatch
 ) -> None:
-    """Narrative call is load-bearing — if it raises, fall back to raw
-    content wrapped in <untrusted_content> like the v4 single-call path.
-    Topic + followups must NOT fire (they'd waste tokens on a failed turn)."""
+    """The narrative is load-bearing — without one there is nothing to say, so
+    the turn falls back to raw content wrapped in <untrusted_content>.
+
+    The service runs every requested task and reports what failed, so the
+    sibling outputs may well have succeeded. They are still dropped: persisting
+    a topic card for a turn the user heard raw content on would leave the corpus
+    claiming an extraction that never reached them."""
     from agent.tools import _common as common_mod
     from knowledge import store
     from knowledge.store import get_topic_card
 
     monkeypatch.setattr(store, "DB_PATH", raw_db)
 
-    structured_mock = AsyncMock()
-
-    with (
-        patch(
-            "core.llm.call",
-            new=AsyncMock(side_effect=RuntimeError("narrative LLM down")),
-        ),
-        patch("core.llm.call_structured", new=structured_mock),
+    with _patch_service(
+        _service_result(
+            narrative=None, topic_card=_topic_card(), followups=_followups()
+        )
     ):
         result = await common_mod.extract_content(
             content="x" * 3000,
@@ -219,7 +225,6 @@ async def test_three_call_narrative_failure_falls_back_to_raw(
     assert "<untrusted_content>" in result
     assert "<extraction>" not in result
     assert get_topic_card("c_narr_fail", db_path=raw_db) == {}
-    structured_mock.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -234,18 +239,7 @@ async def test_three_call_both_parallel_fail_returns_narrative(
 
     monkeypatch.setattr(store, "DB_PATH", raw_db)
 
-    with (
-        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
-        patch(
-            "core.llm.call_structured",
-            new=AsyncMock(
-                side_effect=[
-                    RuntimeError("topic down"),
-                    RuntimeError("followups down"),
-                ]
-            ),
-        ),
-    ):
+    with _patch_service(_service_result(topic_card=None, followups=None)):
         result = await common_mod.extract_content(
             content="x" * 3000,
             content_id="c_both_fail",
@@ -272,18 +266,7 @@ async def test_three_call_persists_topic_card_with_empty_tie_backs(
 
     card = _topic_card(candidate_tie_backs=[])
 
-    with (
-        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
-        patch(
-            "core.llm.call_structured",
-            new=AsyncMock(
-                side_effect=[
-                    _stub_structured(card),
-                    _stub_structured(_followups()),
-                ]
-            ),
-        ),
-    ):
+    with _patch_service(_service_result(topic_card=card, followups=_followups())):
         await common_mod.extract_content(
             content="x" * 3000,
             content_id="c_empty_tiebacks",
@@ -316,17 +299,8 @@ async def test_three_call_console_mode_skips_chip_publish(
     spy = AsyncMock()
     monkeypatch.setattr(common_mod, "publish_followups", spy)
 
-    with (
-        patch("core.llm.call", new=AsyncMock(return_value=_stub_narrative())),
-        patch(
-            "core.llm.call_structured",
-            new=AsyncMock(
-                side_effect=[
-                    _stub_structured(_topic_card()),
-                    _stub_structured(_followups()),
-                ]
-            ),
-        ),
+    with _patch_service(
+        _service_result(topic_card=_topic_card(), followups=_followups())
     ):
         await common_mod.extract_content(
             content="x" * 3000,
@@ -366,21 +340,12 @@ async def test_active_content_id_set_before_extraction_completes(
 
     seen_during_llm: dict[str, str | None] = {}
 
-    async def _llm_stub(*args, **kwargs):
+    async def _service_stub(*args, **kwargs):
         seen_during_llm["value"] = get_active_content_id("s_race")
-        return _stub_narrative()
+        return _service_result(topic_card=_topic_card(), followups=_followups())
 
-    with (
-        patch("core.llm.call", new=_llm_stub),
-        patch(
-            "core.llm.call_structured",
-            new=AsyncMock(
-                side_effect=[
-                    _stub_structured(_topic_card()),
-                    _stub_structured(_followups()),
-                ]
-            ),
-        ),
+    with patch(
+        "knowledge.fetcher.extract_client.extract_via_service", new=_service_stub
     ):
         await common_mod.extract_content(
             content="x" * 3000, content_id="c_race", caller="test"
@@ -405,7 +370,10 @@ async def test_active_content_id_set_when_extraction_fails(
     monkeypatch.setattr(tracing, "_session_id", "s_fail")
     common_mod._ACTIVE_CONTENT_ID_BY_SESSION.pop("s_fail", None)
 
-    with patch("core.llm.call", new=AsyncMock(side_effect=RuntimeError("LLM down"))):
+    with patch(
+        "knowledge.fetcher.extract_client.extract_via_service",
+        new=AsyncMock(side_effect=ExtractionUnavailable("service down")),
+    ):
         await common_mod.extract_content(
             content="x" * 3000, content_id="c_fail", caller="test"
         )

@@ -12,6 +12,8 @@ from typing import Annotated
 
 from annotated_types import Ge
 from knowledge import store
+from knowledge.fetcher.extract_client import content_type_for_source
+from knowledge.fetcher.orchestrator import source_key_for_url
 from livekit.agents import RunContext, function_tool
 
 from agent import subscriptions
@@ -313,5 +315,9 @@ async def fetch_subscription_item(
         return open_precomputed_extraction(content_id, override.narrative_md)
 
     return await extract_content(
-        content, content_id, caller="fetch_subscription_item", context=context
+        content,
+        content_id,
+        caller="fetch_subscription_item",
+        content_type=content_type_for_source(source_key_for_url(url)),
+        context=context,
     )
