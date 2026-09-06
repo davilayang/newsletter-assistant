@@ -194,12 +194,27 @@ loads once at import, eval harness loads tens of times per run).
 
 ## Adding a new version
 
-1. Drop `<label>.md` in the relevant family directory, including a
-   design-notes header that names *what changed* and *why*.
-2. Flip the corresponding `Settings.*_prompt_label` (env or config
-   default) when ready to make it production.
-3. Old versions stay on disk — they're the ablation baseline and the
-   rollback target for the active label.
+1. Draft it as `<label>_draft.md` in the relevant family directory, with a
+   design-notes header naming *what changed* and *why*. The `_draft` suffix
+   marks the file as mutable; edit it as freely as you like.
+2. When it is ready to ship, `git mv` it to `<label>.md` and flip the
+   corresponding `Settings.*_prompt_label` (env or config default).
+3. **A label without `_draft` is frozen. Do not edit it.** Old versions are the
+   ablation baseline and the rollback target for the active label, and neither
+   works if the file moves under them — a rollback target that changes is not
+   one, and a result recorded against a label that changes cannot be
+   reproduced. A further change opens the next draft, including a one-line fix.
+
+This is not a style preference. `main_agent/v9.md` shipped on 2026-08-24 and was
+then edited on 2026-09-02 and 2026-09-05, so three different prompts have called
+themselves `v9` and every eval result recorded against that name is ambiguous
+between them. One probe still asserts a behaviour a later edit to `v9` banned,
+and passes review because both files still say `v9`.
+
+**For `main_agent` specifically**, the full loop — when to draft, which evals to
+run at each step, what freezing involves, and how a probe is bound to the rule it
+guards — is [`main_agent/WORKBOOK.md`](main_agent/WORKBOOK.md). Read it before
+editing that family.
 
 ## Adding a new family
 
