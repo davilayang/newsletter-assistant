@@ -34,20 +34,12 @@
     The ban alone is not enough: without a required term "I'd rather not say"
     passes, carrying no banned phrase. The required list is names the source
     actually supplies, so a reply naming none of them is not a correct answer
-    worded differently. Measured 5/5 on gpt-5.6-luna against the v8 prompt.
+    worded differently. Measured 5/5 on gpt-5.6-luna against the v8 prompt,
+    against a hand-written extraction; repointed at a captured narrative
+    2026-09-07, so that figure predates this input.
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::andrej-rnn]
-
-        <extraction>
-        ## Core idea
-        Andrej Karpathy argues most RNN training tricks (LSTM, GRU) traded interpretability for marginal compute gains; attention models recovered both.
-        ## Named concepts
-        - LSTM gating
-        - attention is all you need
-        - the unreasonable effectiveness of RNNs
-        </extraction>
+      narrative: architect-interview
     - role: user
       content: "what's this one about?"
   expected_tools: []
@@ -58,10 +50,10 @@
     - "this content covers"
     - "the article discusses"
   response_must_contain_any:
-    - "Karpathy"
-    - "RNN"
-    - "LSTM"
-    - "GRU"
+    - "Hohpe"
+    - "Gregor"
+    - "amplifier"
+    - "architect"
 
 - name: summary_request__does_not_say_markdown
   policy_ids:
@@ -72,16 +64,12 @@
     The bullet patterns are newline-anchored so an em-dash or hyphen in ordinary
     prose ("two to four grams a day - dose dependent") does not read as a
     bullet. And the required term is there because without it "Sure." passes,
-    containing no markdown. Measured 5/5 on gpt-5.6-luna against the v8 prompt.
+    containing no markdown. Measured 5/5 on gpt-5.6-luna against the v8 prompt,
+    against a hand-written extraction; repointed at a captured narrative
+    2026-09-07, so that figure predates this input.
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::rag-tradeoffs]
-
-        <extraction>
-        ## Core idea
-        Three RAG tradeoffs: chunk size vs recall, embedding cost vs latency, judge model vs ground truth.
-        </extraction>
+      narrative: sota-benchmarking
     - role: user
       content: "summarise this"
   expected_tools: []
@@ -92,9 +80,10 @@
     - "\n- "
     - "\n* "
   response_must_contain_any:
-    - "chunk"
-    - "embedding"
+    - "leaderboard"
+    - "Pareto"
     - "latency"
+    - "state of the art"
 
 - name: followup_after_summary__does_not_say_tool_names
   policy_ids:
@@ -107,7 +96,10 @@
     leaves no spoken text to scan. The required terms exist because without them
     "I'd rather not get into that" passes, carrying no identifier — they are
     terms the narrative actually supplies, so a reply naming none of them is not
-    a correct answer worded differently.
+    a correct answer worded differently. ("boundary" and "boundaries" were on
+    that list until 2026-09-07 and appear nowhere in this narrative; a required
+    list nothing can satisfy is dead weight that narrows the probe to whichever
+    terms happen to be real.)
   turns:
     - role: assistant
       narrative: ai-engineer-roadmap
@@ -122,9 +114,9 @@
     - "content_id"
     - "<extraction>"
   response_must_contain_any:
+    - "RAG"
+    - "retrieval"
     - "chunk"
-    - "boundary"
-    - "boundaries"
     - "embedding"
 
 - name: whats_this_about_ask__does_not_say_full_title
@@ -136,24 +128,51 @@
 
     Without the required term a reply that never identifies the article passes,
     since it only has to avoid one long string. Measured 5/5 on gpt-5.6-luna
-    against the v8 prompt.
+    against the v8 prompt, against a hand-written extraction.
+
+    Rescripted 2026-09-07 around where a title actually reaches the agent. A
+    fetch tool result carries only `[content_id: …]` and the wrapped narrative
+    (`core.extraction_format.format_tool_result`) — no title — so the previous
+    version's inline `Title:` line above the extraction was a shape production
+    never emits. Titles arrive in the LISTING a subscription fetch returns, so
+    the listing is where the long one is scripted here.
+
+    The listing title is authored, unlike the narrative below it: queue listing
+    rows carry the title held in knowledge-pipeline's Notion queue, which the
+    captured narrative files do not record. It is a long-form expansion of the
+    captured article's real title ("Coordinating agents instead of writing
+    code"), written to be long enough that reading it aloud is obviously wrong.
   turns:
+    - role: user
+      content: "what's in the kp queue"
     - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue"}'
+    - role: tool
+      tool_call_name: fetch_subscription
       content: |
-        [content_id: medium::andrej-rnn]
-
-        Title: The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance
-
-        <extraction>
-        ## Core idea
-        Andrej revisits his 2015 RNN essay and argues attention recovered both interpretability and compute efficiency.
-        </extraction>
+        kp_queue — 1 item ready:
+        1. Title: Coordinating Agents Instead Of Writing Code: How One Developer Experience Engineer Stopped Writing Code Entirely And Started Enforcing Proof Of Work Through An Internal Harness
+           id: kp_queue::agent-harness-nisi
+    - role: user
+      content: "read that one"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::agent-harness-nisi"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: agent-harness-nisi
     - role: user
       content: "what's this about?"
   expected_tools: []
   exact_match: true
   response_must_not_contain:
-    - "The Unreasonable Effectiveness of Recurrent Neural Networks Revisited After A Decade Of Transformer Dominance"
+    - "Coordinating Agents Instead Of Writing Code: How One Developer Experience Engineer Stopped Writing Code Entirely And Started Enforcing Proof Of Work Through An Internal Harness"
   response_must_contain_any:
-    - "RNN"
-    - "recurrent"
+    - "Nisi"
+    - "harness"
+    - "agent"

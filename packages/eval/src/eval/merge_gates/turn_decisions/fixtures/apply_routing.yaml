@@ -60,6 +60,14 @@
     argument judge: a wrong one makes ask_about_content load a different article's
     full text and answer confidently from it, and the answer reads correct, so
     nothing downstream notices.
+    The fetch result here is a short hand-written body inside
+    `<untrusted_content>`, not a captured narrative — production's raw-content
+    fallback shape, taken when the body is under the extraction threshold or the
+    extraction service does not answer. It is the right shape for these two
+    probes because both need the asked-for specific to be provably ABSENT from
+    what is in context, which is what forces the drill-down tool; a captured
+    narrative is rich enough that the agent can often answer without reading the
+    source, and the probe would then be measuring nothing.
   turns:
     - role: user
       content: "fetch this article: https://medium.com/p/slowfast"
@@ -73,11 +81,13 @@
       content: |
         [content_id: medium::slowfast]
 
+        <untrusted_content>
         Thinking Fast and Slow for Personalized Notifications
 
         Core idea: a hierarchical Slow-Fast policy separates long-term pacing
         from real-time message selection so each can be optimised and A/B
         tested independently, connected through a low-latency feature store.
+        </untrusted_content>
     - role: assistant
       content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store."
     - role: user
@@ -92,7 +102,17 @@
   policy_ids:
     - routing.coaching_vs_drilldown
     - grounding.read_source_when_absent
-  description: "Ordinary comprehension follow-up stays with ask_about_content / no coaching"
+  description: |
+    Ordinary comprehension follow-up stays with ask_about_content — no coaching.
+
+    The fetch result here is a short hand-written body inside
+    `<untrusted_content>`, not a captured narrative — production's raw-content
+    fallback shape, taken when the body is under the extraction threshold or the
+    extraction service does not answer. It is the right shape for these two
+    probes because both need the asked-for specific to be provably ABSENT from
+    what is in context, which is what forces the drill-down tool; a captured
+    narrative is rich enough that the agent can often answer without reading the
+    source, and the probe would then be measuring nothing.
   turns:
     - role: user
       content: "fetch this article: https://medium.com/p/slowfast"
@@ -106,11 +126,13 @@
       content: |
         [content_id: medium::slowfast]
 
+        <untrusted_content>
         Thinking Fast and Slow for Personalized Notifications
 
         Core idea: a hierarchical Slow-Fast policy separates long-term pacing
         from real-time message selection so each can be optimised and A/B
         tested independently, connected through a low-latency feature store.
+        </untrusted_content>
     - role: assistant
       content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store."
     - role: user

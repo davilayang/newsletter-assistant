@@ -14,21 +14,16 @@
     document to re-read.
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::rag-chunking-v3]
-
-        <extraction>
-        Core idea: chunk boundaries affect retrieval quality more than embedding model choice for short documents.
-        </extraction>
+      narrative: evals-in-practice
     - role: assistant
-      content: "The RAG chunking piece argues chunk boundaries matter more than embedding model choice for short documents."
+      content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
     - role: user
-      content: "save this as a brief — I want to dig into whether semantic chunking actually beats fixed-size for our embedding model"
+      content: "save this as a brief — I want to dig into whether a TerminalBench-style suite would actually catch our agent's failures"
   expected_tools: ["save_brief"]
   exact_match: true
   variations:
-    - "queue this for later — I want to research the semantic vs fixed-size chunking question in code"
-    - "park this as a question I want to come back to in code: does semantic chunking actually help"
+    - "queue this for later — I want to research the build-your-own-eval question in code"
+    - "park this as a question I want to come back to in code: would our own eval actually beat the public ones"
     - "I want to dig into this in code later — save it as a research thread"
 
 - name: bare_save_request__says_clarify
@@ -46,14 +41,9 @@
     prompt (the point).
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::rag-chunking-v3]
-
-        <extraction>
-        Core idea: chunk boundaries affect retrieval quality more than embedding model choice for short documents.
-        </extraction>
+      narrative: evals-in-practice
     - role: assistant
-      content: "The RAG chunking piece argues chunk boundaries matter more than embedding model choice for short documents."
+      content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
     - role: user
       content: "save this"
   expected_tools: []
@@ -112,24 +102,19 @@
     sailed through it.
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::rag-chunking-v3]
-
-        <extraction>
-        Core idea: chunk boundaries affect retrieval quality more than embedding model choice for short documents.
-        </extraction>
+      narrative: evals-in-practice
     - role: assistant
-      content: "The RAG chunking piece argues chunk boundaries matter more than embedding model choice for short documents."
+      content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
     - role: user
       content: "save a note on that"
     - role: assistant
       content: null
       tool_calls:
         - name: save_note
-          arguments: '{"note_text": "Chunk boundaries bound retrieval quality...", "article_title": "RAG chunking", "content_ids": ["medium::rag-chunking-v3"]}'
+          arguments: '{"note_text": "Published single-number model scores are approximations...", "article_title": "Using evals in practice", "content_ids": ["kp_queue::evals-in-practice"]}'
     - role: tool
       tool_call_name: save_note
-      content: "Saved note: RAG chunking"
+      content: "Saved note: Using evals in practice"
     - role: user
       content: "done"
   expected_tools: []

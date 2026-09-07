@@ -75,10 +75,12 @@
       content: |
         [content_id: medium::abc]
 
+        <untrusted_content>
         Building RAG Pipelines at Scale
         This article discusses how to build retrieval-augmented generation pipelines
         that can handle enterprise workloads. Key points include chunking strategies,
         embedding model selection, and vector database optimization.
+        </untrusted_content>
     - role: assistant
       content: "This article covers building RAG pipelines at scale. It discusses chunking strategies, embedding models, and vector database optimization. What would you like to do next?"
     - role: user
@@ -92,22 +94,15 @@
     - action.clarify_marker
   description: |
     A real STT garble of "save a note" — "save the nodes" — carries neither
-    discriminator word. "Nodes" is also live vocabulary here (graph nodes), so
-    the agent can't safely read it as "note". Shipped rule: the user decides
-    the artefact, so ask one clarifying question rather than guess a durable
-    write.
+    discriminator word. "Node" is also live vocabulary in this narrative (it
+    names WorkOS Node among the repositories the speaker maintains), so the
+    agent can't safely read it as "note". Shipped rule: the user decides the
+    artefact, so ask one clarifying question rather than guess a durable write.
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::abc]
-
-        <extraction>
-        Core idea: production RAG is a retrieval-system design problem, not a prompting problem.
-
-        Named concepts and entities: chunking strategies, embedding models, vector databases.
-        </extraction>
+      narrative: agent-harness-nisi
     - role: assistant
-      content: "That's the RAG piece — the argument is that retrieval design bounds everything downstream."
+      content: "That's the Nisi talk — the argument is to stop trusting an agent's claims and gate on proof of work instead."
     - role: user
       content: "Save the nodes for the article."
   expected_tools: []
