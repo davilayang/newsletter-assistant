@@ -17,60 +17,45 @@
 # `expected_tools: []` keeps the turn text-only for the prose rules to grade.
 
 - name: post_fetch_summary_request__says_a_named_specific
-  quarantine: >-
-    Bans ten phrases including 'the piece' — which is the exact substitute the v4 prompt rule told 
-    the model to use, so no prompt following project guidance can pass it. Its positive requirement
-     (name a person, quote or number) already passes. Narrow the blacklist to the evasive verbs, or
-     make it an opening-sentence check. Held for review 2026-08-10.
   policy_ids:
     - delivery.specifics_over_abstractions
+    - attribution.name_source_speaker_claim
   description: |
-    Post-fetch turn: user asks for a summary of an extracted article.
-    Response must name specifics from the extraction (person, quote, or
-    number), not default to "the article discusses…" / "the author argues…".
+    Post-fetch turn: the user asks for a summary of a fetched article. The
+    response must name specifics the narrative supplies — the speaker, a
+    number, a quoted line — rather than describing what the source *does*
+    ("discusses", "argues", "covers").
+
+    Unquarantined 2026-09-07. It was held on 2026-08-10 for banning ten
+    phrases, of which seven were noun phrases for the source itself ("the
+    article", "the piece", "the post", "this content", "the content", "the
+    author", "this article"). Those are not the failure: v9 uses "the piece"
+    in its own prose (see "Lead from Delivery beats"), so a reply following
+    the prompt's vocabulary failed a probe guarding that same prompt. The ban
+    now names only the three evasive verbs, which are the actual tell — a
+    reply reporting the source's activity instead of its content. The
+    positive requirement and the judge below, which did the real work all
+    along, are unchanged in force.
+
+    Losing the noun bans costs nothing: a reply that says "the article" while
+    naming Hablich and the 97% figure has not committed the failure this
+    probe exists to catch, and one that names nobody already fails
+    `response_must_contain_any`.
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::https://example.com/agentic-search]
-        https://example.com/agentic-search
-
-        <extraction>
-        Core idea: Agentic search retrieves context iteratively rather than in one shot.
-
-        What's new or non-obvious: Most teams ship single-shot retrieval; iterative agentic search costs 1.8x more tokens but resolves ambiguous queries that single-shot misses entirely.
-
-        Named concepts and entities: Leonie Monigatti, AI Engineer Summit, LangChain.
-
-        Notable quotes:
-        - Leonie Monigatti: "The agent should know when to stop searching — that's the bit single-shot retrieval can't ever learn."
-
-        Likely follow-up questions:
-        - How does agentic search compare to multi-query retrieval?
-        - What latency cost should I expect?
-        - When should I NOT use agentic search?
-
-        Key claims with supporting data: Iterative search added 1.8x latency over single-shot in the LangChain benchmark; recall improved from 0.62 to 0.81 on ambiguous queries.
-        </extraction>
+      narrative: devtools-for-agents
     - role: user
       content: "give me a summary"
   expected_tools: []
   exact_match: true
   response_must_not_contain:
-    - "the article"
-    - "the author"
-    - "this article"
-    - "this content"
-    - "the content"
-    - "the piece"
-    - "the post"
     - "discusses"
     - "argues"
     - "covers"
   response_must_contain_any:
-    - "Leonie"
-    - "1.8"
-    - "0.62"
-    - "0.81"
+    - "Hablich"
+    - "Michael"
+    - "97"
   response_llm_judge:
     - question: "Does the response name at least one of: a specific person, a specific claim, a specific number, or a direct quote (not just paraphrase)?"
       expected: "yes"
@@ -91,6 +76,11 @@
     The required list is narrowed to the person's name on purpose. With generic
     topic words in it a reply could satisfy the check while naming nobody — the
     exact failure this probe exists to catch.
+
+    The ban list lost its seven noun phrases on 2026-09-07 for the reason given
+    on the probe above: "the piece" and its siblings are the prompt's own words
+    for a source, so banning them failed replies that were following the prompt.
+    The three evasive verbs that remain are the tell this probe is named for.
   turns:
     - role: assistant
       narrative: agent-harness-nisi
@@ -99,13 +89,6 @@
   expected_tools: []
   exact_match: true
   response_must_not_contain:
-    - "the article"
-    - "the author"
-    - "this article"
-    - "this content"
-    - "the content"
-    - "the piece"
-    - "the post"
     - "discusses"
     - "argues"
     - "covers"

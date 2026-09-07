@@ -10,7 +10,7 @@ Two failures it exists to catch, both seen in this corpus:
   anchor goes with it, so the probe fails here instead of continuing to pass
   against nothing. `angleless_fetch_opening__says_count_and_fork` kept
   demanding a spoken count for weeks after v9 replaced that rule with a ban on
-  speaking one, and nothing connected the two.
+  speaking one, and nothing connected the two; it was deleted on 2026-09-07.
 - A probe with no ids at all, which cannot be reviewed for coverage without
   re-reading its assertions — the hand re-derivation the ids exist to end.
 """
@@ -48,17 +48,18 @@ def test_every_policy_id_resolves_to_an_anchor_in_the_prompt():
 def test_only_known_probes_may_carry_no_policy_id():
     """An empty list is a claim that no prompt rule backs this probe.
 
-    Two probes make it today and both are findings rather than oversights:
-    `extraction_usage_leads_with_whats_new` is quarantined with "retired" in its
-    own reason — its rules are gone, which is why nothing resolves; and
+    One probe makes it today, and it is a finding rather than an oversight:
     `listing_pick__calls_fetch_subscription_item_by_content_id` guards an
     incident (an item picked from a listing fetched by URL) that v9 states
     nowhere, so it is testing tool-description behaviour, not prompt behaviour.
 
+    `extraction_usage_leads_with_whats_new` was the other, and was deleted on
+    2026-09-07: both halves of it asserted rules v9 had dropped, and an empty
+    id list was the symptom.
+
     Kept as an allow-list so a *new* probe cannot join them silently.
     """
     allowed = {
-        "extraction_usage_leads_with_whats_new",
         "listing_pick__calls_fetch_subscription_item_by_content_id",
     }
     # `load_probes` returns expanded cases: a probe with `variations` becomes

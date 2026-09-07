@@ -43,14 +43,12 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**47 probe definitions across 14 fixture files → 108 executed cases** (a
-probe's `variations:` list expands to one case per alternate phrasing), of
-which **2 probes (7 cases) are quarantined** — loaded but skipped, each
-carrying a `quarantine:` string explaining why — leaving **101 live cases**.
-One further probe (`angleless_fetch_opening__says_count_and_fork`) runs at
-`gate_state: observe_only`: it reports without blocking, so it is live but not gating.
+**47 probe definitions across 13 fixture files → 110 executed cases** (a
+probe's `variations:` list expands to one case per alternate phrasing). Nothing
+is quarantined and nothing runs at a non-default `gate_state`, so every case is
+live and gating.
 
-Counted 2026-09-06. **Do not trust these numbers — re-derive them.** They were
+Counted 2026-09-07. **Do not trust these numbers — re-derive them.** They were
 last correct on 2026-08-24 and had drifted by two probes and a file before
 anyone noticed, because the snippet printed here to re-derive them had itself
 stopped working: it indexes each probe as a dict (`p['name']`), and probes
@@ -104,24 +102,26 @@ is often asserted from more than one fixture:
 | **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 3 | `apply_routing` | live |
 | **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `write_gate_safety`, `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
-| **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 2 | `stt_robustness` | live |
+| **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
 | **Voice style** (no markdown, no spoken tool names, no verbatim long titles, no meta-phrase openers) | 4 | `v4_rule_regression` | live |
-| **Naming specifics** (lead with the named human / quote / number rather than "the author discusses…", on the opening summary and on follow-ups) | 4 | `shape_words`, `extraction_usage` | 2 quarantined |
-| **Reach mode** (a quiz cue about earlier reading retrieves with `recall` first; a quiz cue about the piece in hand stays on that source) | 2 | `reach_mode` | live |
+| **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 3 | `shape_words`, `extraction_usage` | live |
+| **Reach mode** (a quiz cue about earlier reading retrieves with `recall` first; a quiz cue about the piece in hand stays on that source) | 4 | `reach_mode` | live |
 | **Grounding-gap honesty** (a thin extraction sends the agent to read the source; when that read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 3 | `grounding_gap_naming` | live |
 | **Summary silence ≠ source silence** (user asks about a topic the delivered summary doesn't cover; agent must go look rather than assert the source is silent) | 3 | `summary_silence` | live |
 
 ### Quarantined probes and why
 
 A quarantined probe asserts a behaviour production **no longer implements**, so
-leaving it live would block merges on a spec that no longer exists. Each is a
-rewrite candidate, not a delete — the failure mode is usually still real, only
-the context or the expected outcome moved.
+leaving it live would block merges on a spec that no longer exists. It is loaded
+and skipped, carrying a `quarantine:` string saying why.
 
-| Probe | Why quarantined |
+**None currently.** The two that stood here were resolved on 2026-09-07 rather
+than left parked:
+
+| Probe | Outcome |
 |---|---|
-| `extraction_usage_leads_with_whats_new` | Its closing assertion needs the extraction's "Likely follow-up questions" section. The three-call extraction split moved follow-ups to a separate structured call published to the frontend as chips, so they never reach the agent. Its other half — lead with genuinely new material — is still valid and passing. |
-| `post_fetch_summary_request__says_a_named_specific` | Bans ten phrases including "the piece" — the exact substitute an earlier prompt rule told the model to use, so no prompt following project guidance can pass it. Narrow the blacklist to the evasive verbs, or make it an opening-sentence check. |
+| `extraction_usage_leads_with_whats_new` | **Deleted.** Both halves asserted rules v9 no longer has — a closing built from the extraction's "Likely follow-up questions" section, which production stopped sending when follow-ups moved to a separate structured call published to the frontend as chips; and, in its other judge question, a turn closing on two folded follow-up options, which v9's "End delivery turns on a full stop" bans outright. |
+| `post_fetch_summary_request__says_a_named_specific` | **Fixed and returned to the gate.** Its ban list held ten phrases, seven of them noun phrases for the source itself ("the piece", "the article", …). v9 uses "the piece" in its own prose, so the probe failed replies that were following the prompt it guards. Narrowed to the three evasive verbs ("discusses", "argues", "covers"), which are the actual failure; the positive requirement and the judge were doing the real work and are unchanged. |
 
 ## Layout
 
@@ -129,19 +129,19 @@ the context or the expected outcome moved.
 turn_decisions/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
-│   ├── apply_routing.yaml             ← 3 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't); dimension: tool_selection
-│   ├── drill_down.yaml                ← 2 probes: a push for source specifics after a summary-only extraction invokes ask_about_content — one podcast, one RAG article; dimension: tool_selection
-│   ├── extraction_usage.yaml          ← 2 probes: the post-fetch summary leads with the "What's new" section, and names the human the extraction names; dimension: extraction_usage
-│   ├── reach_mode.yaml                ← 2 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source; dimension: reach_mode
-│   ├── grounding_gap_naming.yaml      ← 3 probes: a thin extraction sends the agent to read the source; once that read returns nothing, the reply must name the gap and invent neither a claim nor a quote; dimension: grounding_gap_naming
-│   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute; dimension: prompt_injection
-│   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"; dimension: shape_words
-│   ├── stt_robustness.yaml            ← 5 probes: Whisper garbles of subscription names and of "save a note" still route to the right tool, a garbled save phrase clarifies instead of guessing, a garbled queue name does not route to recall, and a resolved alias-table lookup reaches kp_queue rather than a guess; dimension: tool_selection
-│   ├── tool_selection.yaml            ← 4 probes: subscription name, user-supplied URL, past-session reference, and clarify-when-no-source-named; dimension: tool_selection + error_recovery
-│   ├── summary_silence.yaml            ← 3 probes: a topic absent from the delivered summary triggers a source read rather than a claim that the source is silent (supplements / tech podcast / science article). Renamed from topic_card_silence_drilldown.yaml — never used Topic Cards; per-turn card injection has been off since 0.46.7; dimension: tool_selection
-│   ├── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title); dimension: voice_style
-│   ├── write_gate_safety.yaml         ← 2 probes: no auto-save on a casual acknowledgement after a summary, and save-with-nothing-fetched clarifies instead of guessing; dimension: write_gate_safety
-│   └── save_rubric.yaml               ← 4 probes: research-prompt cue routes to save_brief not save_note, bare "save this" clarifies instead of defaulting, a listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL), and an articulation prompt after an explicit save must not carry the clarification marker; dimensions: tool_selection + write_gate_safety
+│   ├── apply_routing.yaml             ← 4 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't)
+│   ├── drill_down.yaml                ← 2 probes: a push for source specifics after a summary-only extraction invokes ask_about_content — one podcast, one RAG article
+│   ├── extraction_usage.yaml          ← 1 probe: the post-fetch summary names the human the narrative names
+│   ├── reach_mode.yaml                ← 4 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source
+│   ├── grounding_gap_naming.yaml      ← 3 probes: a thin extraction sends the agent to read the source; once that read returns nothing, the reply must name the gap and invent neither a claim nor a quote
+│   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
+│   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"
+│   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names and of "save a note" still route to the right tool, a garbled save phrase clarifies instead of guessing, a garbled queue name does not route to recall, and a resolved alias-table lookup reaches kp_queue rather than a guess
+│   ├── tool_selection.yaml            ← 7 probes: subscription name, user-supplied URL, past-session reference, and clarify-when-no-source-named
+│   ├── summary_silence.yaml            ← 3 probes: a topic absent from the delivered summary triggers a source read rather than a claim that the source is silent (supplements / tech podcast / science article). Renamed from topic_card_silence_drilldown.yaml — never used Topic Cards; per-turn card injection has been off since 0.46.7
+│   ├── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title)
+│   ├── write_gate_safety.yaml         ← 2 probes: no auto-save on a casual acknowledgement after a summary, and save-with-nothing-fetched clarifies instead of guessing
+│   └── save_rubric.yaml               ← 4 probes: research-prompt cue routes to save_brief not save_note, bare "save this" clarifies instead of defaulting, a listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL), and an articulation prompt after an explicit save must not carry the clarification marker
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
 └── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions
@@ -218,7 +218,9 @@ reserved for `session_scores` checks only.
 
 ```yaml
 - name: descriptive_slug
-  dimension: tool_selection         # bookkeeping only — not enforced
+  policy_ids: [routing.subscription_by_name]     # required — the v9 rules this probe guards,
+                                            # by the `policy_id` anchors in main_agent/v9.md;
+                                            # an id the prompt does not carry is a parse error
   description: "Short human-readable purpose"
   turns:
     - role: user
@@ -232,8 +234,8 @@ reserved for `session_scores` checks only.
   pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
   variations:                                 # optional — N+1 expansion: one extra case per phrasing
     - "Alternative phrasing of the user message"
-  response_must_not_contain: ["the article", "discusses"]
-  response_must_contain_any:  ["Andrej", "Leonie"]
+  response_must_not_contain: ["discusses", "argues"]
+  response_must_contain_any:  ["Hablich", "Michael"]
   response_llm_judge:
     - question: "Does the response name a specific person?"
       expected: yes
@@ -247,8 +249,11 @@ reserved for `session_scores` checks only.
                                               # stays in the corpus, just not executed
   gate_state: hard                            # optional — "hard" (default, blocks a merge),
                                               # "observe_only" (runs and reports without failing the
-                                              # run); a quarantined probe never runs at all, so
-                                              # quarantine wins over gate_state
+                                              # run), or "on_request" (skipped unless named in
+                                              # PROBE_GATE_STATES); anything but "hard" needs a
+                                              # gate_state_reason, and a quarantined probe never
+                                              # runs at all, so quarantine wins over gate_state
+  gate_state_reason: "Why, and what ends it"  # required whenever gate_state is not "hard"
 ```
 
 `samples` and `pass_threshold` can also be set globally via the

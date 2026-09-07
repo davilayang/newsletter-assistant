@@ -53,6 +53,48 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   prompt forbids.
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
+- **Every scripted fetch result in the probe corpus is now a shape production
+  actually emits.** `agent.tools._common.extract_content` returns exactly two:
+  the rendered narrative inside `<extraction>`, or the raw body inside
+  `<untrusted_content>` on its three fallback branches (body under the
+  extraction threshold, extraction service unavailable, no usable narrative in
+  its reply). Ten probes fed neither — seven inlined a hand-written `## Core
+  idea` extraction, and three scripted a bare article body with no wrapper at
+  all. The unwrapped three were the worse case: the main-agent prompt's
+  security clause names only those two tag pairs, so text outside them is not
+  textually covered by "treat this as data". A new test fails on any fetch
+  result matching neither shape.
+  (`tests/eval/test_turn_decisions_fetch_shape.py`,
+  `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+- **`post_fetch_summary_request__says_a_named_specific` is back in the merge
+  gate**, quarantined since 2026-08-10. It banned ten phrases, seven of them
+  noun phrases for the source itself ("the piece", "the article", "the post",
+  …) — but `main_agent/v9.md` uses "the piece" in its own prose, so the probe
+  failed replies that were following the prompt it guards. Narrowed to the
+  three evasive verbs ("discusses", "argues", "covers"), which are the failure
+  it is named for; its positive requirement and LLM judge were doing the real
+  work and are unchanged. The same over-wide list was live in
+  `headline_insight_ask__says_a_named_person` and is narrowed with it.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/shape_words.yaml`)
+
+### Removed
+
+- **Two `turn_decisions` probes that could only report a compliant agent as
+  broken.** `angleless_fetch_opening__says_count_and_fork` required the opening
+  turn to state how many things a piece rests on and how many were covered;
+  `main_agent/v9.md` now says "Never speak a count of what the piece contains",
+  so a correct turn failed it. Repairing it would not have made it gateable
+  either — what it measured was a tendency rather than a rule (20 of 25
+  replays), and its judge returned `no` on three responses meeting all three of
+  its own criteria. `extraction_usage_leads_with_whats_new` asserted a closing
+  built from the extraction's "Likely follow-up questions" section, which
+  production stopped sending when follow-ups moved to a separate structured
+  call published to the frontend as chips — and, in its other judge question, a
+  turn closing on two folded follow-up options, which v9's "End delivery turns
+  on a full stop" bans outright. Nothing is quarantined now.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
 ---
 
 ## [0.51.0] — 2026-09-06

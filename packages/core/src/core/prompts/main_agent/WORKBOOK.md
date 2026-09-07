@@ -6,14 +6,17 @@ step. Read this before editing anything in this directory.
 The rule the whole document exists to hold: **a prompt version and the probes
 that guard it change together, or one of them starts lying.**
 
-That is not a hypothesis. `angleless_fetch_opening__says_count_and_fork` (in
-`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/opening_turn.yaml`)
-asserts the agent states how many units a piece contains and how many it has
+That is not a hypothesis. A probe named `angleless_fetch_opening__says_count_and_fork`
+asserted that the agent states how many units a piece contains and how many it has
 covered. It was written against a `v9` that required exactly that. `v9` was later
 edited in place to say **"Never speak a count of what the piece contains"** — and
-the probe was not touched. A fully compliant agent now fails it. Nobody noticed
+the probe was not touched. A fully compliant agent failed it. Nobody noticed
 because both the prompt and the probe still called themselves `v9`, and because
-the probe runs at `tier: observe`, where a red does not block.
+the probe ran at `gate_state: observe_only`, where a red does not block. It was
+deleted on 2026-09-07 rather than repaired: what it measured was already a
+tendency and not a rule (20 of 25 replays), and its LLM judge returned `no` on
+three responses that met all three of its own criteria, so neither half of it
+was gateable even once the count clause was fixed.
 
 ---
 
