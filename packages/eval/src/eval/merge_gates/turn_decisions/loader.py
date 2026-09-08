@@ -23,6 +23,23 @@ _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 _WARNED: set[str] = set()
 """Probe names already warned about — many test modules re-load the corpus."""
 
+FIXTURE_GREETING = "Good morning\u2014what would you like to look at?"
+"""The opening assistant turn every probe scripts.
+
+One real greeting, captured from a production session on 2026-09-08. It is a
+**stand-in, not a canonical string**: production's greeting is model-generated
+and differs in almost every session — twelve or more variants differ by time of
+day, wording ("explore" / "look at") and punctuation. Do not "correct" this to
+match whichever session you last read; it is fixed by convention, not by fact.
+
+Fixed rather than varied for two reasons. Prompt caching matches on prefix, so
+an identical greeting directly after the system prompt extends the cached region
+every probe shares, while one that varies per fixture breaks that prefix and
+bills everything after it at the uncached rate. And a probe that varied it would
+be testing the agent's reaction to a greeting's wording, which no probe intends
+to measure.
+"""
+
 _STRICT = ConfigDict(extra="forbid", strict=True)
 """``extra="forbid"`` catches a misspelled key at any depth; ``strict`` stops a
 wrong type being coerced across the boundary (``"false"`` to ``True``, a bare
