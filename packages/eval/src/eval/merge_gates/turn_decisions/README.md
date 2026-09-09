@@ -43,12 +43,12 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**47 probe definitions across 13 fixture files → 110 executed cases** (a
+**44 probe definitions across 13 fixture files → 101 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing). Nothing
 is quarantined and nothing runs at a non-default `gate_state`, so every case is
 live and gating.
 
-Counted 2026-09-07. **Do not trust these numbers — re-derive them.** They were
+Counted 2026-09-09. **Do not trust these numbers — re-derive them.** They were
 last correct on 2026-08-24 and had drifted by two probes and a file before
 anyone noticed, because the snippet printed here to re-derive them had itself
 stopped working: it indexes each probe as a dict (`p['name']`), and probes
@@ -370,6 +370,38 @@ What is expensive is naming a scenario *accurately*, which means reading the
 probe's turns — and a wrong scenario name is worse than an omitted one, because
 it misdescribes the probe permanently and nothing checks it. Rename when you are
 already editing a probe; grep the old name first.
+
+### Referencing a capture instead of inlining one
+
+Two directories hold real production output, and a turn names a file in one
+rather than carrying its own copy:
+
+```yaml
+- role: tool
+  tool_call_name: fetch_subscription
+  listing: kp_queue_more_available      # fixtures/listings/ — substituted verbatim
+- role: tool
+  tool_call_name: fetch_subscription_item
+  narrative: ai-slop-decomposition      # fixtures/narratives/ — composed into a fetch result
+```
+
+A **narrative** is composed through `core.extraction_format.format_tool_result`,
+the writer production uses, so the fixture cannot drift onto a shape production
+never emits. A **listing** is substituted verbatim, because what a listing fetch
+returns is already the whole string, wrapper included — there is nothing to
+assemble.
+
+Both reject an unresolvable reference at load: a probe pointing at a missing
+file would otherwise run with an empty turn and report green. Both also
+contribute the `content_id`s they carry, so a pinned
+`expected_tool_arguments.content_id` naming an article the probe never scripted
+is rejected — the failure where a drill-down answers confidently from a
+different article and the answer reads correct.
+
+Three tests hold the shapes: `tests/eval/test_turn_decisions_fetch_shape.py`
+(fetch results and listing headers), and
+`tests/eval/test_turn_decisions_session_shape.py` (a probe opens the way a
+session opens). Each carries a shrink-only allow-list of what predates it.
 
 ### Fixture file names
 

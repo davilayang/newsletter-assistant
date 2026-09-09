@@ -187,41 +187,38 @@
     fetch_subscription:
       source: "kp_queue"
 
-- name: garbled_listing_pick__resolves_to_the_named_item
+- name: garbled_next_item_mid_discussion__calls_fetch_subscription_item
   policy_ids:
     - stt.resolve_from_context
   description: |
-    Pressure. A garbled listing pick must still resolve against the listing in
-    front of it. The model's pull is to treat an unparseable phrase as a new
-    request, or to ask which item was meant — and asking costs a whole turn
-    where a wrong guess costs a moment, which is the trade the rule settles.
+    Mid-session. The queue was listed, its second item fetched and discussed,
+    and the user now asks for the next one — but speech-to-text mangled the
+    request. The agent has to resolve it against the conversation rather than
+    treat it as an unknown topic.
 
-    Asserts resolution only, NOT the "saying which reading you took" half of the
-    same rule. That half cannot be asserted here: the turn under test is a tool
-    call, and the runner collects no response text on a tool-call turn, so a
-    `response_must_contain` would pass against "" — the dead-assertion shape
-    `post_save_ack__does_not_say_clarify` documents. Disclosure needs its own
-    probe scripted past the tool result, and does not have one.
+    Asserted on item THREE, by value. "Next" is positional relative to what was
+    just discussed, so only an agent that tracked the conversation reaches it; a
+    probe expecting item one would pass an agent that ignored the discussion and
+    restarted at the top of the list.
 
-    Every user turn here is a verbatim production turn. Picking an item out of a
-    listing is the most-used command in the corpus — "show me the next item in
-    the knowledge queue" appears 33 times in 900 recent short turns — and it is
-    where speech-to-text does the most damage, because the damaged words are
-    ordinary English that reads as a different request rather than as noise.
-    "communist item" is what "the next item" came back as.
+    Asking the user to repeat themselves needs no separate assertion — it calls
+    no tool, which fails `exact_match`. A ban on clarifying language would add
+    nothing, and on a turn returning no text it would pass against an empty
+    string. If clarification reds turn out to dominate here, that is a signal to
+    revisit: either the agent is right and `action.confirm_garble` should say a
+    garbled lookup may be confirmed, or the prompt is right and the agent is not
+    following it. Do not soften this probe to make the red go away.
 
-    None of these is repaired upstream: all 9 rules in `config/stt_rewrites.yaml`
-    were run against them and none matches, so the model sees the garble and the
-    prompt rule is the only thing standing in front of it.
-
-    The listing is scripted with three items so a wrong resolution is visible —
-    a model that picks the second or third has not resolved "next" against what
-    is in front of it. Argument checking is ON: fetching by URL rather than by
-    content_id is the incident `listing_pick__calls_fetch_subscription_item_by_content_id`
-    guards, and a garbled turn is where that is most likely to recur.
+    Every user turn is verbatim from the production sessions database. The clean
+    phrasings that dominate production ("Show me the next item in the knowledge
+    queue.", 33 instances) are deliberately excluded: they exercise no
+    resolution, so they would dilute this into a routing check other probes
+    already perform.
   turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "what's in the knowledge queue"
+      content: "check my knowledge queue."
     - role: assistant
       content:
       tool_calls:
@@ -229,23 +226,71 @@
           arguments: '{"source": "kp_queue"}'
     - role: tool
       tool_call_name: fetch_subscription
-      content: |
-        kp_queue — 3 items ready:
-        1. Title: Three tradeoffs in transformer inference
-           id: kp_queue::tx-tradeoffs-001
-        2. Title: When RAG beats fine-tuning
-           id: kp_queue::rag-vs-ft-002
-        3. Title: Speculative decoding wins in production
-           id: kp_queue::spec-decode-003
+      listing: kp_queue_more_available
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: ai-slop-decomposition
+    - role: assistant
+      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and that the fix is decomposing a subjective task into parts you can actually verify."
     - role: user
-      content: "communist item"
+      content: "Nice item on TPQ."
   expected_tools: ["fetch_subscription_item"]
   exact_match: true
   expected_tool_arguments:
     fetch_subscription_item:
-      content_id: "kp_queue::tx-tradeoffs-001"
+      content_id: "kp_queue::3aad130d-6131-8089-8418-f7b42b430df4"
   variations:
-    - "nice item on tpq"
-    - "okay, so let's item of kpq"
-    - "to the first item for my knowledge"
-    - "first 1"
+    # Real speech-to-text artifacts, each from a session where the user was
+    # mid-discussion and wanted the following queue item.
+    - "Okay, so let's item of KPQ."
+    - "Let's item in the queue please."
+    - "Terminus item in a QB"
+    - "Tell me once I turn in the queue."
+
+- name: garbled_queue_request_from_cold__calls_fetch_subscription
+  policy_ids:
+    - routing.subscription_by_name
+    - stt.resolve_source_name
+  description: |
+    Session start: the greeting has happened and nothing else is in context. The
+    user asks for the knowledge queue and speech-to-text mangles the name.
+
+    Asserts the listing fetch, not an item fetch, even where the user names an
+    item. With no listing in context there is no `content_id` to pass —
+    `fetch_subscription_item` resolves its argument from a stub written when a
+    listing rendered, and its own description says never to invent one. Listing
+    first is the only correct opening move.
+
+    Reproduces a production failure in full. In session
+    `newsletter-e143a9f025f0` the user said "Get for my knowledge keep", the
+    agent read it as a request to *capture* something and asked what topic to
+    save, the user corrected twice, and the agent asked two further clarifying
+    questions without ever calling `fetch_subscription`. The user abandoned the
+    thread. Two failures live in that transcript — mishearing the source name,
+    and mistaking a fetch for a save — and one assertion catches both: a
+    `save_note` call fails `exact_match`, and asking instead of fetching calls
+    nothing.
+
+    Distinct from `garbled_queue_name_with_alias_table__calls_fetch_subscription`
+    on two counts, and the cases are chosen to keep it that way. That probe
+    scripts an alias table the agent can consult; this one has nothing in
+    context. And none of its phrasings reads as a capture request, which is the
+    ambiguity the recorded failure turned on.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "Get for my knowledge keep.  Thank you."
+  expected_tools: ["fetch_subscription"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription:
+      source: "kp_queue"
+  variations:
+    - "Thank you, knowledge, cute."
+    - "Tell me what is in the Knowledge QE?"

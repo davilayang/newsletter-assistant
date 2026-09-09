@@ -22,6 +22,30 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **A probe can now reference a captured listing, and the ids it carries count
+  as scripted.** `fetch_subscription` returns a numbered list wrapped in
+  `<untrusted_content>` under a header naming the source and its pagination
+  boundary — "Latest 10 kp_queue items (feed has 30, more available):" — with
+  author-suffixed titles, a type tag per item, and UUID ids. Every probe
+  scripting a listing had instead invented "kp_queue — 3 items ready:" with
+  `Title:`-prefixed lines and readable slugs, so a probe pinning an id by value
+  was not exercising the id handling production does. Captures live in
+  `fixtures/listings/`, referenced as `listing: <name>`, substituted verbatim
+  because a listing fetch's return is already the whole string. A new check
+  fails a scripted listing that carries no production header.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/loader.py`,
+  `tests/eval/test_turn_decisions_fetch_shape.py`)
+
+- **Three probes now open the way a voice session opens** — greeting, user
+  request, then the fetch answering it — and two of them reproduce recorded
+  production failures. `garbled_queue_request_from_cold…` covers the session
+  where "Get for my knowledge keep" was read as a request to save something and
+  the agent asked three clarifying questions without ever fetching the queue.
+  `garbled_next_item_mid_discussion…` covers a garbled next-item request
+  mid-discussion, asserting the item after the one just discussed rather than
+  the top of the list. Every user turn in both is verbatim from production.
+  (`.../fixtures/stt_robustness.yaml`, `.../fixtures/tool_selection.yaml`)
+
 - **A probe can now reference a captured narrative instead of inlining it,
   and the turn is composed through the same writer production uses.** The
   scripted tool result for a fetch is built by
@@ -79,6 +103,21 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/shape_words.yaml`)
 
 ### Removed
+
+- **Five `turn_decisions` probes whose scenario production never produces, or
+  whose rule another probe already holds.** `garbled_listing_pick…` asserted
+  that picking from a listing the agent had just presented fetches item one —
+  a case production shows going right, and whose strongest phrasing (`First 1`)
+  came from a session where the user was picking from a spoken sub-list and the
+  agent correctly called no tool at all. `source_inferable_from_context…` turned
+  on a date-only follow-up nobody has asked, sent to a model that is not told
+  today's date. `listing_says_thats_all…` guarded the rare listing boundary (2
+  production instances against 73 of the paginating case) with a header shape
+  production does not emit. `quiz_after_recall…` and
+  `recall_returns_nothing…` both script an explicit quiz cue, and production
+  carries none in ~4,000 user turns.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
 
 - **Two `turn_decisions` probes that could only report a compliant agent as
   broken.** `angleless_fetch_opening__says_count_and_fork` required the opening

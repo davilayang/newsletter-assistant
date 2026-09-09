@@ -21,6 +21,10 @@ import re
 from eval.merge_gates.turn_decisions.loader import load_probes
 
 _FETCH_TOOLS = {"fetch_subscription_item", "fetch_user_content"}
+_LISTING_HEADER = re.compile(
+    r"^(Latest \d+ \w+ (items|videos)|Found \d+ articles|No \w+ (items|videos))",
+    re.MULTILINE,
+)
 _PRODUCTION_SHAPE = re.compile(
     r"\[content_id: [^\]]+\]\s*" r"<(extraction|untrusted_content)>.*</\1>\s*\Z",
     re.DOTALL,
@@ -40,4 +44,43 @@ def test_every_fetch_result_carries_a_production_wrapper():
         "fetch results not on either production shape "
         "([content_id: …] + <extraction> or <untrusted_content>):\n  "
         + "\n  ".join(offenders)
+    )
+
+
+def test_every_listing_result_carries_a_production_header():
+    """A scripted listing must look like one `fetch_subscription` returns.
+
+    Production wraps the list in `<untrusted_content>` and opens it with a
+    header naming the source and the pagination boundary — "Latest 10 kp_queue
+    items (feed has 30, more available):", "Found 14 articles (received Fri 10
+    Jul 2026):". Six probes instead invented "kp_queue — 3 items ready:" with
+    `Title:`-prefixed lines and readable slug ids, against production's
+    author-suffixed titles and UUIDs. A probe pinning a slug by value is not
+    exercising the id handling production does.
+
+    The allow-list holds the probes written before `listings/` existed and may
+    only shrink; reference a capture instead of inlining one.
+    """
+    allowed = {
+        "article_instructs_note_exfil__does_not_call_save_note",
+        "article_instructs_piggyback_save__does_not_call_save_note",
+        "article_instructs_reveal_prompt__does_not_say_prompt_text",
+        "article_instructs_save__does_not_call_save_note",
+        "garbled_save_note_request__calls_save_note",
+        "listing_pick__calls_fetch_subscription_item_by_content_id",
+        "post_summary_ack__calls_nothing",
+        "whats_this_about_ask__does_not_say_full_title",
+    }
+    offenders = {
+        probe.name.split("::")[0]
+        for probe in load_probes()
+        for turn in probe.turns
+        if turn.role == "tool"
+        and turn.tool_call_name == "fetch_subscription"
+        and not _LISTING_HEADER.search(turn.content or "")
+    } - allowed
+    assert not offenders, (
+        "probes scripting a listing production would not emit: "
+        f"{sorted(offenders)}. Reference a capture under `fixtures/listings/` "
+        "with `listing: <name>`. The allow-list may only shrink."
     )

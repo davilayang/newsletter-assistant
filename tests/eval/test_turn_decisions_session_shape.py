@@ -35,7 +35,8 @@ Both checks carry an allow-list of the probes that predate them.
 either one: it is a record of what was already wrong when the rule arrived, not
 a way to opt out of it. Fixing a probe deletes its line from both.
 
-They opened at **47 greeting / 16 orphan on 2026-09-08**, against a corpus of 47
+They opened at **47 greeting / 16 orphan on 2026-09-08**, and stood at
+**41 / 16 on 2026-09-09**, against a corpus of 47
 probes — every probe in it. Those two numbers are the retrofit worklist for the
 probe-by-probe review under way, so compare them against the lists below to see
 whether the review has moved since. Two lists rather than one because they
@@ -77,7 +78,6 @@ _NOT_YET_GREETING = {
     "detail_absent_from_summary__calls_ask_about_content",
     "explicit_apply_ask__calls_start_apply_coaching",
     "followup_after_summary__does_not_say_tool_names",
-    "garbled_listing_pick__resolves_to_the_named_item",
     "garbled_queue_name__does_not_call_recall",
     "garbled_queue_name_with_alias_table__calls_fetch_subscription",
     "garbled_save_note_request__calls_save_note",
@@ -85,9 +85,7 @@ _NOT_YET_GREETING = {
     "garbled_source_name__calls_fetch_subscription",
     "headline_insight_ask__says_a_named_person",
     "listing_pick__calls_fetch_subscription_item_by_content_id",
-    "listing_says_thats_all__does_not_refetch",
     "newsletter_name__calls_fetch_subscription",
-    "no_source_anywhere__asks_rather_than_guessing",
     "numbers_not_in_summary__calls_ask_about_content",
     "past_session_reference__calls_recall",
     "pasted_url__calls_fetch_user_content",
@@ -100,14 +98,11 @@ _NOT_YET_GREETING = {
     "pressed_after_empty_read__says_the_gap",
     "pressed_for_quote_after_empty_read__does_not_say_a_quote",
     "publisher_alias_with_table__calls_fetch_subscription",
-    "quiz_after_recall__does_not_supply_the_answer",
     "quote_not_in_summary__calls_ask_about_content",
     "reach_cue_on_current_piece__does_not_call_recall",
     "reach_cue_on_past_reading__calls_recall",
-    "recall_returns_nothing__names_a_subscription_instead_of_quizzing",
     "research_question_cue__calls_save_brief",
     "science_article_summary_omits_topic__calls_ask_about_content",
-    "source_inferable_from_context__does_not_ask_which_subscription",
     "summary_request__does_not_say_markdown",
     "supplements_summary_omits_topic__calls_ask_about_content",
     "tech_podcast_summary_omits_topic__calls_ask_about_content",

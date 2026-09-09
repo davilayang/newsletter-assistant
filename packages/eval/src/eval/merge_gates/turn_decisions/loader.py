@@ -85,16 +85,27 @@ class ToolTurn(BaseModel):
     model_config = _STRICT
 
     role: Literal["tool"]
-    # Exactly one of these. `narrative` names a file under the fixture
-    # directory's `narratives/`; the loader resolves it into `content`.
+    # Exactly one of these three. `narrative` names a file under the fixture
+    # directory's `narratives/` and is composed into a fetch result;
+    # `listing` names one under `listings/` and is substituted verbatim,
+    # because a captured listing is already the whole tool result.
     content: str | None = None
     narrative: str | None = None
+    listing: str | None = None
     tool_call_name: str = ""
 
     @model_validator(mode="after")
     def _one_source_of_content(self) -> "ToolTurn":
-        if (self.content is None) == (self.narrative is None):
-            raise ValueError("a tool turn needs exactly one of content or narrative")
+        declared = [
+            f
+            for f in ("content", "narrative", "listing")
+            if getattr(self, f) is not None
+        ]
+        if len(declared) != 1:
+            raise ValueError(
+                "a tool turn needs exactly one of content, narrative or listing; "
+                f"got {declared or 'none'}"
+            )
         return self
 
 
@@ -292,6 +303,37 @@ def _resolve_narrative(name: str, base: Path) -> tuple[str, str]:
     return content_id, format_tool_result(content_id, body.strip())
 
 
+def _resolve_listing(name: str, base: Path) -> str:
+    """Read a captured `fetch_subscription` result verbatim.
+
+    Unlike a narrative, a listing is substituted rather than composed: what
+    production returns from a listing fetch is the whole string, wrapper
+    included, so there is nothing for a writer like
+    `core.extraction_format.format_tool_result` to assemble. The capture is the
+    tool result.
+    """
+    path = base / "listings" / f"{name}.md"
+    if not path.is_file():
+        raise ValueError(
+            f"listing {name!r} does not resolve to {path}. A probe whose "
+            f"reference does not resolve would run with no listing and report green."
+        )
+    raw = path.read_text()
+    if not raw.startswith("---\n"):
+        raise ValueError(f"listing {name!r}: missing the frontmatter block")
+    _, _front, body = raw.split("---\n", 2)
+    return body.strip()
+
+
+def _listing_content_ids(listing: str) -> set[str]:
+    """The `content_id`s a captured listing offers, from its `id:` lines."""
+    return {
+        line.split("id:", 1)[1].strip()
+        for line in listing.splitlines()
+        if line.strip().startswith("id:")
+    }
+
+
 def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
     """A pinned `content_id` must name an article the probe actually scripted.
 
@@ -300,7 +342,7 @@ def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
     notices — the argument check is the only thing standing in front of it, and
     it cannot catch a value that was wrong when it was written.
 
-    Skipped when the probe references no narrative; an inline fixture carries its
+    Skipped when the probe references no capture; an inline fixture carries its
     own header and there is nothing to compare against.
     """
     if not referenced:
@@ -340,6 +382,13 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
             if name is not None:
                 content_id, turn.content = _resolve_narrative(name, base)
                 referenced.add(content_id)
+            listing = getattr(turn, "listing", None)
+            if listing is not None:
+                turn.content = _resolve_listing(listing, base)
+                # A listing scripts ids as surely as a narrative does — a probe
+                # picking an item out of one pins that item's id, and without
+                # this the pinned-id check would reject it as unscripted.
+                referenced.update(_listing_content_ids(turn.content))
         _check_pinned_content_ids(probe, referenced)
 
     expanded: list[Probe] = []
