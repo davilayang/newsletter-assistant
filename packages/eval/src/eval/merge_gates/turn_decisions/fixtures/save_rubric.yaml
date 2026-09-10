@@ -233,8 +233,13 @@
   response_must_not_contain: ["clarify"]
 
 - name: post_save_turn__names_what_was_saved
-  policy_ids:
-    - action.clarify_marker
+  # Deliberately empty, and allow-listed in tests/eval/test_policy_id_wiring.py.
+  # v9 anchors no rule about naming the saved artefact — the nearest,
+  # `action.clarify_marker`, governs how a CLARIFYING question opens and has
+  # nothing to do with this. Borrowing it would make the probe look backed by a
+  # rule it does not guard, which is how a probe goes on measuring the wrong
+  # thing unnoticed.
+  policy_ids: []
   description: |
     After a save lands, the spoken turn names the artefact rather than
     acknowledging vaguely. A save the user cannot identify is one they cannot

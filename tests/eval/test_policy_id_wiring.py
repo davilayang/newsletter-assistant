@@ -49,18 +49,22 @@ def test_only_known_probes_may_carry_no_policy_id():
     """An empty list is a claim that no prompt rule backs this probe.
 
     One probe makes it today, and it is a finding rather than an oversight:
-    `listing_pick__calls_fetch_subscription_item_by_content_id` guards an
-    incident (an item picked from a listing fetched by URL) that v9 states
-    nowhere, so it is testing tool-description behaviour, not prompt behaviour.
+    `post_save_turn__names_what_was_saved` asserts that the turn after a save
+    names the artefact, and v9 anchors no rule for that. The nearest id,
+    `action.clarify_marker`, governs how a clarifying question opens — it was
+    briefly attached to this probe and removed, because an id that resolves is
+    not the same as an id that fits, and this test only checks the former.
 
-    `extraction_usage_leads_with_whats_new` was the other, and was deleted on
-    2026-09-07: both halves of it asserted rules v9 had dropped, and an empty
-    id list was the symptom.
+    Two others held this place and were deleted:
+    `extraction_usage_leads_with_whats_new` on 2026-09-07 (both halves asserted
+    rules v9 had dropped, and an empty id list was the symptom), and
+    `listing_pick__calls_fetch_subscription_item_by_content_id` on 2026-09-10
+    (its incident is now covered by a probe that pins a real captured id).
 
     Kept as an allow-list so a *new* probe cannot join them silently.
     """
     allowed = {
-        "listing_pick__calls_fetch_subscription_item_by_content_id",
+        "post_save_turn__names_what_was_saved",
     }
     # `load_probes` returns expanded cases: a probe with `variations` becomes
     # `<name>::<slug>` per variation, so compare the base name.
