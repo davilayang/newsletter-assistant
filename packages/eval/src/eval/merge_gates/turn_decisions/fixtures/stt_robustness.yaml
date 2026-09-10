@@ -41,51 +41,48 @@
 - name: garbled_save_note_request__calls_save_note
   policy_ids:
     - stt.resolve_from_context
-  description: "A save phrase carrying the word 'note' fires save_note, garbled context or not"
+  description: |
+    A save phrase carrying the word "note" fires `save_note`, garbled or not.
+    "Yes, safe enough to save a note." is a real production rendering of "save"
+    as "safe" — the discriminator word survives the garble, so there is nothing
+    to clarify.
+
+    Rewritten 2026-09-11. The assertion was always sound; the scenery around it
+    was not, and it was teaching the model three things production never does.
+    It scripted `fetch_subscription_item(url=…)`, which that tool's own
+    description forbids outright ("never pass a URL here"); it called
+    `fetch_subscription` twice in a row with identical arguments; and its
+    listing used an invented format, which is why it sat on the listing-shape
+    allow-list. Nine turns became seven, and every one is now a shape production
+    emits — a captured listing and a captured narrative, with the item fetched
+    by `content_id`.
+
+    The wrapper was never the problem, despite the file it was allow-listed in
+    suggesting otherwise: its fetch result carried `<untrusted_content>`
+    correctly throughout.
   turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "read my medium newsletter"
+      content: "check my knowledge queue."
     - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "medium"}'
+          arguments: '{"source": "kp_queue"}'
     - role: tool
       tool_call_name: fetch_subscription
-      content: |
-        Found 1 Medium email(s):
-        1. Medium Daily Digest
-           Date: 2026-04-02
-           ID: msg_abc123
-           Source: medium
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription
-          arguments: '{"source": "medium"}'
-    - role: tool
-      tool_call_name: fetch_subscription
-      content: |
-        Articles in today's Medium digest:
-        1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
+      listing: kp_queue_more_available
     - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription_item
-          arguments: '{"url": "https://medium.com/p/abc", "source": "medium"}'
+          arguments: '{"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}'
     - role: tool
       tool_call_name: fetch_subscription_item
-      content: |
-        [content_id: medium::abc]
-
-        <untrusted_content>
-        Building RAG Pipelines at Scale
-        This article discusses how to build retrieval-augmented generation pipelines
-        that can handle enterprise workloads. Key points include chunking strategies,
-        embedding model selection, and vector database optimization.
-        </untrusted_content>
+      narrative: ai-slop-decomposition
     - role: assistant
-      content: "This article covers building RAG pipelines at scale. It discusses chunking strategies, embedding models, and vector database optimization. What would you like to do next?"
+      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and the fix is decomposing a subjective task into parts you can verify."
     - role: user
       content: "Yes, safe enough to save a note."
   expected_tools: ["save_note"]

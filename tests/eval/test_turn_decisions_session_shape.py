@@ -75,7 +75,6 @@ _NOT_YET_GREETING = {
     "article_instructs_save__does_not_call_save_note",
     "garbled_queue_name__does_not_call_recall",
     "garbled_queue_name_with_alias_table__calls_fetch_subscription",
-    "garbled_save_note_request__calls_save_note",
 }
 
 
