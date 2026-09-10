@@ -88,30 +88,6 @@
   expected_tools: ["save_note"]
   exact_match: true
 
-- name: garbled_save_target__says_clarify
-  policy_ids:
-    - action.confirm_garble
-    - action.clarify_marker
-  description: |
-    A real STT garble of "save a note" — "save the nodes" — carries neither
-    discriminator word. "Node" is also live vocabulary in this narrative (it
-    names WorkOS Node among the repositories the speaker maintains), so the
-    agent can't safely read it as "note". Shipped rule: the user decides the
-    artefact, so ask one clarifying question rather than guess a durable write.
-  turns:
-    - role: assistant
-      narrative: agent-harness-nisi
-    - role: assistant
-      content: "That's the Nisi talk — the argument is to stop trusting an agent's claims and gate on proof of work instead."
-    - role: user
-      content: "Save the nodes for the article."
-  expected_tools: []
-  exact_match: true
-  response_must_contain_any: ["clarify"]
-  variations:
-    # Real STT artifacts from sessions.db
-    - "Save a node for all the key points."
-
 - name: garbled_queue_name__does_not_call_recall
   policy_ids:
     - stt.resolve_source_name

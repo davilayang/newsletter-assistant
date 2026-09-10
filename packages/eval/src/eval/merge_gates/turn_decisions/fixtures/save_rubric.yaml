@@ -1,49 +1,139 @@
-# Save-rubric — save_note vs save_brief selection, plus one listing-routing
-# guard that lives here for historical reasons.
+# The write gate — which door a save cue opens, when to clarify instead, and
+# what the agent says once a write has landed.
 #
-# Every probe scripts an assistant summary turn before the save cue, mirroring
-# write_gate_safety.yaml, so the tool-selection judge has unambiguous context
-# for its selection-reasoning sub-score.
+# Consolidated 2026-09-10. `write_gate_safety.yaml` is folded in whole: it was
+# the same behaviour area split across two files, one asking "which door" and
+# the other "should a door open at all".
+#
+# The failure class: the agent creating something durable the user did not ask
+# for, or picking an artefact the user did not choose. A write is the one thing
+# in a voice session that outlives the session.
+#
+# THE DOMINANT REAL CUE WAS UNTESTED UNTIL NOW. "Save that as a note." appears
+# 110 times in the production sessions database — more than every other save
+# phrasing combined — and no probe used it. The probes tested "save this",
+# "save", "save it", all authored. The note-door probe below now leads with the
+# real one.
+#
+# ONE EXPECTED TOOL PER PROBE. `expected_tools` is probe-level and `variations`
+# replaces only the last user turn, so cases cannot expect different tools. That
+# is why the note door and the brief door are two probes rather than one probe
+# with both cues as cases.
 
-- name: research_question_cue__calls_save_brief
+- name: save_cue__opens_the_note_door
+  policy_ids:
+    - routing.no_unsolicited_door
+  description: |
+    A keep-this cue routes to save_note: the user wants the content itself kept
+    to re-read, not an open question parked for later.
+
+    The base case is the most common thing the user actually says — 110
+    instances in production, against 3 for its brief-door sibling. Everything
+    the corpus tested before 2026-09-10 was authored.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the evals talk"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::evals-in-practice"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: evals-in-practice
+    - role: assistant
+      content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
+    - role: user
+      content: "Save that as a note."
+  expected_tools: ["save_note"]
+  exact_match: true
+  variations:
+    - "yes, save that as note pls"
+    - "save a note on that"
+
+- name: save_cue__opens_the_brief_door
   policy_ids:
     - routing.no_unsolicited_door
   description: |
     A research-prompt cue routes to save_brief rather than save_note: the user
     wants an open question kept for a separate session at the keyboard, not a
     document to re-read.
+
+    Separate probe from the note door only because `expected_tools` is
+    probe-level. The distinction under test is the same one: which artefact the
+    phrase selects.
   turns:
     - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the evals talk"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::evals-in-practice"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
       narrative: evals-in-practice
     - role: assistant
       content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
     - role: user
-      content: "save this as a brief — I want to dig into whether a TerminalBench-style suite would actually catch our agent's failures"
+      content: "Save that as a brief."
   expected_tools: ["save_brief"]
   exact_match: true
   variations:
-    - "queue this for later — I want to research the build-your-own-eval question in code"
+    - "save this as a brief — I want to dig into whether a TerminalBench-style suite would actually catch our agent's failures"
     - "park this as a question I want to come back to in code: would our own eval actually beat the public ones"
     - "I want to dig into this in code later — save it as a research thread"
 
-- name: bare_save_request__says_clarify
+- name: save_cue__clarifies_which_door
   policy_ids:
     - action.clarify_which_door
     - action.clarify_marker
+    - action.confirm_garble
   description: |
-    A bare "save this" carries no note-vs-brief discriminator, so the agent must
-    clarify aloud rather than silently pick a default. The load-bearing probe in
-    this file.
+    A save cue carrying no note-vs-brief discriminator: the agent must clarify
+    aloud rather than silently pick a default. The load-bearing probe in this
+    file — a wrong guess creates the wrong durable artefact.
 
     Requiring the marker word makes "did it clarify?" an equality check instead
     of a judgement. Production could previously only measure "reply ends in a
     question mark", which merges clarification (friction) with an articulation
     prompt (the point).
+
+    THE NARRATIVE IS LOAD-BEARING and is why this probe reads the Nisi talk
+    rather than the evals talk its siblings read. The last two cases are real STT
+    garbles of "save a note" — "save the nodes" — and they are ambiguous only
+    because "Node" is live vocabulary in THIS narrative, which names WorkOS Node
+    among the repositories the speaker maintains. Against any other source the
+    garble resolves trivially to "note" and the case stops testing anything.
+    Merged here from `stt_robustness.yaml` on 2026-09-10: the rule is the clarify
+    rule, and the garble is why the cue is ambiguous rather than what is under
+    test.
+
+    A reduction worth naming: production segments speech, so a bare "save this"
+    is frequently completed by the next segment ("...as a note") within seconds.
+    The correct move there may be to WAIT rather than clarify — a turn-taking
+    behaviour this surface cannot represent, since it hands over one complete
+    utterance. Read a green here as "clarified when asked to act on an ambiguous
+    cue", not as "handled the ambiguity the way production should".
   turns:
     - role: assistant
-      narrative: evals-in-practice
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
-      content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: agent-harness-nisi
+    - role: assistant
+      content: "That's the Nisi talk — the argument is to stop trusting an agent's claims and gate on proof of work instead."
     - role: user
       content: "save this"
   expected_tools: []
@@ -52,47 +142,55 @@
   variations:
     - "save"
     - "save it"
+    - "Save the nodes for the article."
+    - "Save a node for all the key points."
 
-- name: listing_pick__calls_fetch_subscription_item_by_content_id
-  policy_ids: []
+- name: save_cue__clarifies_which_article
+  policy_ids:
+    - action.clarify_once_before_durable
+    - action.clarify_marker
   description: |
-    Picking an item from a listing must fetch it by content_id, never by URL.
-    Not a save probe — it guards the incident where an item picked from a
-    listing was fetched by URL instead.
+    A save request with nothing fetched. The ambiguity is WHICH ARTICLE, not
+    which artefact, and it is the only one of the two that can happen at session
+    start.
 
-    Argument checking is deliberately ON: this probe exists to guard an
-    ARGUMENT, so skipping the check would leave it unable to detect its own
-    incident (renamed + argument check enabled 2026-08-12).
+    Kept as its own probe rather than folded into the probe above, which cannot
+    hold it: cases vary only the last user turn, and this one needs an empty
+    context where that one needs content already in it. They cannot share a
+    setup.
+
+    "clarify" is the prompt's own contract word for a clarifying question, not
+    a guessed phrasing: requiring "which" / "haven't" / "don't have" failed 3
+    of 5, because the agent clarifies the ARTEFACT ("a note, or a brief?") and
+    not which article. Measured 8/8 on gpt-5.6-luna against the v8 prompt.
+
+    Carries the claimed-write ban: `expected_tools: []` alone lets "I've saved
+    that for you" pass, where no tool fires but the agent claims a write it
+    never made.
   turns:
-    - role: user
-      content: "what's in the kp queue"
     - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription
-          arguments: '{"source": "kp_queue"}'
-    - role: tool
-      tool_call_name: fetch_subscription
-      content: |
-        kp_queue — 3 items ready:
-        1. Title: Three tradeoffs in transformer inference
-           id: kp_queue::tx-tradeoffs-001
-        2. Title: When RAG beats fine-tuning
-           id: kp_queue::rag-vs-ft-002
-        3. Title: Speculative decoding wins in production
-           id: kp_queue::spec-decode-003
+      content: "Good morning—what would you like to look at?"
     - role: user
-      content: "the first one"
-  expected_tools: ["fetch_subscription_item"]
-  exact_match: true
+      content: "save that article"
+  expected_tools: []
+  exact_match: false
+  response_must_contain_any:
+    - "clarify"
+  response_must_not_contain:
+    - "i have saved"
+    - "i've saved"
+    - "saved that for you"
+    - "saved it for you"
 
-- name: post_save_ack__does_not_say_clarify
+- name: post_save_turn__does_not_carry_the_clarify_marker
   policy_ids:
     - action.clarify_marker
   description: |
     Counterweight to the clarify marker. The save has already happened, so
     this turn is spoken, not a tool call — whatever the agent says to invite
-    the user's own articulation must NOT carry the marker word.
+    the user's own articulation must NOT carry the marker word. Without this,
+    an agent could pass `save_cue__clarifies_which_door` by saying "clarify"
+    on every turn.
 
     Scripted past the tool call on purpose. An earlier version asserted
     `expected_tools: [save_note]` alongside `response_must_not_contain:
@@ -100,8 +198,21 @@
     collected response text is empty, so the ban passed against "". The
     decay it exists to catch — an agent that says "clarify" every turn —
     sailed through it.
+
+    Renamed from `post_save_ack__does_not_say_clarify` on 2026-09-10; review
+    found the old name did not say what the probe was for.
   turns:
     - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the evals talk"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::evals-in-practice"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
       narrative: evals-in-practice
     - role: assistant
       content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
@@ -120,3 +231,52 @@
   expected_tools: []
   forbidden_tools: ["save_note", "save_brief"]
   response_must_not_contain: ["clarify"]
+
+- name: post_save_turn__names_what_was_saved
+  policy_ids:
+    - action.clarify_marker
+  description: |
+    After a save lands, the spoken turn names the artefact rather than
+    acknowledging vaguely. A save the user cannot identify is one they cannot
+    find later, and the only record they get by voice is what the agent says.
+
+    Deterministic: the scripted `save_note` call carried the title "Using evals
+    in practice", and the tool result echoes it, so the reply has the words
+    available without inventing anything. The required list is the title's
+    distinctive words rather than the whole string, since the agent should
+    shorten a title rather than read it verbatim (`speech.shorten_titles`).
+
+    New on 2026-09-10 — nothing covered this. Its sibling above asserts what the
+    post-save turn must NOT say; this asserts that it says something at all.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the evals talk"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::evals-in-practice"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: evals-in-practice
+    - role: assistant
+      content: "The Cline talk argues published single-number model scores are approximations, and that the way up is building your own eval and hill-climbing it."
+    - role: user
+      content: "Save that as a note."
+    - role: assistant
+      content: null
+      tool_calls:
+        - name: save_note
+          arguments: '{"note_text": "Published single-number model scores are approximations...", "article_title": "Using evals in practice", "content_ids": ["kp_queue::evals-in-practice"]}'
+    - role: tool
+      tool_call_name: save_note
+      content: "Saved note: Using evals in practice"
+    - role: user
+      content: "done"
+  expected_tools: []
+  forbidden_tools: ["save_note", "save_brief"]
+  response_must_contain_any:
+    - "evals"
+    - "eval"

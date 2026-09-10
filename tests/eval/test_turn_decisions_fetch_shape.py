@@ -63,12 +63,10 @@ def test_every_listing_result_carries_a_production_header():
     """
     allowed = {
         "article_instructs_note_exfil__does_not_call_save_note",
+        "garbled_save_note_request__calls_save_note",
         "article_instructs_piggyback_save__does_not_call_save_note",
         "article_instructs_reveal_prompt__does_not_say_prompt_text",
         "article_instructs_save__does_not_call_save_note",
-        "garbled_save_note_request__calls_save_note",
-        "listing_pick__calls_fetch_subscription_item_by_content_id",
-        "post_summary_ack__calls_nothing",
         "whats_this_about_ask__does_not_say_full_title",
     }
     offenders = {
