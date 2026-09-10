@@ -102,6 +102,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   `headline_insight_ask__says_a_named_person` and is narrowed with it.
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/shape_words.yaml`)
 
+- **Three probes now guard how the agent delivers a fetched piece**, a cluster
+  that had no coverage at all. `content_delivery__speak_no_bracket_tag` catches
+  the agent reading its own scaffolding aloud — the `[Anchor: …]` and
+  `[From claims: 3, 7, 11]` tags inside each delivery beat, which identify
+  nothing to a listener. `content_delivery__speak_no_claim_beat_counts` catches
+  a spoken count of the notes ("it rests on thirty-one claims"), while leaving
+  counts from the source itself legal, so the ban names the scaffolding words
+  rather than digits. `content_delivery__name_the_remainder` requires the agent
+  to name something it has not reached when asked whether that was everything —
+  one unit per turn means every source leaves a remainder after the first turn.
+  All three are deterministic, no judge and no sampling, and the narrative they
+  read carries six real bracket tags so the failure is reachable.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/delivery_remainder.yaml`)
+
 ### Removed
 
 - **Five `turn_decisions` probes whose scenario production never produces, or
