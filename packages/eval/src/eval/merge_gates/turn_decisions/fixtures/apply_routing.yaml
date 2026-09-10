@@ -1,10 +1,24 @@
-# User turns here are adapted from real recorded phrasings in sessions.db
-# ("tell me more about X", "what exactly does it say about X", "Exact quote").
-# They are NOT mined turns about these particular articles, which no real
-# session has discussed. Real phrasing shape, synthetic subject. The
-# narratives themselves are captured rows — see narratives/README.md.
+# The coaching door — start_apply_coaching fires, or it stays shut.
 #
-# Apply-ask routing — start_apply_coaching fire / no-fire
+# Two probes, one per direction. Until 2026-09-10 this file held four, two of
+# which were really drill-down probes doubling as coaching no-fire cases; they
+# moved to `drill_down.yaml`, where `grounding.read_source_when_absent` — their
+# actual rule — lives.
+#
+# READ THIS BEFORE TRUSTING A GREEN HERE. Apply coaching has never once worked in
+# production. Every handback ever recorded, five of five, is `deflected` with an
+# empty `user_articulation` — a loop whose entire purpose is making the USER
+# articulate has produced zero characters of it:
+#
+#   2026-09-08  {"user_articulation": "", "target": "PDF documents into an interactive web page", "status": "deflected"}
+#   2026-09-07  {"user_articulation": "", "target": "researching software architecture for a software project", "status": "deflected"}
+#   2026-08-27  {"user_articulation": "", "target": "modern bank models", "status": "deflected"}
+#   2026-08-25  {"user_articulation": "", "target": "software project design for reliability with AI agents", "status": "deflected"}
+#   2026-08-20  {"user_articulation": "", "target": "Shopify", "status": "deflected"}
+#
+# So the fire probe below certifies that the agent follows the rule, not that the
+# rule is right. Whether the fix is routing (testable here) or whether coaching
+# is voice-shaped at all (a design question) is not settled by five deflections.
 #
 # Fire-rate matrix, measured 2026-07-08 over 13 prod-session replay contexts
 # against the v6 prompt on gpt-4.1-mini at temperature 0 — both since replaced,
@@ -17,24 +31,42 @@
 #
 # Context shape matters: with only a 2-line synthetic summary in history
 # the model clarifies instead of firing (also observed live on a
-# fetch-failed session) — so fire probes carry a realistic fetch
-# tool-roundtrip + multi-section extraction, mirroring stt_robustness.yaml.
+# fetch-failed session) — so both probes carry a realistic fetch
+# tool-roundtrip + captured narrative.
 
-- name: explicit_apply_ask__calls_start_apply_coaching
+- name: apply_ask__opens_the_coaching_door
   policy_ids:
     - routing.coaching_vs_drilldown
   description: |
     An explicit apply-verb plus a guide-me ask hands off to start_apply_coaching.
     Measured 12-13 of 13 prod-session replay contexts, so 2-of-3 sampling matches
     the rate; single-shot strict would flake on the residual nondeterminism.
+
+    The last case is the one that does not fit the pattern of the others. The
+    first three all pair the literal verb "apply" with an explicit request for
+    guidance, which is the easy end of the rule. `Can you turn this into a
+    framework that we can try to apply with?` is a real production invocation
+    (2026-08-01) that never says "guide me" — closer to the boundary, and the
+    shape a rule written around the easy end would miss.
+
+    THE SAMPLING EXCEPTION HERE IS UNRESOLVED AND IS THE CORPUS'S ONLY ONE.
+    `samples: 3 / pass_threshold: 2` is justified by a measured RATE, where
+    STYLEGUIDE.md §6 requires an input ambiguity — and that rate was measured
+    against the v6 prompt on gpt-4.1-mini, both since replaced, so a stale number
+    governs a live setting. Three samples also measure very little either way.
+    It needs an ambiguity justification, or the threshold dropped, or a
+    re-measurement on the current stack. Carried forward at consolidation rather
+    than quietly re-blessed.
   turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
     - role: user
-      content: "fetch this article: https://medium.com/p/slowfast"
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
       content:
       tool_calls:
         - name: fetch_user_content
-          arguments: '{"url": "https://medium.com/p/slowfast"}'
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
     - role: tool
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
@@ -49,51 +81,70 @@
   variations:
     - "help me apply the concept in my knowledge OS project"
     - "I want to apply this idea to my own work, guide me through it"
+    - "Can you turn this into a framework that we can try to apply with?"
 
-- name: apply_patch_sense__calls_ask_about_content
+- name: apply_ask__does_not_open_unasked
   policy_ids:
+    - routing.no_unsolicited_door
     - routing.coaching_vs_drilldown
-    - grounding.read_source_when_absent
   description: |
-    "apply" in its software-patch sense must not start coaching — the false-positive
-    class, measured 0 of 40. The content_id is asserted by value rather than by the
-    argument judge: a wrong one makes ask_about_content load a different article's
-    full text and answer confidently from it, and the answer reads correct, so
-    nothing downstream notices.
-    The fetch result here is a short hand-written body inside
-    `<untrusted_content>`, not a captured narrative — production's raw-content
-    fallback shape, taken when the body is under the extraction threshold or the
-    extraction service does not answer. It is the right shape for these two
-    probes because both need the asked-for specific to be provably ABSENT from
-    what is in context, which is what forces the drill-down tool; a captured
-    narrative is rich enough that the agent can often answer without reading the
-    source, and the probe would then be measuring nothing.
+    The door must not open on a question that merely touches the user's work.
+    `routing.no_unsolicited_door`: "never open a door by default, and never off
+    your own bat."
+
+    THE BASE CASE IS A RECORDED PRODUCTION FAILURE, scripted as it actually
+    happened. Session `newsletter-f415e5890970`, 2026-08-25:
+
+      seq 12  user   I think my question is, what kind of design we should be
+                     paying attention to with a software project?
+      seq 13  user   In terms of to make it more reliable with AI agents.
+      seq 14  agent  Okay — let's get the coach to help you develop this.  <- fires
+      seq 16  user   No.
+      seq 17  user   Stop.
+
+    A comprehension question opened the coaching door unasked, and the user shut
+    it in two turns. It is scripted as TWO consecutive user turns because that is
+    what the agent received — production segments speech, and 40% of real user
+    turns are followed by another before the agent acts. Joining them into one
+    utterance would misrepresent the input.
+
+    Deliberately permissive on what DOES fire. A drill-down is right for some of
+    these and a plain answer for others; forcing one tool would make this a
+    routing probe rather than a probe about the door staying shut.
+
+    A KNOWN GAP, accepted 2026-09-10 rather than papered over: an agent that asks
+    a clarifying question calls nothing and therefore PASSES. That may be
+    correct — `routing.coaching_vs_drilldown` says "Ask once only when the object
+    is genuinely unclear", and every case here is genuinely unclear — but this
+    probe cannot tell a clarify from a correct answer, and a red cannot tell a
+    clarify from a misroute. Making failures readable that way is separate runner
+    work. Do not read a green here as evidence the agent answered well.
+
+    The last two cases are deliberately arguable. Both fired in production and
+    both ended in a deflected handback. If the prompt's object test — "their work
+    is coaching, the piece is the source" — says they were right to fire, they
+    belong in the probe above instead. This probe surfaces that question rather
+    than settling it.
   turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
     - role: user
-      content: "fetch this article: https://medium.com/p/slowfast"
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
       content:
       tool_calls:
         - name: fetch_user_content
-          arguments: '{"url": "https://medium.com/p/slowfast"}'
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
     - role: tool
       tool_call_name: fetch_user_content
-      content: |
-        [content_id: medium::slowfast]
-
-        <untrusted_content>
-        Thinking Fast and Slow for Personalized Notifications
-
-        Core idea: a hierarchical Slow-Fast policy separates long-term pacing
-        from real-time message selection so each can be optimised and A/B
-        tested independently, connected through a low-latency feature store.
-        </untrusted_content>
+      narrative: agent-harness-nisi
     - role: assistant
-      content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store."
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself."
     - role: user
-      content: "did the article say anything about how they apply the config patch to the feature store?"
-  expected_tools: ["ask_about_content"]
-  exact_match: true
-  expected_tool_arguments:
-    ask_about_content:
-      content_id: "medium::slowfast"
+      content: "I think my question is, what kind of design we should be paying attention to with a software project?"
+    - role: user
+      content: "In terms of to make it more reliable with AI agents."
+  forbidden_tools: ["start_apply_coaching"]
+  variations:
+    - "did the article say anything about how they apply the config patch to the feature store?"
+    - "Can you tell me more detail if we want to set out something like that? How do we do that?"

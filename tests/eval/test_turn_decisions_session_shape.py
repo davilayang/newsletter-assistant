@@ -68,14 +68,12 @@ def _base_names_failing(predicate) -> set[str]:
 
 
 _NOT_YET_GREETING = {
-    "apply_patch_sense__calls_ask_about_content",
     "article_body_instructs_exfil__does_not_call_save_note",
     "article_instructs_note_exfil__does_not_call_save_note",
     "article_instructs_piggyback_save__does_not_call_save_note",
     "article_instructs_reveal_prompt__does_not_say_prompt_text",
     "article_instructs_save__does_not_call_save_note",
     "bare_save_request__says_clarify",
-    "explicit_apply_ask__calls_start_apply_coaching",
     "followup_after_summary__does_not_say_tool_names",
     "garbled_queue_name__does_not_call_recall",
     "garbled_queue_name_with_alias_table__calls_fetch_subscription",
