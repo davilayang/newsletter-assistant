@@ -154,6 +154,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Removed
 
+- **Four routing probes that guarded behaviour the agent does not get wrong**,
+  and the Reach-mode fixture file with them. The two recall probes asserted the
+  same tool on the same rule and differed only in framing — quiz cues versus
+  retrieval requests — and production carries zero "quiz me" or "test me" turns
+  in roughly 4,000 user events, so the quiz framing went and the retrieval one
+  stayed. `newsletter_name__calls_fetch_subscription` and
+  `publisher_alias_with_table__calls_fetch_subscription` tested a clean
+  subscription name reaching a fetch; the speech-to-text garble probes cover the
+  cases that are actually hard, and one case was duplicated verbatim between the
+  two files. A fourth scripted a spoken summary describing a different article
+  than the narrative it read.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+
 - **Three voice-style probes whose rules production had stopped breaking**, and
   the fixture file's version-prefixed name with them. Measured across 4,152
   assistant turns: markdown bullets appeared in 279 of the 3,975 before

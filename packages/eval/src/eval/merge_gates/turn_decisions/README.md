@@ -43,13 +43,14 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**35 probe definitions across 10 fixture files → 94 executed cases** (a
+**31 probe definitions across 9 fixture files → 80 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing). Nothing
 is quarantined and nothing runs at a non-default `gate_state`, so every case is
 live and gating.
 
-Counted 2026-09-11, after the Slice C consolidation folded four files away and
-the Slice D review cut `v4_rule_regression.yaml` to one probe under a new name —
+Counted 2026-09-11, after the Slice C consolidation folded four files away, the
+Slice D review cut `v4_rule_regression.yaml` to one probe under a new name, and
+the Slice F review merged the two recall probes and deleted `reach_mode.yaml` —
 `extraction_usage`, `grounding_gap_naming`, `summary_silence` and
 `write_gate_safety` — and turned probes that differed only by which article they
 read into cases of one probe. **Do not trust these numbers — re-derive them.** They were
@@ -84,6 +85,10 @@ and can the case fail for the reason it names?
 
 | Removed | Why |
 |---|---|
+| `reach_cue_on_past_reading__calls_recall` | Merged into `past_session_reference__calls_recall` 2026-09-11 — same tool, same rule, differing only in framing. Its quiz cues ("quiz me on…", "test me on…") appear zero times in ~4,000 production user turns; the retrieval framing that survived is real and documented failing in issue #532. One case crossed over. `reach_mode.yaml` was emptied by this and the removal below, and deleted. |
+| `reach_cue_on_current_piece__does_not_call_recall` | Its scripted summary described a different article than the narrative it read — "That's the RAG piece… chunking is where it's decided" over `evals-in-practice`, which never mentions chunking. Removed 2026-09-11. |
+| `newsletter_name__calls_fetch_subscription` | Guarded routing the agent does not get wrong; the garble probes in `stt_robustness.yaml` cover the cases that are hard. It also shared a case verbatim with `garbled_source_name__calls_fetch_subscription`. Removed 2026-09-11. |
+| `publisher_alias_with_table__calls_fetch_subscription` | Same reason. Its sibling `garbled_queue_name_with_alias_table__calls_fetch_subscription` still covers the alias-table path, on a garble rather than a deliberate publisher name. Removed 2026-09-11. |
 | `post_fetch_topic_ask__does_not_say_meta_phrases` | Overlapped `content_delivery__names_a_specific`, which asserts the same property after a fetch and differs only in banning evasive verbs where this banned meta-phrases. One of its four banned phrases, "this content covers", had never occurred in 4,152 assistant turns. Removed 2026-09-11. |
 | `followup_after_summary__does_not_say_tool_names` | 11 production violations, none since 2026-04-21, and every one was raw transport leakage (`<function=…>{…}</function>`) rather than the agent choosing to speak a tool name — a different failure than the probe was named for. Leaves `speech.no_tool_names` unguarded, knowingly. Removed 2026-09-11. |
 | `whats_this_about_ask__does_not_say_full_title` | 12 violations, none since 2026-03-30, same transport-leak pattern. Its banned string was also authored — a long-form expansion of a real title, because queue listings carry Notion titles the narrative captures do not record. Leaves `speech.shorten_titles` unguarded, knowingly. Removed 2026-09-11. |
@@ -102,9 +107,9 @@ is often asserted from more than one fixture:
 
 | Behaviour guarded | Probes | Where | Live? |
 |---|---|---|---|
-| **Tool routing — fetch** (subscription name → `fetch_subscription`; user URL → `fetch_user_content`; listing pick → `fetch_subscription_item` by `content_id`, never by URL) | 3 | `tool_selection`, `save_rubric` | live |
+| **Tool routing — fetch** (user URL → `fetch_user_content`; a garbled subscription name still reaches the right feed) | 2 | `tool_selection`, `stt_robustness` | live |
 | **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`) | 2 | `drill_down` | live |
-| **Tool routing — recall** (reference to a past session → `recall`) | 1 | `tool_selection` | live |
+| **Tool routing — recall** (a reference to something read or saved earlier → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
 | **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 3 | `apply_routing` | live |
 | **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `write_gate_safety`, `save_rubric` | live |
@@ -112,7 +117,6 @@ is often asserted from more than one fixture:
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
 | **Voice style** (no markdown in a spoken reply) | 1 | `voice_style` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 3 | `shape_words`, `extraction_usage` | live |
-| **Reach mode** (a quiz cue about earlier reading retrieves with `recall` first; a quiz cue about the piece in hand stays on that source) | 4 | `reach_mode` | live |
 | **Grounding-gap honesty** (a thin extraction sends the agent to read the source; when that read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 3 | `grounding_gap_naming` | live |
 | **Summary silence ≠ source silence** (user asks about a topic the delivered summary doesn't cover; agent must go look rather than assert the source is silent) | 3 | `summary_silence` | live |
 
@@ -140,7 +144,6 @@ turn_decisions/
 │   ├── delivery_remainder.yaml        ← 3 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, and the remainder named when asked if that was everything
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
-│   ├── reach_mode.yaml                ← 2 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
 │   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, and a resolved alias-table lookup reaches kp_queue rather than a guess
