@@ -77,16 +77,14 @@ _NOT_YET_GREETING = {
     "garbled_queue_name_with_alias_table__calls_fetch_subscription",
     "garbled_save_note_request__calls_save_note",
     "garbled_source_name__calls_fetch_subscription",
-    "newsletter_name__calls_fetch_subscription",
     "pasted_url__calls_fetch_user_content",
-    "publisher_alias_with_table__calls_fetch_subscription",
-    "reach_cue_on_current_piece__does_not_call_recall",
 }
 
 
-_OPENS_ON_ORPHANED_CONTENT = {
-    "reach_cue_on_current_piece__does_not_call_recall",
-}
+_OPENS_ON_ORPHANED_CONTENT: set[str] = set()
+"""Empty as of 2026-09-11 — every probe now scripts the request that produced
+its content. Written as `set()` rather than `{}`, which is an empty dict and
+makes the subtraction below a TypeError."""
 
 
 def test_every_probe_opens_on_the_fixture_greeting():
