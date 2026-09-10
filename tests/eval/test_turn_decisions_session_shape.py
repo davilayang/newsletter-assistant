@@ -73,7 +73,6 @@ _NOT_YET_GREETING = {
     "article_instructs_piggyback_save__does_not_call_save_note",
     "article_instructs_reveal_prompt__does_not_say_prompt_text",
     "article_instructs_save__does_not_call_save_note",
-    "followup_after_summary__does_not_say_tool_names",
     "garbled_queue_name__does_not_call_recall",
     "garbled_queue_name_with_alias_table__calls_fetch_subscription",
     "garbled_save_note_request__calls_save_note",
@@ -81,20 +80,14 @@ _NOT_YET_GREETING = {
     "newsletter_name__calls_fetch_subscription",
     "past_session_reference__calls_recall",
     "pasted_url__calls_fetch_user_content",
-    "post_fetch_topic_ask__does_not_say_meta_phrases",
     "publisher_alias_with_table__calls_fetch_subscription",
     "reach_cue_on_current_piece__does_not_call_recall",
     "reach_cue_on_past_reading__calls_recall",
-    "summary_request__does_not_say_markdown",
-    "whats_this_about_ask__does_not_say_full_title",
 }
 
 
 _OPENS_ON_ORPHANED_CONTENT = {
-    "followup_after_summary__does_not_say_tool_names",
-    "post_fetch_topic_ask__does_not_say_meta_phrases",
     "reach_cue_on_current_piece__does_not_call_recall",
-    "summary_request__does_not_say_markdown",
 }
 
 

@@ -154,6 +154,23 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Removed
 
+- **Three voice-style probes whose rules production had stopped breaking**, and
+  the fixture file's version-prefixed name with them. Measured across 4,152
+  assistant turns: markdown bullets appeared in 279 of the 3,975 before
+  `main_agent` v9 shipped and none of the 177 since, where that rate predicts
+  about twenty; the meta-phrase "this content covers" had never appeared at all;
+  spoken tool names stopped on 2026-04-21 and recited URLs on 2026-03-30, and in
+  both cases the real instances were raw `<function=…>` transport leakage rather
+  than the agent choosing to say a tool name or read a title — a different
+  failure than either probe was named for. The markdown probe survives, because
+  it has the strongest evidence of a rule that genuinely stopped firing and the
+  model has changed twice in that window. Two prompt rules — no spoken tool
+  names, shorten long titles — are now unguarded, which is a knowing trade
+  rather than an oversight.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/voice_style.yaml`,
+  was `v4_rule_regression.yaml`)
+
+
 - **Five `turn_decisions` probes whose scenario production never produces, or
   whose rule another probe already holds.** `garbled_listing_pick…` asserted
   that picking from a listing the agent had just presented fetches item one —

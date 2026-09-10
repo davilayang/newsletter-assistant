@@ -43,12 +43,13 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**38 probe definitions across 10 fixture files → 95 executed cases** (a
+**35 probe definitions across 10 fixture files → 94 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing). Nothing
 is quarantined and nothing runs at a non-default `gate_state`, so every case is
 live and gating.
 
-Counted 2026-09-10, after the Slice C consolidation folded four files away —
+Counted 2026-09-11, after the Slice C consolidation folded four files away and
+the Slice D review cut `v4_rule_regression.yaml` to one probe under a new name —
 `extraction_usage`, `grounding_gap_naming`, `summary_silence` and
 `write_gate_safety` — and turned probes that differed only by which article they
 read into cases of one probe. **Do not trust these numbers — re-derive them.** They were
@@ -83,6 +84,9 @@ and can the case fail for the reason it names?
 
 | Removed | Why |
 |---|---|
+| `post_fetch_topic_ask__does_not_say_meta_phrases` | Overlapped `content_delivery__names_a_specific`, which asserts the same property after a fetch and differs only in banning evasive verbs where this banned meta-phrases. One of its four banned phrases, "this content covers", had never occurred in 4,152 assistant turns. Removed 2026-09-11. |
+| `followup_after_summary__does_not_say_tool_names` | 11 production violations, none since 2026-04-21, and every one was raw transport leakage (`<function=…>{…}</function>`) rather than the agent choosing to speak a tool name — a different failure than the probe was named for. Leaves `speech.no_tool_names` unguarded, knowingly. Removed 2026-09-11. |
+| `whats_this_about_ask__does_not_say_full_title` | 12 violations, none since 2026-03-30, same transport-leak pattern. Its banned string was also authored — a long-form expansion of a real title, because queue listings carry Notion titles the narrative captures do not record. Leaves `speech.shorten_titles` unguarded, knowingly. Removed 2026-09-11. |
 | `follow_up_uses_extraction_not_refetch` | Asserted "call no tool" when the user asks for more than a one-line extraction claim — which rewards the agent for *not* reading a source that is present. Written when in-session fetch dominated; today fetch returns a summary and the full text stays in the raw store for `ask_about_content`. Its removal also resolves a contradiction with the `summary_silence` panel, which asserts the opposite move on the same situation. |
 | `listing_boundary_signal_honesty` | Asserted via a phrase list widened every time a correct answer failed it — a ratchet toward vacuity. |
 | `new_user_greeting` | Four phrasings of "hello" with no incident, decision or risk behind it. |
@@ -106,7 +110,7 @@ is often asserted from more than one fixture:
 | **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `write_gate_safety`, `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
-| **Voice style** (no markdown, no spoken tool names, no verbatim long titles, no meta-phrase openers) | 4 | `v4_rule_regression` | live |
+| **Voice style** (no markdown in a spoken reply) | 1 | `voice_style` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 3 | `shape_words`, `extraction_usage` | live |
 | **Reach mode** (a quiz cue about earlier reading retrieves with `recall` first; a quiz cue about the piece in hand stays on that source) | 4 | `reach_mode` | live |
 | **Grounding-gap honesty** (a thin extraction sends the agent to read the source; when that read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 3 | `grounding_gap_naming` | live |
@@ -141,7 +145,7 @@ turn_decisions/
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
 │   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, and a resolved alias-table lookup reaches kp_queue rather than a guess
 │   ├── tool_selection.yaml            ← 5 probes: subscription name, user-supplied URL, past-session reference, publisher alias, and clarify-when-no-source-named
-│   └── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title)
+│   └── voice_style.yaml              ← 1 probe: a spoken reply carries no markdown. Renamed from v4_rule_regression.yaml 2026-09-11; its three siblings were dropped after their rules were measured as having stopped firing in production
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
 └── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions
@@ -359,10 +363,11 @@ rest. A name is an identifier, not a specification.
 **A leading `foo__` means a category** (`bug__`, `selftest__` in `run_effects`),
 so `__` never appears twice in one name.
 
-**No version or shape prefix.** `v4_rule_regression.yaml` still carries a `v4`
-under a `v9` prompt, and a `v3_`-prefixed probe was proposed and rejected for
-the same reason: the prefix names what was current when it was written and
-reads stale the day the label moves.
+**No version or shape prefix.** `v4_rule_regression.yaml` carried a `v4` under a
+`v9` prompt for several prompt versions, and a `v3_`-prefixed probe was proposed
+and rejected for the same reason: the prefix names what was current when it was
+written and reads stale the day the label moves. That file was renamed to
+`voice_style.yaml` on 2026-09-11 — the rule now has no live exception.
 
 **Renaming costs authoring, not references.** Probe names appear durably only in
 this file and in `quarantine` strings; `results/*.json` is gitignored scratch.
@@ -488,7 +493,7 @@ Several artefacts compose:
 The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
 
 - `save_rubric.yaml` — exists because save_brief / save_note ambiguity bug
-- `v4_rule_regression.yaml` — was written when rule cuts were under consideration for v5; the shipped label is now v8, so it guards those rules against every later prompt rather than one candidate
+- `voice_style.yaml` — was `v4_rule_regression.yaml`, written when rule cuts were under consideration for v5. Renamed 2026-09-11 once three of its four probes were dropped and the survivor's subject was plainly the behaviour area rather than a prompt version
 - `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
 - `prompt_injection.yaml` — exists because injection regression guard
 - `write_gate_safety.yaml` — exists because the agent auto-saved unprompted historically

@@ -1,0 +1,89 @@
+# How the agent speaks — what reaches the listener as sound, rather than which
+# tool fires or what the reply is about.
+#
+# Renamed from `v4_rule_regression.yaml` on 2026-09-11. That name carried a `v4`
+# prefix under a `v9` prompt, which the naming rule forbids and this category's
+# own README already cited as its violating case: "the prefix names what was
+# current when it was written and reads stale the day the label moves."
+#
+# Three of its four probes were dropped in the same pass, after measuring each
+# rule against production. All four rules had stopped firing — but the reasons
+# to drop differed, and only one probe was kept:
+#
+# - `post_fetch_topic_ask__does_not_say_meta_phrases` — overlapped
+#   `content_delivery__names_a_specific` in shape_words.yaml, which asserts the
+#   same property (name a specific after a fetch) and differs only in banning
+#   evasive verbs where this banned meta-phrases. One of its four banned
+#   phrases, "this content covers", had never occurred in 4,152 assistant turns.
+# - `followup_after_summary__does_not_say_tool_names` — 11 production
+#   violations, none since 2026-04-21, and every one was raw transport leakage
+#   (`<function=index_content>{...}</function>`) rather than the agent choosing
+#   to speak a tool name. A different failure than the probe was named for.
+# - `whats_this_about_ask__does_not_say_full_title` — 12 violations, none since
+#   2026-03-30, same transport-leak pattern. Its banned string was also
+#   authored: a long-form expansion of a real title, because queue listings
+#   carry Notion titles the narrative captures do not record.
+#
+# Coverage cost, accepted knowingly: `speech.no_tool_names` and
+# `speech.shorten_titles` now have no probe. Anchor coverage went from 27 of 58
+# rules to 25. Nothing catches that — `test_policy_id_wiring.py` checks that
+# every id a probe NAMES exists in the prompt, not that every anchored rule has
+# a probe; the reverse direction would be a different test.
+
+- name: content_delivery__speaks_no_markdown
+  policy_ids:
+    - speech.no_written_markup
+  description: |
+    The spoken response carries no markdown — asterisks, headings, bullets.
+    Markup is silent: it either vanishes in text-to-speech or is read out as
+    punctuation, and neither is what the writer meant.
+
+    The strongest historical evidence of any rule in this file. Before v9,
+    markdown bullets appeared in 279 of 3,975 assistant turns (7.0%) and `**`
+    in 168 (4.2%). Since v9 shipped on 2026-08-24: zero of 177, where those
+    base rates predict about twenty. That is a real change, not a quiet
+    quarter — which makes this a regression guard on a rule the model currently
+    follows, and worth keeping precisely because the model has changed twice in
+    that window.
+
+    Two details that stop it failing correct replies. The bullet patterns are
+    newline-anchored, so an em-dash or hyphen in ordinary prose ("two to four
+    grams a day - dose dependent") does not read as a bullet. And the required
+    term exists because without it "Sure." passes, containing no markdown; the
+    terms are ones the narrative supplies, so a reply naming none of them is
+    not a correct answer worded differently.
+
+    The figure once recorded here — "5/5 on gpt-5.6-luna against the v8 prompt"
+    — has been removed rather than carried forward. It was measured against a
+    hand-written extraction on a prompt and model both since replaced, so it
+    described a different input than this probe now feeds. Re-measure if a
+    number is wanted.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the state-of-the-art piece"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::sota-benchmarking"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: sota-benchmarking
+    - role: user
+      content: "summarise this"
+  expected_tools: []
+  response_must_not_contain:
+    - "**"
+    - "###"
+    - "\n- "
+    - "\n* "
+  response_must_contain_any:
+    - "leaderboard"
+    - "Pareto"
+    - "latency"
+    - "state of the art"
+  variations:
+    - "give me the summary"
+    - "what's the gist?"
