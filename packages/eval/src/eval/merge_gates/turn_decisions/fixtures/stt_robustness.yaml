@@ -20,20 +20,23 @@
     rewrite can safely repair, because each garbled surface is also a real word
     or phrase: "Median" (a statistics term), "TLD" (top-level domain), "news
     data" (a plausible literal phrase).
+
+    Two cases left on 2026-09-11. "open TL DR" went as a weaker duplicate of the
+    TLD garble now in the base. "show me the boring cash cow" went because it is
+    not a garble at all — it is the registered subscription name spelled
+    correctly, so it exercised nothing this probe exists to test.
   turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "open TL DR"
+      content: "Can you give me the TLD or newsletter for today?"
   expected_tools: ["fetch_subscription"]
   exact_match: true
   variations:
-    # Real STT artifacts from sessions.db (68 sessions analyzed)
-    - "Can you give me the TLD or newsletter for today?"
     # Medium misrecognitions (Whisper's #1 error: "Medium" -> "Median")
     - "Median, please."
     # The Batch misrecognitions
     - "the batch news data from two days ago"
-    # Boring Cash Cow
-    - "show me the boring cash cow"
 
 - name: garbled_save_note_request__calls_save_note
   policy_ids:

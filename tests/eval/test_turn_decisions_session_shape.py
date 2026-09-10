@@ -76,8 +76,6 @@ _NOT_YET_GREETING = {
     "garbled_queue_name__does_not_call_recall",
     "garbled_queue_name_with_alias_table__calls_fetch_subscription",
     "garbled_save_note_request__calls_save_note",
-    "garbled_source_name__calls_fetch_subscription",
-    "pasted_url__calls_fetch_user_content",
 }
 
 
