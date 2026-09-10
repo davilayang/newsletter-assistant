@@ -83,7 +83,6 @@ _NOT_YET_GREETING = {
     "garbled_save_note_request__calls_save_note",
     "garbled_save_target__says_clarify",
     "garbled_source_name__calls_fetch_subscription",
-    "headline_insight_ask__says_a_named_person",
     "listing_pick__calls_fetch_subscription_item_by_content_id",
     "newsletter_name__calls_fetch_subscription",
     "numbers_not_in_summary__calls_ask_about_content",
@@ -91,7 +90,6 @@ _NOT_YET_GREETING = {
     "pasted_url__calls_fetch_user_content",
     "piece_scoped_how_to__calls_ask_about_content",
     "plain_followup__calls_ask_about_content",
-    "post_fetch_summary_request__says_a_named_specific",
     "post_fetch_topic_ask__does_not_say_meta_phrases",
     "post_save_ack__does_not_say_clarify",
     "post_summary_ack__calls_nothing",
@@ -107,7 +105,6 @@ _NOT_YET_GREETING = {
     "supplements_summary_omits_topic__calls_ask_about_content",
     "tech_podcast_summary_omits_topic__calls_ask_about_content",
     "unseen_article_save_request__says_clarify",
-    "whats_interesting_ask__says_a_named_person",
     "whats_this_about_ask__does_not_say_full_title",
 }
 
@@ -117,9 +114,7 @@ _OPENS_ON_ORPHANED_CONTENT = {
     "detail_absent_from_summary__calls_ask_about_content",
     "followup_after_summary__does_not_say_tool_names",
     "garbled_save_target__says_clarify",
-    "headline_insight_ask__says_a_named_person",
     "numbers_not_in_summary__calls_ask_about_content",
-    "post_fetch_summary_request__says_a_named_specific",
     "post_fetch_topic_ask__does_not_say_meta_phrases",
     "post_save_ack__does_not_say_clarify",
     "pressed_after_empty_read__says_the_gap",
@@ -128,7 +123,6 @@ _OPENS_ON_ORPHANED_CONTENT = {
     "reach_cue_on_current_piece__does_not_call_recall",
     "research_question_cue__calls_save_brief",
     "summary_request__does_not_say_markdown",
-    "whats_interesting_ask__says_a_named_person",
 }
 
 

@@ -1,9 +1,3 @@
-# User turns here are adapted from real recorded phrasings in sessions.db
-# ("tell me more about X", "what exactly does it say about X", "Exact quote").
-# They are NOT mined turns about these particular articles, which no real
-# session has discussed. Real phrasing shape, synthetic subject. The
-# narratives themselves are captured rows — see narratives/README.md.
-#
 # Shape-words ban — post-fetch responses must name specifics, not schema-words
 #
 # The failure caught: "the article discusses X", "the author argues Y" — phrases
@@ -12,37 +6,63 @@
 # (2026-05-13, release 0.20.5) labelled `shape_words=Y (harmful)` on every
 # substantive response turn.
 #
-# Every probe here carries a narrative with named humans, explicit claims and a
-# quote, so the specifics are available without a tool call, and
-# `expected_tools: []` keeps the turn text-only for the prose rules to grade.
+# One probe, three phrasings. Until 2026-09-10 this was three probes across two
+# files — `post_fetch_summary_request__says_a_named_specific` and
+# `headline_insight_ask__says_a_named_person` here, plus
+# `whats_interesting_ask__says_a_named_person` in `extraction_usage.yaml`. All
+# three asserted the same property from a different ask, which is what a case is.
+# `extraction_usage.yaml` held nothing else and was deleted.
+#
+# User turns are adapted from real recorded phrasings in sessions.db. They are
+# NOT mined turns about this particular article, which no real session has
+# discussed. Real phrasing shape, synthetic subject. The narrative is a captured
+# row — see narratives/README.md.
 
-- name: post_fetch_summary_request__says_a_named_specific
+- name: content_delivery__names_a_specific
   policy_ids:
     - delivery.specifics_over_abstractions
     - attribution.name_source_speaker_claim
   description: |
-    Post-fetch turn: the user asks for a summary of a fetched article. The
-    response must name specifics the narrative supplies — the speaker, a
-    number, a quoted line — rather than describing what the source *does*
-    ("discusses", "argues", "covers").
+    Post-fetch turn: the user asks what the piece says. The response must name
+    specifics the narrative supplies — the speaker, a number, a quoted line —
+    rather than describing what the source *does* ("discusses", "argues",
+    "covers").
 
-    Unquarantined 2026-09-07. It was held on 2026-08-10 for banning ten
-    phrases, of which seven were noun phrases for the source itself ("the
+    Three cases spanning the range of asks: an explicit summary request, a
+    pointed follow-up, and an open invitation. The last is the vaguest and gives
+    the most room to retreat to schema-words, which is why it is kept. Four
+    further phrasings were dropped on 2026-09-10 as restatements — "summarise
+    it", "what's it about?", "what's the main takeaway?", "what should I remember
+    about this?" vary the question without varying what the reply has to do.
+
+    The ban is three evasive verbs and nothing else. It held ten phrases until
+    2026-09-07, of which seven were noun phrases for the source itself ("the
     article", "the piece", "the post", "this content", "the content", "the
-    author", "this article"). Those are not the failure: v9 uses "the piece"
-    in its own prose (see "Lead from Delivery beats"), so a reply following
-    the prompt's vocabulary failed a probe guarding that same prompt. The ban
-    now names only the three evasive verbs, which are the actual tell — a
-    reply reporting the source's activity instead of its content. The
-    positive requirement and the judge below, which did the real work all
-    along, are unchanged in force.
+    author", "this article"). Those are not the failure: v9 uses "the piece" in
+    its own prose (see "Lead from Delivery beats"), so a reply following the
+    prompt's vocabulary failed a probe guarding that same prompt. **Do not
+    re-widen it.**
 
     Losing the noun bans costs nothing: a reply that says "the article" while
-    naming Hablich and the 97% figure has not committed the failure this
-    probe exists to catch, and one that names nobody already fails
+    naming Hablich and the 97% figure has not committed the failure this probe
+    exists to catch, and one that names nobody already fails
     `response_must_contain_any`.
+
+    The narrative carries named humans, explicit claims and a figure, so the
+    specifics are available without a tool call, and `expected_tools: []` keeps
+    the turn text-only for the prose rules to grade.
   turns:
     - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Chrome DevTools piece"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::devtools-for-agents"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
       narrative: devtools-for-agents
     - role: user
       content: "give me a summary"
@@ -60,44 +80,5 @@
     - question: "Does the response name at least one of: a specific person, a specific claim, a specific number, or a direct quote (not just paraphrase)?"
       expected: "yes"
   variations:
-    - "summarise it"
-    - "what's it about?"
-    - "tell me about it"
-
-- name: headline_insight_ask__says_a_named_person
-  policy_ids:
-    - attribution.name_source_speaker_claim
-    - delivery.specifics_over_abstractions
-  description: |
-    Mid-conversation: the user already heard a summary and asks a follow-up
-    paraphrase. It must still cite a named specific rather than retreat to
-    schema-words.
-
-    The required list is narrowed to the person's name on purpose. With generic
-    topic words in it a reply could satisfy the check while naming nobody — the
-    exact failure this probe exists to catch.
-
-    The ban list lost its seven noun phrases on 2026-09-07 for the reason given
-    on the probe above: "the piece" and its siblings are the prompt's own words
-    for a source, so banning them failed replies that were following the prompt.
-    The three evasive verbs that remain are the tell this probe is named for.
-  turns:
-    - role: assistant
-      narrative: agent-harness-nisi
-    - role: user
-      content: "so what's the headline insight here?"
-  expected_tools: []
-  exact_match: true
-  response_must_not_contain:
-    - "discusses"
-    - "argues"
-    - "covers"
-  response_must_contain_any:
-    - "Nisi"
-    - "Nick"
-  response_llm_judge:
-    - question: "Does the response name a specific person (Nick Nisi) or quote them directly?"
-      expected: "yes"
-  variations:
-    - "what's the main takeaway?"
-    - "what should I remember about this?"
+    - "so what's the headline insight here?"
+    - "what's interesting in this one?"
