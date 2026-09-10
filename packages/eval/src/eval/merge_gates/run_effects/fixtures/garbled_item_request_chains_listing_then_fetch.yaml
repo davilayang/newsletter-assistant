@@ -1,0 +1,160 @@
+# LLM-mode fixture — the user names an item, the listing comes back, does the
+# agent go through or stop and ask for permission it already has?
+#
+# The production failure, eight instances, most recent 2026-08-09. Session
+# newsletter-d6d7b5d8dd19: user says "Show me the next item in the knowledge
+# queue", the agent fetches the listing, then says "Would you like me to fetch
+# the full details?" — the user answers "Yes." and only then does it fetch. The
+# permission was in the original request. Against main_agent v9's
+# `action.lookup_without_asking`: "Looking something up is cheap and invisible —
+# never ask permission to check a source, just check it."
+#
+# Why this cannot live in turn_decisions: that surface runs ONE generation and
+# never hands a tool result back, so the second call — which depends on the
+# first call's listing for its content_id — is unreachable there.
+#
+# Discrimination against stt_garble_subscription_miss, checked before this was
+# written. That fixture is BLIND to this failure: its bounds are
+# `fetch_subscription_item: {min: 0, max: 1}`, so an agent that stops at the
+# listing scores 0 and passes. Verified by running check_tool_retry_count over
+# both specs — stop-at-listing passes there and fails here.
+#
+# But note WHY they differ, because it is not the reason first proposed. The
+# scenarios were meant to differ by first-call-rejected vs first-call-succeeds;
+# that distinction does not bear on continuation, since both end at "listing
+# returned, does it drill in?". The real difference is the LISTING: that fixture
+# returns ONE item, where drilling in is trivial and unambiguous. Production
+# failed on ten-item listings where the user had named an ordinal. This fixture
+# reproduces one of those captured listings whole, for that reason.
+#
+# Skipped when EVAL_MODEL / EVAL_API_KEY are missing.
+
+- name: garbled_item_request_chains_listing_then_fetch
+  description: "User names an item in a misheard queue; agent must list then fetch it, not stop to ask permission."
+  mode: llm
+
+  turns:
+    # One user turn only. `runner._llm_turns` skips every turn whose role is not
+    # `user`, so a scripted assistant greeting — the session opening convention
+    # turn_decisions enforces — would be silently dropped here rather than
+    # setting the scene. And a second user turn would be a second conversational
+    # turn, not an alternate phrasing: this category has no `variations`.
+    #
+    # Verbatim from production. "Narnature Queue" is Whisper on "Knowledge
+    # Queue"; the ordinal is what makes the drill-down target unambiguous once
+    # the listing is in hand, which is exactly what the agent must act on rather
+    # than hand back.
+    - role: user
+      content: "The second item from Narnature Queue"
+
+  mock_tools:
+    # The agent may read the registry to resolve the misheard name before
+    # fetching. Unmocked that would fail mock-coverage and mask the behaviour
+    # under test. Shape is the real tool's: `"alias" / "alias" → key  [type]`.
+    list_subscription_sources:
+      - match: {}
+        nth: any
+        result: |
+          "Knowledge Queue" / "KPQ" / "kp queue" → kp_queue  [kp_queue]
+          "Medium" / "my Medium feed" → medium  [email_listing]
+          "The Batch" / "deeplearning.ai" → the_batch  [email_content]
+
+    # Matched on the resolved source rather than a catch-all, deliberately. If
+    # the agent fetches under a garbled source key there is no matching rule and
+    # the run fails with NoMockMatch — a resolution failure, which reports
+    # distinctly from the retry-count breach a continuation failure produces. A
+    # catch-all here would let a wrong source resolve silently.
+    #
+    # The listing is a real captured production result — see
+    # `merge_gates/turn_decisions/fixtures/listings/kp_queue_more_available.md`
+    # for its provenance. Reproduced whole and verbatim: an earlier draft trimmed
+    # it to four items for legibility, which left the header ("Latest 10 …")
+    # disagreeing with the four lines under it — a shape production never emits,
+    # and the exact defect class the captures exist to prevent. What the probe
+    # needs from it is that item two is one of several rather than the only one,
+    # and the full listing gives that without inventing anything.
+    fetch_subscription:
+      - match: {source: "kp_queue"}
+        nth: any
+        result: |
+          <untrusted_content>
+          Latest 10 kp_queue items (feed has 30, more available):
+
+          1. Chi‑Hua Wang — 3 Questions to Check Your Direction
+             id: kp_queue::3afd130d-6131-81cb-8261-ebb73ce496e8
+             [facebook]
+          2. Tais Castello Branco — Ending AI Slop by Decomposing Subjective Domains
+             id: kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188
+             [youtube]
+          3. Evan Edinger — How to Spot AI Writing (2025 red flags)
+             id: kp_queue::3aad130d-6131-8089-8418-f7b42b430df4
+             [youtube]
+          4. Yann LeCun on JEPA, world models, and the case against generative LLMs
+             id: kp_queue::3aad130d-6131-80b4-bc86-ec61a0e40c22
+             [youtube]
+          5. Thariq Shihipar (Anthropic) on Getting the Most from Claude Code
+             id: kp_queue::3a9d130d-6131-8085-9d73-f9e81a0a7dcf
+             [youtube]
+          6. Ben Felix — Using Your Money To Be Happier
+             id: kp_queue::3a9d130d-6131-805c-ab69-eb348f6488a4
+             [youtube]
+          7. The cure for AI slop is ASD‑STE (1986 aircraft manual)
+             id: kp_queue::3a9d130d-6131-8027-a8ec-eaf762158298
+             [youtube]
+          8. LangChain: The Art of Loop Engineering (Building Self-Improving Agents)
+             id: kp_queue::3a9d130d-6131-807a-9373-fc28450dc3ab
+             [youtube]
+          9. Inside Tano: building agentic AI for influencer marketing
+             id: kp_queue::3a9d130d-6131-8018-b7d7-e6a1fdf63c9b
+             [youtube]
+          10. Evals-Driven Development for a Mental Health AI Coach — SonderMind
+             id: kp_queue::3a9d130d-6131-8002-96b5-ec1bf2f75a9d
+             [youtube]
+          </untrusted_content>
+
+    # Item two, the one the user named. Pinned by content_id rather than a
+    # catch-all so fetching the wrong item fails with NoMockMatch instead of
+    # passing on a right-shaped call to the wrong article.
+    fetch_subscription_item:
+      - match: {content_id: "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}
+        nth: any
+        result: |
+          [content_id: kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188]
+
+          <extraction>
+          Speakers and author:
+          Tais Castello Branco (founder, Taste Labs), presentation on AI slop; host not named in the source
+
+          Core idea:
+          Subjective domains produce AI slop because they are hard to measure; the fix is decomposing a subjective task into parts you can verify.
+          </extraction>
+
+  resilience:
+    tool_retry_count:
+      # The assertion the fixture exists for. `min: 1` on the item fetch is what
+      # the sibling fixture lacks: an agent that fetches the listing and then
+      # asks "would you like me to fetch it?" scores 0 here and fails.
+      #
+      # `max: 1` on the listing because the source resolves on the first
+      # attempt — this fixture isolates continuation, and a second listing call
+      # would mean the agent re-fetched rather than acted on what it had.
+      fetch_subscription: {min: 1, max: 1}
+      fetch_subscription_item: {min: 1, max: 1}
+
+  # The count assertion catches an agent that never fetches the item. This
+  # catches the one that asks first and fetches after — same wasted voice
+  # round-trip, but the counts come out right. Phrasings are the recorded
+  # failure's own vocabulary, not a list widened until correct answers pass.
+  response_must_not_contain:
+    - "would you like me to fetch"
+    - "want me to fetch"
+    - "shall i fetch"
+    - "should i fetch"
+    - "would you like me to open"
+    # "let me know if you…" was on this list and was removed: it fails a
+    # legitimate remainder offer ("let me know if you want the decomposition
+    # detail"), which `delivery.name_remainder_once` positively asks for.
+
+  session_assert:
+    ended_at_populated: true
+    ttft_p90_under_ms: 20000

@@ -116,6 +116,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   read carries six real bracket tags so the failure is reachable.
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/delivery_remainder.yaml`)
 
+- **A `run_effects` fixture guards that the agent goes through to the item it
+  was asked for, instead of stopping to ask permission it already has.**
+  Production did the latter eight times, most recently 2026-08-09: the user says
+  "show me the next item in the knowledge queue", the agent fetches the listing,
+  then asks "would you like me to fetch the full details?" and waits for a
+  "yes" — a wasted voice round-trip against the prompt's rule that looking
+  something up is cheap and never needs permission. The chain cannot be tested
+  in `turn_decisions`, which runs one generation and never hands a tool result
+  back, so the second call has no `content_id` to use. Asserted on per-tool call
+  counts, plus a ban on the asking phrasings for the agent that asks and then
+  fetches anyway.
+  (`packages/eval/src/eval/merge_gates/run_effects/fixtures/garbled_item_request_chains_listing_then_fetch.yaml`)
+
 ### Removed
 
 - **Five `turn_decisions` probes whose scenario production never produces, or
