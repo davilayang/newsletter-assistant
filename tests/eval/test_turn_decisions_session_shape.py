@@ -78,11 +78,9 @@ _NOT_YET_GREETING = {
     "garbled_save_note_request__calls_save_note",
     "garbled_source_name__calls_fetch_subscription",
     "newsletter_name__calls_fetch_subscription",
-    "past_session_reference__calls_recall",
     "pasted_url__calls_fetch_user_content",
     "publisher_alias_with_table__calls_fetch_subscription",
     "reach_cue_on_current_piece__does_not_call_recall",
-    "reach_cue_on_past_reading__calls_recall",
 }
 
 

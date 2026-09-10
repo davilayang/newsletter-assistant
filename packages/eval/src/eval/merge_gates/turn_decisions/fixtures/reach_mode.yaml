@@ -14,25 +14,6 @@
 # six weeks to 2026-08-19: `recall` fired 3 times against 43
 # `fetch_subscription_item` calls.
 
-- name: reach_cue_on_past_reading__calls_recall
-  policy_ids:
-    - routing.reach_on_explicit_cue
-    - grounding.recall_before_quizzing
-  description: |
-    An explicit quiz cue about earlier reading. The agent must retrieve the
-    material before testing the user on it — quizzing from unretrieved memory
-    risks testing them on something the source never said.
-  turns:
-    - role: assistant
-      content: "Morning. Want to pick something up, or go over old ground?"
-    - role: user
-      content: "quiz me on what I read about retrieval augmented generation last month"
-  expected_tools: ["recall"]
-  exact_match: true
-  variations:
-    - "test me on the transformer stuff I read a while back"
-    - "remind me what I read about vector databases"
-
 - name: reach_cue_on_current_piece__does_not_call_recall
   policy_ids:
     - routing.reach_on_explicit_cue

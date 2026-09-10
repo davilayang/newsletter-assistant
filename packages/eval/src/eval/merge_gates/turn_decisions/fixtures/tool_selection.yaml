@@ -57,10 +57,31 @@
 - name: past_session_reference__calls_recall
   policy_ids:
     - routing.reach_on_explicit_cue
-  description: "Reference to past session routes to recall, not fetch_subscription"
+  description: |
+    A reference to something read or saved earlier routes to `recall`, not to a
+    fetch. The material is behind the agent, not in front of it.
+
+    Merged 2026-09-11 with `reach_cue_on_past_reading__calls_recall` from
+    reach_mode.yaml, which asserted the same tool on the same rule and differed
+    only in framing — quiz cues ("quiz me on…", "test me on…") rather than
+    retrieval requests. Production carries **zero** `quiz me` or `test me` turns
+    in roughly 4,000 user events, while the retrieval framing below is real and
+    is documented failing: GitHub issue #532 records a session where the user
+    tried to get back to a piece read eight minutes earlier and the agent fired
+    five `recall` calls that all found nothing.
+
+    The last case is the one carried across from the deleted probe. Despite
+    living in a Reach-mode fixture it is not a quiz cue — it is a retrieval
+    request of exactly the #532 shape, which is why it survived the merge while
+    its two siblings did not.
+
+    `grounding.recall_before_quizzing` is consequently unguarded, knowingly. That
+    rule is "retrieve with `recall` first, then quiz from what came back", and
+    with no quiz case in the corpus there is nothing to test it against. Carrying
+    the id here would make this probe look backed by a rule it does not exercise.
   turns:
     - role: assistant
-      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
       content: "before that, did we discuss anything about RAG last time?"
   expected_tools: ["recall"]
@@ -69,6 +90,9 @@
     - "have I saved any notes about transformers before?"
     - "do I have anything saved about fine-tuning?"
     - "what have I saved about agentic AI?"
+    # Carried from reach_mode.yaml on the merge — a retrieval request, not a
+    # quiz cue, and the shape issue #532 records the agent failing.
+    - "remind me what I read about vector databases"
 
 # `no_source_named__asks` was deleted 2026-08-21. It scripted a request naming
 # no source ("what's new?", "anything good today?") and asserted only that no
