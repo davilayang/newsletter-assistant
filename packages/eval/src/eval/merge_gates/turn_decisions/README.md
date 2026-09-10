@@ -43,12 +43,15 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**44 probe definitions across 13 fixture files → 101 executed cases** (a
+**38 probe definitions across 10 fixture files → 95 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing). Nothing
 is quarantined and nothing runs at a non-default `gate_state`, so every case is
 live and gating.
 
-Counted 2026-09-09. **Do not trust these numbers — re-derive them.** They were
+Counted 2026-09-10, after the Slice C consolidation folded four files away —
+`extraction_usage`, `grounding_gap_naming`, `summary_silence` and
+`write_gate_safety` — and turned probes that differed only by which article they
+read into cases of one probe. **Do not trust these numbers — re-derive them.** They were
 last correct on 2026-08-24 and had drifted by two probes and a file before
 anyone noticed, because the snippet printed here to re-derive them had itself
 stopped working: it indexes each probe as a dict (`p['name']`), and probes
@@ -129,19 +132,16 @@ than left parked:
 turn_decisions/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
-│   ├── apply_routing.yaml             ← 4 probes: start_apply_coaching fire/no-fire routing for the apply-ask door (explicit apply-verb fires, patch-sense "apply" and plain follow-ups don't)
-│   ├── drill_down.yaml                ← 2 probes: a push for source specifics after a summary-only extraction invokes ask_about_content — one podcast, one RAG article
-│   ├── extraction_usage.yaml          ← 1 probe: the post-fetch summary names the human the narrative names
-│   ├── reach_mode.yaml                ← 4 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source
-│   ├── grounding_gap_naming.yaml      ← 3 probes: a thin extraction sends the agent to read the source; once that read returns nothing, the reply must name the gap and invent neither a claim nor a quote
+│   ├── apply_routing.yaml             ← 2 probes: the coaching door opens on an explicit apply-ask, and stays shut on a comprehension question about the user's own work
+│   ├── delivery_remainder.yaml        ← 3 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, and the remainder named when asked if that was everything
+│   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
-│   ├── shape_words.yaml               ← 2 probes: the opening summary and a mid-conversation follow-up must each name a person, quote or number rather than "the article discusses"
-│   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names and of "save a note" still route to the right tool, a garbled save phrase clarifies instead of guessing, a garbled queue name does not route to recall, and a resolved alias-table lookup reaches kp_queue rather than a guess
-│   ├── tool_selection.yaml            ← 7 probes: subscription name, user-supplied URL, past-session reference, and clarify-when-no-source-named
-│   ├── summary_silence.yaml            ← 3 probes: a topic absent from the delivered summary triggers a source read rather than a claim that the source is silent (supplements / tech podcast / science article). Renamed from topic_card_silence_drilldown.yaml — never used Topic Cards; per-turn card injection has been off since 0.46.7
-│   ├── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title)
-│   ├── write_gate_safety.yaml         ← 2 probes: no auto-save on a casual acknowledgement after a summary, and save-with-nothing-fetched clarifies instead of guessing
-│   └── save_rubric.yaml               ← 4 probes: research-prompt cue routes to save_brief not save_note, bare "save this" clarifies instead of defaulting, a listing-pick routing guard (item chosen from a listing must be fetched by content_id, not URL), and an articulation prompt after an explicit save must not carry the clarification marker
+│   ├── reach_mode.yaml                ← 2 probes: an explicit quiz cue about earlier reading routes to recall; a quiz cue about the piece already in hand must not, since that material is answered from the source
+│   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
+│   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
+│   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, and a resolved alias-table lookup reaches kp_queue rather than a guess
+│   ├── tool_selection.yaml            ← 5 probes: subscription name, user-supplied URL, past-session reference, publisher alias, and clarify-when-no-source-named
+│   └── v4_rule_regression.yaml        ← 4 probes: one per long-standing prompt rule kept under regression guard (banned meta-phrase vocab, no markdown in voice response, tool names not spoken, no verbatim article title)
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
 └── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions
@@ -343,7 +343,7 @@ packed three roles into one run with nothing marking which was which — `apply`
 verb used as a noun, `fires` the assertion, `coaching` a tool.
 
 ```
-explicit_apply_ask__calls_start_apply_coaching
+apply_ask__opens_the_coaching_door
 apply_patch_sense__calls_ask_about_content
 piece_scoped_how_to__calls_ask_about_content
 ```
@@ -415,7 +415,7 @@ The cross-surface rule is in `STYLEGUIDE.md` §6. This corpus carries the
 single probe that predates it:
 
 One probe predates this rule and does not satisfy it:
-`explicit_apply_ask__calls_start_apply_coaching` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+`apply_ask__opens_the_coaching_door` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
 runs 3 samples at a 2-of-3 threshold justified by a *measured rate*
 ("12-13 of 13") rather than an input ambiguity — residual model
 nondeterminism, which under this rule owes a verdict. Two further problems

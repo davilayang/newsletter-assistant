@@ -22,6 +22,29 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **The merge-gate probe corpus tests the same behaviours in half the probes,
+  and now tests two things it never did.** Twenty-six probes across nine fixture
+  files became fourteen across five: probes that asserted one rule against three
+  different articles are now one probe with three cases, and four files folded
+  away (`extraction_usage`, `grounding_gap_naming`, `summary_silence`,
+  `write_gate_safety`). Two genuinely new guards came out of it — the agent must
+  NOT re-read a source when the narrative already answers the question
+  (`grounding.no_reopen_when_answered`, which had no probe, and without which the
+  drill-down family was passable by calling the tool on every turn), and the turn
+  after a save must name what was saved. Two probes were dropped as guarding
+  failures production has never shown, and one that asserted a drill-down for
+  figures its own narrative carries — it required a call the prompt tells the
+  agent not to make.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
+
+- **Two probes now test the phrasings production actually uses.** "Save that as
+  a note." appears 110 times in the recorded sessions — more than every other
+  save cue combined — and no probe used it; the write-gate probes tested "save
+  this", "save", "save it", all authored. The apply-coaching no-fire probe now
+  leads with a recorded misfire, scripted as the two consecutive user turns the
+  agent actually received rather than joined into one utterance.
+  (`.../fixtures/save_rubric.yaml`, `.../fixtures/apply_routing.yaml`)
+
 - **A probe can now reference a captured listing, and the ids it carries count
   as scripted.** `fetch_subscription` returns a numbered list wrapped in
   `<untrusted_content>` under a header naming the source and its pagination
