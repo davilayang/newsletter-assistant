@@ -322,6 +322,10 @@ help = "Run type checking with mypy"
 sequence = ["fmt", "lint", "mypy", "test"]
 help = "Run all checks: formatting, linting, type checking, and tests"
 
+[tool.poe.tasks.ledger]
+cmd = "python -c 'from eval.merge_gates.turn_decisions.ledger import render, LEDGER_PATH; LEDGER_PATH.write_text(render())'"
+help = "Regenerate the probe ledger (which prompt rule each probe guards)"
+
 [tool.poe.tasks.schema-check]
 shell = "bash scripts/check_schema.sh"
 help = "Verify docs/schema/*.dbml hasn't drifted from live data/*.db (table-level)"

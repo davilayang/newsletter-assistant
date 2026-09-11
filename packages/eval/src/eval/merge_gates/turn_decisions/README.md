@@ -434,6 +434,39 @@ Recorded here rather than quietly grandfathered: it is the one live
 exception, and it should gain an ambiguity justification, lose the
 threshold, or be re-measured on the current stack.
 
+## The ledger — which rule each probe guards
+
+`ledger.yaml` maps every rule anchored in `main_agent/v9.md` to the probes
+guarding it and the fixture file each lives in. A rule with `probes: {}` has no
+probe — a line you can read rather than a number to compute. **58 rules, 26
+guarded.**
+
+```bash
+uv run poe ledger    # regenerate after any fixture change
+```
+
+Committed and diffed by `tests/eval/test_probe_ledger.py`. Never hand-edited: a
+diff means the corpus changed, and approving the diff is where that gets
+noticed — the same pattern as `poe schema-check` against `docs/schema/*.dbml`.
+
+**Why it exists.** On 2026-09-11 a probe was deleted by a bad text slice and the
+full suite reported 1512 passed. Every check that existed asked a question about
+the probes that were *present* — do their ids resolve, is their input shaped
+like production, do they open like a session — and a deleted probe answers all
+of them vacuously. Verified non-vacuous: deleting a probe fails this test while
+the other 450 eval tests still pass.
+
+**What it deliberately does not lock:** case counts, turn counts, `gate_state`,
+which narrative a probe reads. A probe gaining a case is not a regression, and
+locking it would churn the file on every legitimate edit until nobody read the
+diff.
+
+**Where the reasoning lives.** Not here. What a probe catches, why a case is
+phrased oddly, which absence it turns on — all of that stays in the fixture's
+`description`, next to the thing it describes. The ledger carries the file name
+as a pointer; searching the probe name is the lookup. Two copies of one fact is
+how this README's own counts went stale twice.
+
 ## Adding a probe
 
 Drop an entry into one of the YAML files in `fixtures/` (or create a

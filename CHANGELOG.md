@@ -152,6 +152,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   fetches anyway.
   (`packages/eval/src/eval/merge_gates/run_effects/fixtures/garbled_item_request_chains_listing_then_fetch.yaml`)
 
+- **A ledger recording which prompt rule each eval probe guards, and which rules
+  have no probe at all.** Generated from the fixtures, committed, and diffed on
+  every test run, so a probe disappearing fails the suite instead of passing it.
+  That failure was real: a probe was deleted by a bad text slice and all 1512
+  tests passed, because every check that existed asked a question about the
+  probes that were *present* — do their ids resolve, is their input shaped like
+  production — and a deleted probe answers all of them vacuously. Verified
+  non-vacuous: deleting a probe fails the new test while the other 450 eval
+  tests still pass. Also makes coverage legible — 58 rules anchored in the
+  main-agent prompt, 26 guarded, and the unguarded 32 are lines you can read
+  rather than a number to compute. Regenerate with `uv run poe ledger`.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/ledger.py`,
+  `.../ledger.yaml`, `tests/eval/test_probe_ledger.py`)
+
 ### Removed
 
 - **Four routing probes that guarded behaviour the agent does not get wrong**,
