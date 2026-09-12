@@ -7,16 +7,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.51.2] — 2026-09-12
+
 ### Added
 
-- **CI runs on every pull request** (`.github/workflows/ci.yml`): `uv run poe
-  check` — black, ruff, mypy, and the pytest suite minus the eval markers — on
-  a clean checkout with no secrets. Until now every check in this repo ran only
-  when someone remembered to run it locally. It cannot block a merge: required
-  status checks need GitHub Pro on a private repo, so a failure is a visible ✗
-  on the PR rather than a gate. The eval merge gates stay out (they call a live
-  LLM endpoint and need `EVAL_API_KEY`), as does `poe schema-check`, which
-  skips absent DB files and so would pass on a runner having compared nothing.
+- **CI runs on every pull request** — `uv run --locked poe check` (black,
+  ruff, mypy, and the pytest suite minus the eval markers) on a clean
+  checkout with no secrets. Nothing ran on a PR before this. It cannot block
+  a merge — required status checks need GitHub Pro on a private repo — so a
+  failure is a visible ✗ rather than a gate. Measured 2m06s cold, 1495
+  passed / 4 skipped. (`.github/workflows/ci.yml`)
 
 ---
 
