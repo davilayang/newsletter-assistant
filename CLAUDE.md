@@ -83,7 +83,13 @@ The gitignored docs are useful working memory while you draft a change — they'
 
 ## Git Workflow
 
-Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.
+All changes must go through feature branches and pull requests — never commit directly to main. Main carries **no branch-protection rule**: required status checks need GitHub Pro on a private repo, and this one is on a plan without it (the rulesets API answers `403 Upgrade to GitHub Pro or make this repository public`). Nothing at GitHub will stop a direct push or a merge over a red check; the convention is yours to keep.
+
+### CI
+
+`.github/workflows/ci.yml` runs `uv run poe check` — black, ruff, mypy, and the pytest suite minus the eval markers — on every pull request and every push to main. It needs no secrets. Per the paragraph above it cannot block a merge, so a failure is a visible ✗ on the PR that you have to actually read.
+
+Two checks are deliberately absent. The eval merge gates below call a live LLM endpoint and need `EVAL_API_KEY` on the runner. And `poe schema-check` silently skips any DB file that is absent, so on a runner — which has no `data/*.db` — it would report OK having compared nothing.
 
 ### Prompt-change merge gate
 
@@ -328,6 +334,9 @@ k8s/                      # Kubernetes deployment manifests (K3s)
   agent/deployment.yaml
   frontend/deployment.yaml, ingress.yaml, service.yaml
   cert-manager/cluster-issuer.yaml
+
+.github/
+  workflows/ci.yml        # Tier 1 CI — `uv run poe check` on every PR and push to main; no secrets
 
 docs/                     # Tracked reference docs — see docs/README.md
   schema/                 # SQLite DBML source-of-truth + dbdiagram.io render links

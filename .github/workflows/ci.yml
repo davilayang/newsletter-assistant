@@ -1,0 +1,55 @@
+# Tier 1 CI: everything checkable from the code alone, no API keys.
+#
+# Deliberately NOT here:
+#   - the eval merge gates (`poe test-turn-decisions`, `poe test-run-effects`)
+#     — they call a live LLM endpoint, need EVAL_API_KEY as a repo secret, and
+#     turn_decisions reports roughly one spurious red per full run even on an
+#     unchanged baseline. Still enforced by review discipline; see CLAUDE.md.
+#   - `poe schema-check` — it skips any DB file that is absent, and a runner has
+#     no data/*.db, so it would report OK having compared nothing.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A test job reads code and nothing else; the default token grants more.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Supersede pushes to a PR branch, but let every commit that lands on main
+  # keep its own run — a cancelled one would leave main with no green record.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: fmt + lint + mypy + tests
+    runs-on: ubuntu-latest
+    # Not a guess at how long the job takes (~5 min cold): a hung job otherwise
+    # runs to GitHub's 6-hour default, which on this account's monthly Actions
+    # allowance is a fifth of the budget spent on one stuck run.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # Third-party action pinned by commit, not tag: a tag can be repointed at
+      # new code by whoever owns the repo, and it would run with our token.
+      - name: Install uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # --frozen resolves nothing: it fails if uv.lock disagrees with the
+      # pyproject files, so a dependency edit that was never relocked is caught
+      # here rather than silently installing something else than ran locally.
+      - name: Install workspace
+        run: uv sync --frozen
+
+      # fmt + lint + mypy + pytest, the same task run by hand before a PR.
+      # The pytest task excludes the eval markers, so no API key is needed.
+      - name: Run checks
+        run: uv run poe check
