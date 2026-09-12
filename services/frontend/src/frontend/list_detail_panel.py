@@ -74,7 +74,11 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
       - Clicking a row fetches its detail and rebuilds the right pane.
       - Filter chips run pure-function `predicate` against cached items —
         no re-fetch on filter change.
-      - Mobile (< 600px) stacks via CSS media query (.briefs-splitter rule).
+      - Mobile (<= 768px) is a drill-down, not a split: the list pane owns the
+        whole page until a row is selected, then the detail pane replaces it and
+        a "Back" button returns. Driven by the `detail-open` class this function
+        toggles on the splitter root, read by the `.briefs-splitter` media-query
+        rules in styles.css.
     """
     state: dict[str, Any] = {
         "items": [],
@@ -146,6 +150,11 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
                 "text-grey q-pa-md text-caption"
             )
             return
+        # Only visible under the mobile media query, where the two panes are a
+        # drill-down rather than a side-by-side split.
+        ui.button("Back", icon="arrow_back", on_click=_back).props(
+            "flat dense no-caps color=accent"
+        ).classes("list-detail-back q-mb-sm")
         detail = state["detail"]
         if detail is None:
             ui.label("Item not found").classes("text-grey q-pa-md")
@@ -157,6 +166,14 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
         state["detail"] = await config.fetch_detail(item_id)
         if panel.on_select is not None:
             panel.on_select()
+        splitter.classes(add="detail-open")
+        detail_view.refresh()
+
+    def _back() -> None:
+        """Mobile drill-down: return to the list pane, dropping the selection."""
+        state["selected_id"] = None
+        state["detail"] = None
+        splitter.classes(remove="detail-open")
         detail_view.refresh()
 
     @ui.refreshable
@@ -201,9 +218,7 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
         if state["selected_id"] is not None:
             keys = {config.summary_key(i) for i in state["items"]}
             if state["selected_id"] not in keys:
-                state["selected_id"] = None
-                state["detail"] = None
-                detail_view.refresh()
+                _back()
 
     # limits are percentages (matches the default unit of `value`). 20% ≈ 220px
     # on a 1024px laptop — designer's lower-bound recommendation. Upper 70%
