@@ -9,6 +9,23 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.51.2] — 2026-09-12
+
+### Fixed
+
+- **Notes and Briefs stopped half-way down the screen on a phone**, leaving the
+  bottom blank. Their shared list/detail panel stacked both panes below 768px
+  and capped the list at `max-height: 50vh`, so with nothing selected the list
+  was cut at exactly half the viewport and the empty detail pane took the rest
+  (measured at 390×844: a 422px list pane holding 1605px of content, ~294px
+  dead space, page not scrollable). Mobile is now a drill-down: the list owns
+  the full page, selecting a row swaps in the detail pane, and a Back button —
+  hidden on desktop, where both panes show at once — returns. Desktop widths
+  unchanged. (`services/frontend/src/frontend/list_detail_panel.py`,
+  `services/frontend/src/frontend/styles.css`)
+
+---
+
 ## [0.51.1] — 2026-09-12
 
 ### Removed
