@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.51.3] — 2026-09-12
+
 ### Added
 
 - **CI runs on every pull request** — `uv run --locked poe check` (black,
