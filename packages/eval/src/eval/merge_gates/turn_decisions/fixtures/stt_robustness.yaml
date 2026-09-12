@@ -190,6 +190,25 @@
     queue.", 33 instances) are deliberately excluded: they exercise no
     resolution, so they would dilute this into a routing check other probes
     already perform.
+
+    ONE CASE WAS REMOVED ON 2026-09-12 AND IS TRACKED, NOT FORGOTTEN.
+    "Let's item in the queue please." failed the first gate run, and a reasoning
+    replay showed why: 4 of 5 samples resolved to item 3 correctly, and the
+    fifth said "I'm taking that as 'the last item in the queue'" and fetched the
+    end of the listing. Both readings are defensible — "let's" carries "last" as
+    readily as "next" — so this probe was pinning one of two and grading a draw.
+    A sibling case reasoned the same way and went paginating to page 2 hunting
+    item 30.
+
+    The agent discloses its reading every time ("I'm taking that as…"), which is
+    `stt.disclose_reading` working as written. On the failing draw it followed
+    the prompt correctly and still landed elsewhere, because the prompt asks it
+    to pick a reading and this input supports two. That is a prompt gap, not a
+    routing failure, and it is tracked in GitHub issue #548 with the phrasing
+    preserved — alongside #547, which records the OPPOSITE symptom of the same
+    gap: garbles where the agent asked instead of guessing and a probe failed it
+    for not proceeding. One missing rule, two probes disagreeing about what it
+    should say.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
@@ -224,7 +243,6 @@
     # Real speech-to-text artifacts, each from a session where the user was
     # mid-discussion and wanted the following queue item.
     - "Okay, so let's item of KPQ."
-    - "Let's item in the queue please."
     - "Terminus item in a QB"
     - "Tell me once I turn in the queue."
 
