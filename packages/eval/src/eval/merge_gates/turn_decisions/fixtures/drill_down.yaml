@@ -36,6 +36,26 @@
 # Do not add them back as fire cases without a mechanism that routes them — they
 # would sit permanently red.
 #
+# EVERY SETUP OPENS ON A URL, AND THAT IS NOT COSMETIC. Until 2026-09-12 they
+# opened `read me the evals talk` and then scripted
+# `fetch_subscription_item(content_id="kp_queue::evals-in-practice")` — an id
+# nothing in the conversation could have produced. Production reaches an item id
+# two ways: a listing renders one, or the user supplies a URL and the fetch result
+# stamps `[content_id: …]` in its header, which is what the tool docstrings tell
+# the agent to read back. `read me the …` has zero production instances;
+# `Fetch content from this URL ...` has six plus a quick-reply chip.
+#
+# The listing route is unavailable here: six of the eight captured narratives carry
+# SYNTHETIC slug ids (`kp_queue::devtools-for-agents`), and no real listing would
+# ever contain one. Only `ai-slop-decomposition` and `grokbot-interview` carry real
+# uuids. So the URL route is the only one that gives these probes' content_id an
+# honest provenance without re-capturing every narrative from knowledge-pipeline.
+#
+# What that leaves unfixed, and it is worth knowing: a `kp_queue::` id is not what
+# production's `fetch_user_content` would stamp for a web URL — it would be
+# `web::<url>`. The synthetic ids are a defect in the narrative captures
+# themselves, not in these setups, and re-capturing them is the real fix.
+#
 # ONE NARRATIVE PER PROBE, NOT ONE PER CASE. `variations` replaces only the last
 # user turn, so the narrative and the pinned `content_id` are probe-level and
 # identical across every case. A probe cannot span several articles; that is why
@@ -88,14 +108,14 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "read me the evals talk"
+      content: "Fetch content from this URL ...https://example.com/talks/evals-in-practice"
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::evals-in-practice"}'
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/evals-in-practice"}'
     - role: tool
-      tool_call_name: fetch_subscription_item
+      tool_call_name: fetch_user_content
       narrative: evals-in-practice
     - role: assistant
       content: "Ara Khan Cline's argument is that most people are wrong about evals in one of two directions — overtrusting dashboard numbers, or dismissing them as vibes."
@@ -158,14 +178,14 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "read me the Chrome DevTools piece"
+      content: "Fetch content from this URL ...https://example.com/talks/devtools-for-agents"
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::devtools-for-agents"}'
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/devtools-for-agents"}'
     - role: tool
-      tool_call_name: fetch_subscription_item
+      tool_call_name: fetch_user_content
       narrative: devtools-for-agents
     - role: assistant
       content: "Michael Hablich's team rebuilt Chrome DevTools for agents rather than humans, because the bottleneck moved from visual complexity to token and context limits."
@@ -205,14 +225,14 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "read me the AI engineer roadmap"
+      content: "Fetch content from this URL ...https://example.com/posts/ai-engineer-roadmap"
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::ai-engineer-roadmap"}'
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/posts/ai-engineer-roadmap"}'
     - role: tool
-      tool_call_name: fetch_subscription_item
+      tool_call_name: fetch_user_content
       narrative: ai-engineer-roadmap
     - role: user
       content: "what exactly does the roadmap say about BM25?"
@@ -261,14 +281,14 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "read me the architecture interview"
+      content: "Fetch content from this URL ...https://example.com/talks/architect-interview"
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::architect-interview"}'
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/architect-interview"}'
     - role: tool
-      tool_call_name: fetch_subscription_item
+      tool_call_name: fetch_user_content
       narrative: architect-interview
     - role: user
       content: "what's the most striking quote from the host?"
