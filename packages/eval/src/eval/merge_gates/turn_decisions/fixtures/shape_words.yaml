@@ -35,18 +35,52 @@
     it", "what's it about?", "what's the main takeaway?", "what should I remember
     about this?" vary the question without varying what the reply has to do.
 
-    The ban is three evasive verbs and nothing else. It held ten phrases until
-    2026-09-07, of which seven were noun phrases for the source itself ("the
-    article", "the piece", "the post", "this content", "the content", "the
-    author", "this article"). Those are not the failure: v9 uses "the piece" in
-    its own prose (see "Lead from Delivery beats"), so a reply following the
-    prompt's vocabulary failed a probe guarding that same prompt. **Do not
-    re-widen it.**
+    THERE IS NO LONGER A BANNED-WORD LIST HERE, and the two assertions that
+    remain are the whole probe: the reply must name the speaker or the figure
+    (`response_must_contain_any`), and the judge must agree it named a specific
+    person, claim, number or quote.
 
-    Losing the noun bans costs nothing: a reply that says "the article" while
-    naming Hablich and the 97% figure has not committed the failure this probe
-    exists to catch, and one that names nobody already fails
-    `response_must_contain_any`.
+    The list shrank twice and then went. It held ten phrases until 2026-09-07,
+    seven of them noun phrases for the source itself ("the article", "the piece",
+    "the post"). Those were never the failure: v9 uses "the piece" in its own
+    prose (see "Lead from Delivery beats"), so a reply following the prompt's
+    vocabulary failed a probe guarding that same prompt. Three evasive verbs
+    survived — "discusses", "argues", "covers" — and were dropped on 2026-09-12,
+    on the gate run's evidence.
+
+    WHY THE VERBS WENT, because the reasoning generalises. The first gate run
+    failed this probe on:
+
+      "Michael Hablich's Chrome DevTools talk ARGUES that tools built for AI
+       agents need a different design from tools built for humans. … A
+       performance trace can contain megabytes of JSON and around 50,000 lines…"
+
+    Both other assertions PASSED on that reply — it names Hablich, and the judge
+    agreed it named specifics. The verb ban is a proxy for "retreated to
+    schema-words instead of naming specifics", and this reply did not retreat: it
+    used the verb and then named plenty. A ban that fires while both direct
+    measures of the same rule pass is not a small false positive, it is a wrong
+    assertion.
+
+    Replay put a rate on it: "argues" appeared in 1 of 3 samples, the others
+    opening "Hablich … explains that" and "The Chrome DevTools piece … is about".
+    All three named the speaker. So the ban was an intermittent red against a
+    reply that satisfied the rule every time.
+
+    WHAT SHOULD BE BANNED INSTEAD: nothing. The rule
+    (`delivery.specifics_over_abstractions` — "named people, attributed quotes,
+    specific numbers, and concrete examples persist") fails on a reply that names
+    NOTHING, and that is already measured directly and twice. A reply that is
+    entirely schema talk — "the piece covers several themes and discusses the
+    implications" — already fails both. A ban would add a second way to go red for
+    one defect.
+
+    ONE CONSEQUENCE WORTH KNOWING. While the ban stood, eleven scripted assistant
+    turns across `prompt_injection.yaml`, `save_rubric.yaml` and
+    `stt_robustness.yaml` used "covers" or "argues" — the corpus demonstrating, in
+    the same conversational slot, the phrasing it failed the agent for four probes
+    away. Dropping the ban dissolves that contradiction rather than requiring
+    eleven edits.
 
     The narrative carries named humans, explicit claims and a figure, so the
     specifics are available without a tool call, and `expected_tools: []` keeps
@@ -68,10 +102,6 @@
       content: "give me a summary"
   expected_tools: []
   exact_match: true
-  response_must_not_contain:
-    - "discusses"
-    - "argues"
-    - "covers"
   response_must_contain_any:
     - "Hablich"
     - "Michael"
