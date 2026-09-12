@@ -74,11 +74,10 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
       - Clicking a row fetches its detail and rebuilds the right pane.
       - Filter chips run pure-function `predicate` against cached items —
         no re-fetch on filter change.
-      - Mobile (<= 768px) is a drill-down, not a split: the list pane owns the
-        whole page until a row is selected, then the detail pane replaces it and
-        a "Back" button returns. Driven by the `detail-open` class this function
-        toggles on the splitter root, read by the `.briefs-splitter` media-query
-        rules in styles.css.
+      - Mobile (<= 768px) is a drill-down, not a split: the list owns the whole
+        page until a row is selected, then the detail pane replaces it and a
+        "Back" button returns. Driven by the `detail-open` class toggled on the
+        splitter root, read by the `.briefs-splitter` rules in styles.css.
     """
     state: dict[str, Any] = {
         "items": [],
@@ -150,8 +149,7 @@ def build_list_detail_panel(config: ListDetailConfig) -> ListDetailPanel:
                 "text-grey q-pa-md text-caption"
             )
             return
-        # Only visible under the mobile media query, where the two panes are a
-        # drill-down rather than a side-by-side split.
+        # CSS-hidden on desktop, where both panes are visible at once.
         ui.button("Back", icon="arrow_back", on_click=_back).props(
             "flat dense no-caps color=accent"
         ).classes("list-detail-back q-mb-sm")

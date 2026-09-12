@@ -566,10 +566,9 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   /* List/detail splitter (Notes + Briefs) — one pane at a time on mobile.
      A 35:65 side-by-side @ 360px leaves a ~126px list pane = unreadable, so the
      panes become a drill-down: the list owns the full page, and selecting a row
-     swaps in the detail pane (`detail-open` is toggled from
-     list_detail_panel.py, which also renders the .list-detail-back button).
-     The previous version stacked both panes and capped the list at 50vh, which
-     left the bottom half of the page blank whenever nothing was selected. */
+     swaps in the detail pane. `detail-open` and .list-detail-back come from
+     list_detail_panel.py. Stacking both panes instead (and capping the list at
+     50vh) left the bottom half of the page blank with nothing selected. */
   .briefs-splitter,
   .briefs-splitter .q-splitter__panel { width: 100% !important; min-width: 0 !important; }
   .briefs-splitter .q-splitter__before { width: 100% !important; }
