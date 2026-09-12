@@ -1,7 +1,7 @@
 # Guards the agent worker's process-init budget: `langchain_core` optionally
-# imports a GPT-2 tokenizer at module scope, which drags in torch and doubles
-# `import agent.agent` — an import every LiveKit worker re-pays under
-# `initialize_process_timeout`. See agent/_import_guard.py.
+# imports a GPT-2 tokenizer at module scope, which pulls in `transformers` and
+# costs `import agent.agent` ~0.4s and 31 MB of RSS — an import every LiveKit
+# worker re-pays under `initialize_process_timeout`. See agent/_import_guard.py.
 #
 # Checks run in a fresh interpreter; the pytest process has already imported
 # half this graph, so in-process assertions would prove nothing.
@@ -21,12 +21,12 @@ def _run(src: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_importing_agent_does_not_load_transformers() -> None:
-    """Importing the agent entrypoint must not pull in transformers/torch."""
+    """Importing the agent entrypoint must not pull in transformers."""
     proc = _run(
         """
         import sys
         import agent.agent  # noqa: F401
-        print(",".join(m for m in ("transformers", "torch") if m in sys.modules))
+        print("transformers" if "transformers" in sys.modules else "")
         """
     )
     assert proc.returncode == 0, proc.stderr

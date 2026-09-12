@@ -9,6 +9,30 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.51.1] — 2026-09-12
+
+### Removed
+
+- **`sentence-transformers` and its `torch` dependency**, unused since
+  vector recall became a read-only consumer of knowledge-pipeline's Chroma —
+  `knowledge/vector_store.py` embeds queries with OpenAI
+  `text-embedding-3-small` and passes `query_embeddings=`, so no local model
+  is ever loaded. 7 packages go, and the virtualenv falls from 1.5 GB to
+  1.0 GB (`torch` alone was 377 MB). Chroma's own default embedding function
+  runs on `onnxruntime`, and the `transformers` that
+  `agent/_import_guard.py` shields comes from
+  `livekit-plugins-turn-detector`, so neither is affected.
+  (`packages/knowledge/pyproject.toml`, the root `pytorch-cpu` uv index)
+
+- **The import guard's stated reason**, which the removal above falsified. It
+  claimed hiding `transformers` mattered because that import drags in `torch`
+  and halves the worker's process-init cost. The guard still earns its place
+  on `transformers` alone — `import agent.agent` measures 0.94s guarded vs
+  1.34s unguarded, three runs each, and 31 MB less RSS — so the comments now
+  say that. (`services/agent/src/agent/_import_guard.py`)
+
+---
+
 ## [0.51.0] — 2026-09-06
 
 ### Changed
