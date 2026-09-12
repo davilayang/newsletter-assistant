@@ -17,7 +17,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   ever loaded — `grep -rn "sentence_transformers\|SentenceTransformer"` over
   `packages/ services/ tests/ scripts/` returns nothing. Dropping the two takes
   `scikit-learn`, `scipy`, `networkx`, `joblib` and `threadpoolctl` with them:
-  8 packages, and the virtualenv falls from 1.5 GB to 1.0 GB (`torch` alone was
+  7 packages, and the virtualenv falls from 1.5 GB to 1.0 GB (`torch` alone was
   377 MB). Chroma keeps its own default embedding function — it runs on
   `onnxruntime`, not torch — and the `transformers` import that
   `agent/_import_guard.py` shields comes from `livekit-plugins-turn-detector`,
