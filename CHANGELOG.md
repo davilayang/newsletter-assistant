@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.51.3] — 2026-09-12
+
+### Added
+
+- **CI runs on every pull request** — `uv run --locked poe check` (black,
+  ruff, mypy, and the pytest suite minus the eval markers) on a clean
+  checkout with no secrets. Nothing ran on a PR before this. It cannot block
+  a merge — required status checks need GitHub Pro on a private repo — so a
+  failure is a visible ✗ rather than a gate. Measured 2m06s cold, 1495
+  passed / 4 skipped. (`.github/workflows/ci.yml`)
+
+---
+
 ## [0.51.2] — 2026-09-12
 
 ### Fixed
