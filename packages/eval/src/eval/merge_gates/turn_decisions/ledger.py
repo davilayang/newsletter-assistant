@@ -26,6 +26,9 @@ from typing import Any
 
 import yaml
 
+from eval.merge_gates.run_effects.loader import (
+    _DEFAULT_FIXTURES_DIR as _STEP_SEQUENCE_FIXTURES,
+)
 from eval.merge_gates.turn_decisions.loader import _DEFAULT_FIXTURES_DIR
 
 LEDGER_PATH = Path(__file__).resolve().parent / "ledger.yaml"
@@ -70,13 +73,31 @@ def anchored_rules(prompt: Path | None = None) -> dict[str, str]:
 
 
 def guards(fixtures_dir: Path | None = None) -> dict[str, dict[str, str]]:
-    """Rule id → {probe name: fixture file that holds it}."""
-    base = fixtures_dir or _DEFAULT_FIXTURES_DIR
+    """Rule id → {probe name: `<surface>/<file>` that holds it}.
+
+    BOTH merge-gate surfaces, not just `turn_decisions`. They gate the same
+    prompt, so a ledger reading one of them reports a rule as unguarded when the
+    other holds it — and reports no change when that other surface's last
+    fixture is deleted, which is the exact blind spot this module exists to
+    close, merely relocated.
+
+    The file column carries the surface because a bare file name stopped being
+    unique once two directories fed this.
+    """
     out: dict[str, dict[str, str]] = {}
-    for path in sorted(base.glob("*.yaml")):
-        for probe in yaml.safe_load(path.read_text()) or []:
-            for rule_id in probe.get("policy_ids") or []:
-                out.setdefault(rule_id, {})[probe["name"]] = path.name
+    sources = (
+        [(fixtures_dir, "")]
+        if fixtures_dir
+        else [
+            (_DEFAULT_FIXTURES_DIR, "turn_decisions/"),
+            (_STEP_SEQUENCE_FIXTURES, "run_effects/"),
+        ]
+    )
+    for base, prefix in sources:
+        for path in sorted(base.glob("*.yaml")):
+            for probe in yaml.safe_load(path.read_text()) or []:
+                for rule_id in probe.get("policy_ids") or []:
+                    out.setdefault(rule_id, {})[probe["name"]] = prefix + path.name
     return out
 
 
@@ -96,6 +117,10 @@ def render(prompt: Path | None = None, fixtures_dir: Path | None = None) -> str:
 #
 # {len(rules)} rules anchored in main_agent/v9.md · {guarded} guarded \
 · {len(rules) - guarded} not.
+#
+# Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
+# `run_effects/` (assertions across several of the agent's own steps). The file
+# column names which.
 # A rule with `probes: {{}}` has no probe — a line you can read, not a number to
 # compute.
 #
