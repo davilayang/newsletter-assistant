@@ -10,7 +10,6 @@ dependencies = [
     "newsletter-mcp",
     "newsletter-agent",
     "newsletter-frontend",
-    "torch",
 ]
 
 [project.optional-dependencies]
@@ -33,12 +32,6 @@ newsletter-mcp = { workspace = true }
 newsletter-agent = { workspace = true }
 newsletter-eval = { workspace = true }
 newsletter-frontend = { workspace = true }
-torch = [{ index = "pytorch-cpu" }]
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
 
 [tool.uv.workspace]
 members = [

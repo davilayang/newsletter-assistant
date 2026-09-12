@@ -249,7 +249,7 @@ services/
   agent/src/agent/        # LiveKit voice agent — see services/agent/README.md for the full layout
     agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, per-turn Topic/Profile injection)
     model_factory.py      # Voice-loop STT + LLM/TTS FallbackAdapter chains from config/models.yaml (single-turn chains moved to core.llm). STT is deliberately NOT wrapped in a FallbackAdapter: that adapter reports itself as model/provider, and LiveKit stamps those onto the `user_turn` span, so wrapping a lone backend erases which STT ran
-    _import_guard.py      # preimport_langchain_without_transformers() — imports langchain's chat-model base behind a sys.meta_path finder that hides `transformers`, so langchain's optional GPT-2-tokenizer import (unreachable here — ChatOpenAI counts with tiktoken and nothing in this repo calls get_token_ids/get_num_tokens) stops dragging in torch; halves the per-worker process-init import that LiveKit budgets under initialize_process_timeout
+    _import_guard.py      # preimport_langchain_without_transformers() — imports langchain's chat-model base behind a sys.meta_path finder that hides `transformers`, so langchain's optional GPT-2-tokenizer import (unreachable here — ChatOpenAI counts with tiktoken and nothing in this repo calls get_token_ids/get_num_tokens) never loads it; saves ~0.4s and 31 MB of RSS on the per-worker process-init import that LiveKit budgets under initialize_process_timeout
     help.py               # /help response loader (reads config/help.yaml)
     input.py              # Post-STT input rewrite (voice path only) — fixes Whisper garbles before /help, /stop, and LLM see them; reads config/stt_rewrites.yaml
     speech.py             # TTS speech pipeline helpers

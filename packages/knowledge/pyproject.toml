@@ -6,7 +6,6 @@ dependencies = [
     "newsletter-core",
     "beautifulsoup4>=4.14.3,<5.0.0",
     "chromadb>=1.5.5,<2.0.0",
-    "sentence-transformers>=5.3.0,<6.0.0",
     "markdownify>=1.2.2,<2.0.0",
     "httpx>=0.28.1,<1.0.0",
     "pyyaml>=6.0.3,<7.0.0",
