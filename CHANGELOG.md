@@ -7,36 +7,29 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.51.1] — 2026-09-12
+
 ### Removed
 
-- **`sentence-transformers` and its `torch` dependency**, unused since vector
-  recall became a read-only consumer of knowledge-pipeline's Chroma. They were
-  added when NA embedded locally with `all-mpnet-base-v2`; today
+- **`sentence-transformers` and its `torch` dependency**, unused since
+  vector recall became a read-only consumer of knowledge-pipeline's Chroma —
   `knowledge/vector_store.py` embeds queries with OpenAI
-  `text-embedding-3-small` and passes `query_embeddings=`, so no local model is
-  ever loaded — `grep -rn "sentence_transformers\|SentenceTransformer"` over
-  `packages/ services/ tests/ scripts/` returns nothing. Dropping the two takes
-  `scikit-learn`, `scipy`, `networkx`, `joblib` and `threadpoolctl` with them:
-  7 packages, and the virtualenv falls from 1.5 GB to 1.0 GB (`torch` alone was
-  377 MB). Chroma keeps its own default embedding function — it runs on
-  `onnxruntime`, not torch — and the `transformers` import that
-  `agent/_import_guard.py` shields comes from `livekit-plugins-turn-detector`,
-  so neither is affected. The root `torch = [{ index = "pytorch-cpu" }]` pin and
-  the `pytorch-cpu` index that existed only to keep that wheel CUDA-free go with
-  it. Full suite unchanged at 1495 passed / 4 skipped.
+  `text-embedding-3-small` and passes `query_embeddings=`, so no local model
+  is ever loaded. 7 packages go, and the virtualenv falls from 1.5 GB to
+  1.0 GB (`torch` alone was 377 MB). Chroma's own default embedding function
+  runs on `onnxruntime`, and the `transformers` that
+  `agent/_import_guard.py` shields comes from
+  `livekit-plugins-turn-detector`, so neither is affected.
+  (`packages/knowledge/pyproject.toml`, the root `pytorch-cpu` uv index)
 
-### Fixed
-
-- **`_import_guard`'s stated reason, which the removal above falsified.** Its
-  comments said hiding `transformers` mattered because that import "drags in
-  torch" and "halves" the worker's process-init import. With torch gone the
-  causality is wrong and the magnitude was never re-measured. The guard still
-  earns its place on `transformers` alone — `import agent.agent` measures 0.94s
-  guarded vs 1.34s unguarded over three runs each, and 31 MB less RSS — so the
-  comments in `_import_guard.py`, `services/agent/README.md`, `CLAUDE.md` and
-  `tests/agent/test_import_weight.py` now say that instead. The test also
-  stopped asserting that `torch` is absent from `sys.modules`, which is
-  vacuously true once it cannot be installed.
+- **The import guard's stated reason**, which the removal above falsified. It
+  claimed hiding `transformers` mattered because that import drags in `torch`
+  and halves the worker's process-init cost. The guard still earns its place
+  on `transformers` alone — `import agent.agent` measures 0.94s guarded vs
+  1.34s unguarded, three runs each, and 31 MB less RSS — so the comments now
+  say that. (`services/agent/src/agent/_import_guard.py`)
 
 ---
 
