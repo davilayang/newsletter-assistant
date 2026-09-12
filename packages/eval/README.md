@@ -14,7 +14,7 @@ for the closed 5-role vocabulary each category owns exactly one of.
 |---|---|---|---|---|
 | `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md) |
-| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (multi-turn tool arg shape + tool result content + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
+| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (assertions spanning several of the agent's own generations — call counts, did-it-continue, did-it-stop), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
@@ -116,8 +116,8 @@ from eval.merge_gates.turn_decisions import load_probes, run_turn_decisions_test
 from eval.merge_gates.run_effects.loader import load_fixtures, fixture_ids, resolve_recorded_result
 from eval.merge_gates.run_effects.runner import run_fixture, collect_assertions, check_expectations, RunResult
 from eval.merge_gates.run_effects.assertions.content import CapturedToolCall, check_tool_result_non_empty
-from eval.merge_gates.run_effects.assertions.db_writes import check_ended_at_populated
-from eval.merge_gates.run_effects.assertions.tool_arg_shape import check_forbid_string_booleans
+from eval.merge_gates.run_effects.assertions.latency import check_ttft_p90_under_ms
+from eval.merge_gates.run_effects.assertions.resilience import check_tool_retry_count
 from eval.merge_gates.answer_faithfulness.runner import check_regression
 
 # grader_validation internals — import directly

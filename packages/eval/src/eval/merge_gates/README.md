@@ -53,7 +53,7 @@ entries use the previous names:
 | Gate | Subject | Offline? | Run |
 |---|---|---|---|
 | [`turn_decisions`](turn_decisions/README.md) | the active `main_agent` prompt label | no — needs `.env.eval` | `uv run poe test-turn-decisions` |
-| [`run_effects`](run_effects/README.md) | a multi-turn sequence: tool arguments, tool results, turn shape, session lifecycle (tool bodies mocked — no agent DB write to assert) | replay yes; `mode: llm` needs `.env.eval` | `uv run poe test-run-effects` |
+| [`run_effects`](run_effects/README.md) | assertions spanning several of the agent's own generations — call counts, did-it-continue, did-it-stop. Anything a single generation settles belongs in `turn_decisions`. Rename to `step_sequences` pending (issue #536) | replay yes; `mode: llm` needs `.env.eval` | `uv run poe test-run-effects` |
 | [`answer_faithfulness`](answer_faithfulness/README.md) | the shipped `ask_about_content` answer shape | no — needs `.env.eval` | `uv run poe test-answer-faithfulness` |
 
 Run by its own `poe` task (which sets `EVAL_GATE_REQUIRED=1`), a gate missing
