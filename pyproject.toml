@@ -323,7 +323,7 @@ sequence = ["fmt", "lint", "mypy", "test"]
 help = "Run all checks: formatting, linting, type checking, and tests"
 
 [tool.poe.tasks.ledger]
-cmd = "python -c 'from eval.merge_gates.turn_decisions.ledger import render, LEDGER_PATH; LEDGER_PATH.write_text(render())'"
+cmd = "python -c 'from eval.merge_gates.ledger import render, LEDGER_PATH; LEDGER_PATH.write_text(render())'"
 help = "Regenerate the probe ledger (which prompt rule each probe guards)"
 
 [tool.poe.tasks.schema-check]

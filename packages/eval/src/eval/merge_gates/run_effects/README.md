@@ -170,7 +170,7 @@ relevant submodule; the root `eval.*` re-export is reserved for `session_scores`
   mode: llm                      # or `replay` (default)
 
   # The prompt rules this fixture guards. Same key `turn_decisions` probes carry,
-  # so `turn_decisions/ledger.yaml` spans both surfaces — without it a rule held
+  # so `merge_gates/ledger.yaml` spans both surfaces — without it a rule held
   # only here reads as unguarded, and its deletion produces no ledger diff.
   policy_ids:
     - action.lookup_without_asking

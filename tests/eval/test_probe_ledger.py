@@ -19,7 +19,7 @@ it would churn the file on every legitimate edit until nobody read the diff —
 which is how a check stops being one.
 """
 
-from eval.merge_gates.turn_decisions.ledger import LEDGER_PATH, guards, render
+from eval.merge_gates.ledger import LEDGER_PATH, guards, render
 
 
 def test_ledger_matches_the_corpus():
