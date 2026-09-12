@@ -1,12 +1,11 @@
 # Tier 1 CI: everything checkable from the code alone, no API keys.
 #
-# Deliberately NOT here:
-#   - the eval merge gates (`poe test-turn-decisions`, `poe test-run-effects`)
-#     — they call a live LLM endpoint, need EVAL_API_KEY as a repo secret, and
-#     turn_decisions reports roughly one spurious red per full run even on an
-#     unchanged baseline. Still enforced by review discipline; see CLAUDE.md.
-#   - `poe schema-check` — it skips any DB file that is absent, and a runner has
-#     no data/*.db, so it would report OK having compared nothing.
+# Deliberately absent:
+#   - the eval merge gates — they call a live LLM endpoint, need EVAL_API_KEY,
+#     and turn_decisions reports ~1 spurious red per run on an unchanged
+#     baseline. Still enforced by review discipline; see CLAUDE.md.
+#   - `poe schema-check` — it skips absent DB files, and a runner has no
+#     data/*.db, so it would report OK having compared nothing.
 name: CI
 
 on:
@@ -14,29 +13,27 @@ on:
   push:
     branches: [main]
 
-# A test job reads code and nothing else; the default token grants more.
+# This job reads code and nothing else; the default token grants more.
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Supersede pushes to a PR branch, but let every commit that lands on main
-  # keep its own run — a cancelled one would leave main with no green record.
+  # PR pushes only: a cancelled run on main would leave that commit with no
+  # green record.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: fmt + lint + mypy + tests
     runs-on: ubuntu-latest
-    # Not a guess at how long the job takes (~5 min cold): a hung job otherwise
-    # runs to GitHub's 6-hour default, which on this account's monthly Actions
-    # allowance is a fifth of the budget spent on one stuck run.
+    # Not sized to the job (2m06s cold). A hung one otherwise runs to GitHub's
+    # 360-minute default — a fifth of the monthly Actions allowance.
     timeout-minutes: 20
     steps:
-      # Both actions pinned by commit. Not because either tag is known to move —
-      # setup-uv v10.1.0 is an immutable release — but because a pin is only
-      # worth having if it holds for every action in the file, and a mutable
-      # major tag like actions/checkout@v7 is the one that can silently change.
+      # Pinned by commit, both. setup-uv v10.1.0 is an immutable release, but a
+      # pin is only worth having if it covers every action here, and a moving
+      # major tag like actions/checkout@v7 is the one that can change silently.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
@@ -45,20 +42,16 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      # --locked, NOT --frozen. Measured: with a dependency added to
-      # pyproject.toml and never locked, `uv sync --frozen` exits 0 and installs
-      # from the stale lockfile, while `uv sync --locked` exits 1 with "the
-      # lockfile needs to be updated". --frozen skips the freshness check; only
-      # --locked asserts it.
+      # --locked, NOT --frozen. Measured against a dependency added to
+      # pyproject.toml and never locked: --frozen exits 0 and installs from the
+      # stale lockfile; --locked exits 1. --frozen skips the freshness check.
       - name: Install workspace
         run: uv sync --locked
 
-      # --locked here too, for a different reason: a bare `uv run` re-locks and
-      # installs on the fly. Measured on the same stale tree — it pulled the
-      # unlocked dependency in, went green, and left an uncommitted uv.lock
-      # behind. That is a check reporting success on a tree nobody committed.
+      # --locked again, for a different reason: a bare `uv run` re-locks on the
+      # fly. On that same stale tree it installed the unlocked dependency, went
+      # green, and left an uncommitted uv.lock — success on a tree nobody has.
       #
-      # poe check is fmt + lint + mypy + pytest, the same task run by hand
-      # before a PR. Its pytest task excludes the eval markers, so no API key.
+      # poe check's pytest task excludes the eval markers, so no API key.
       - name: Run checks
         run: uv run --locked poe check
