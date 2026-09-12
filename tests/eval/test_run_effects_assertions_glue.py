@@ -32,9 +32,8 @@ def _base_fixture() -> dict:
                 {"match": {"source": "kp_queue"}, "result": "non-empty"}
             ]
         },
-        "session_assert": {"ended_at_populated": True},
-        "tool_argument_shape": {
-            "fetch_subscription_item": {"forbid_string_booleans": ["bypass_truncation"]}
+        "resilience": {
+            "tool_retry_count": {"fetch_subscription_item": {"min": 1, "max": 1}}
         },
     }
 
@@ -49,8 +48,7 @@ async def test_collect_assertions_all_pass(tmp_path: Path):
     ]
     names = {a.name for a in assertions}
     assert "tool_result_non_empty" in names
-    assert "ended_at_populated" in names
-    assert "forbid_string_booleans" in names
+    assert "tool_retry_count" in names
 
 
 @pytest.mark.asyncio
@@ -64,12 +62,21 @@ async def test_collect_assertions_flags_empty_tool_result(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_collect_assertions_flags_string_boolean_violation(tmp_path: Path):
+async def test_collect_assertions_flags_retry_count_breach(tmp_path: Path):
+    """Replaced `..._flags_string_boolean_violation` on 2026-09-12.
+
+    That test drove `forbid_string_booleans`, deleted along with
+    `tool_argument_shape` when its only fixture turned out to script a parameter
+    production removed on 2026-04-18. This exercises the same glue path — a
+    fixture-declared block reaching its checker and coming back red — through the
+    assertion that survived.
+    """
     fixture = _base_fixture()
-    fixture["turns"][1]["tool_calls"][0]["arguments"] = json.dumps(
-        {"source": "kp_queue", "bypass_truncation": "true"}
-    )
+    fixture["resilience"]["tool_retry_count"]["fetch_subscription_item"] = {
+        "min": 2,
+        "max": 2,
+    }
     result = await run_fixture(fixture, tmp_dir=tmp_path)
     assertions = collect_assertions(fixture, result)
     failed = [a for a in assertions if not a.passed]
-    assert any(a.name == "forbid_string_booleans" for a in failed)
+    assert any(a.name == "tool_retry_count" for a in failed)

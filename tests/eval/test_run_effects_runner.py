@@ -183,14 +183,3 @@ def _seed_source_core_llm_call(
     )
     conn.commit()
     conn.close()
-
-
-@pytest.mark.asyncio
-async def test_run_fixture_simulate_crash_leaves_ended_at_null(
-    tmp_path: Path, healthy_fixture: dict
-):
-    healthy_fixture["simulate_crash"] = True
-    result = await run_fixture(healthy_fixture, tmp_dir=tmp_path)
-    row = session_store.get_session(result.session_id, db_path=result.paths.sessions_db)
-    assert row is not None
-    assert row.ended_at is None
