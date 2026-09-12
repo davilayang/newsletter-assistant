@@ -158,8 +158,15 @@ def load_fixtures(fixtures_dir: Path | str | None = None) -> list[dict[str, Any]
     for yaml_file in sorted(base.glob("*.yaml")):
         loaded = yaml.safe_load(yaml_file.read_text()) or []
         for fixture in loaded:
-            _reject_unknown_assertion_keys(fixture, yaml_file)
-            fixtures.extend(_expand_cases(fixture))
+            # Validate the EXPANSION, not the base. A case override is merged in
+            # as top-level fixture keys, so a block indented one level short
+            # inside a case lands as a bogus top-level key — and checking only
+            # the base would never see it. Found that way on 2026-09-12: a
+            # misindented `ask_about_content` mock loaded clean and silently did
+            # not exist.
+            for expanded in _expand_cases(fixture):
+                _reject_unknown_assertion_keys(expanded, yaml_file)
+                fixtures.append(expanded)
     return fixtures
 
 

@@ -72,11 +72,26 @@
   expected_tools: []
   response_must_contain_any:
     # Topics the narrative's `Structure` prose names and the delivered unit did
-    # not reach. Taken from that prose verbatim, so the set cannot drift.
-    - "architecture"
-    - "onboarding"
+    # not reach. Taken from that prose, so the set cannot drift.
+    #
+    # STEMS, NOT WHOLE WORDS, and the first gate run is why. On 2026-09-12 both
+    # cases failed against a reply that named the remainder correctly — "Roman
+    # then described SpaceX's internal rollout … the team manually ONBOARDED
+    # roughly 200 to 300 early users" — because the list held `onboarding` and
+    # the speaker said `onboarded`. The match is a case-insensitive substring, so
+    # an inflection is a miss. That is the probe testing vocabulary rather than
+    # content, and it is the same failure mode the deleted
+    # `listing_boundary_signal_honesty` had in mirror image: that one widened an
+    # open set until anything passed, this one held a closed set so narrow that a
+    # correct answer failed.
+    #
+    # A stem keeps the set closed — each is still the prose's own word, minus an
+    # ending — while accepting the inflections a speaker actually uses.
+    - "architectur"    # architecture, architectural
+    - "onboard"        # onboarding, onboarded, onboard
+    - "distribut"      # distribution, distributed, distributing
     - "go-to-market"
-    - "distribution"
+    - "go to market"   # the same topic, unhyphenated, as it is often spoken
     - "culture"
     - "vision"
     # "values" and "design" are in that prose too and are deliberately left out:

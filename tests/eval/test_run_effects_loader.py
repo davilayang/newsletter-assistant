@@ -194,3 +194,26 @@ def test_a_fixture_may_name_the_policy_ids_it_guards(tmp_path: Path):
     )
     (fixture,) = load_fixtures(tmp_path)
     assert fixture["policy_ids"] == ["action.lookup_without_asking"]
+
+
+def test_a_case_declaring_an_unknown_key_is_rejected(tmp_path: Path):
+    """Cases are validated too, not just the base they override.
+
+    Found by hitting it: a `mock_tools` block indented one level short inside a
+    case became a top-level `ask_about_content` key instead. `load_fixtures`
+    validated the base fixture and never looked at the expansion, so the fixture
+    loaded clean and the mock silently did not exist — the exact silent-green
+    the key check was built to stop, entering through the door it did not watch.
+    """
+    (tmp_path / "c.yaml").write_text(
+        "- name: base\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'hi'\n"
+        "  cases:\n"
+        "    - name: typo\n"
+        "      ask_about_content:\n"
+        "        - match: {}\n"
+    )
+    with pytest.raises(ValueError, match="ask_about_content"):
+        load_fixtures(tmp_path)
