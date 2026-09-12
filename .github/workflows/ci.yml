@@ -33,23 +33,32 @@ jobs:
     # allowance is a fifth of the budget spent on one stuck run.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      # Both actions pinned by commit. Not because either tag is known to move —
+      # setup-uv v10.1.0 is an immutable release — but because a pin is only
+      # worth having if it holds for every action in the file, and a mutable
+      # major tag like actions/checkout@v7 is the one that can silently change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Third-party action pinned by commit, not tag: a tag can be repointed at
-      # new code by whoever owns the repo, and it would run with our token.
       - name: Install uv
         uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      # --frozen resolves nothing: it fails if uv.lock disagrees with the
-      # pyproject files, so a dependency edit that was never relocked is caught
-      # here rather than silently installing something else than ran locally.
+      # --locked, NOT --frozen. Measured: with a dependency added to
+      # pyproject.toml and never locked, `uv sync --frozen` exits 0 and installs
+      # from the stale lockfile, while `uv sync --locked` exits 1 with "the
+      # lockfile needs to be updated". --frozen skips the freshness check; only
+      # --locked asserts it.
       - name: Install workspace
-        run: uv sync --frozen
+        run: uv sync --locked
 
-      # fmt + lint + mypy + pytest, the same task run by hand before a PR.
-      # The pytest task excludes the eval markers, so no API key is needed.
+      # --locked here too, for a different reason: a bare `uv run` re-locks and
+      # installs on the fly. Measured on the same stale tree — it pulled the
+      # unlocked dependency in, went green, and left an uncommitted uv.lock
+      # behind. That is a check reporting success on a tree nobody committed.
+      #
+      # poe check is fmt + lint + mypy + pytest, the same task run by hand
+      # before a PR. Its pytest task excludes the eval markers, so no API key.
       - name: Run checks
-        run: uv run poe check
+        run: uv run --locked poe check
