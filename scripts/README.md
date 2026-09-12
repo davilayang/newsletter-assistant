@@ -47,13 +47,38 @@ Run each once on an existing DB; all are idempotent.
 
 | Script | Purpose |
 |---|---|
-| `reasoning_probe.py` | Replay one turn against the production prompt + tool schemas with `reasoning.summary` on, and print why the model routed it as it did. Needs `.env.eval`. |
+| `reasoning_replay.py` | Replay a **`turn_decisions` probe** by name and print why the model decided as it did. Builds the request from the probe's own scripted turns. |
+| `reasoning_probe.py` | Replay an **ad-hoc scenario** that has no probe — a production-session turn, a shape you suspect, a deleted fixture. Edit `SCENARIO` in the file. |
 
-Use it when a probe fails with "expected tool X, called none" and the reply
-alone doesn't explain the choice. The LiveKit Responses plugin never requests
-a reasoning summary and discards reasoning items from the stream, so this
-can't be a harness flag — the script calls the Responses API directly with the
-same prompt and tools. Edit `build_input()` to point at the turn in question.
+```bash
+set -a; source .env.eval; set +a
+uv run python scripts/reasoning_replay.py 5 save_cue__opens_the_note_door
+uv run python scripts/reasoning_probe.py 6
+```
+
+Reach for these when a probe fails and the reply alone doesn't explain the
+choice — "expected tool X, called none", or the right tool with a wrong
+argument.
+
+**Why a script and not a harness flag.** The reasoning summary only appears when
+the request carries `reasoning.summary`, and LiveKit's Responses plugin never
+asks for it and would discard it anyway: reasoning items arrive inside
+`response.completed`, are type-checked in `_handle_response_completed`, and are
+dropped — nothing reads `item.summary`. A `config/models.yaml` flag would buy
+billed summary tokens nothing can read. Both scripts call the Responses API
+directly with the same prompt and tools production uses, reading the live
+`MAIN_AGENT_PROMPT_LABEL` rather than pinning one.
+
+**Read a result as a sample, not a recording.** Reasoning from a past run is
+gone; these issue new generations. Measured 2026-09-12 across 45 replays, four
+of five known agent defects fire intermittently — between 1-in-5 and 2-in-4 — so
+a handful of clean samples means the branch is rare, not absent. Size the sample
+count accordingly.
+
+**One bias to know about.** A scripted assistant turn is not what the agent would
+have said. A generic scripted summary made one scenario call its tool every time
+where a summary that had enumerated the topic did not, so reconstructions that
+freeze the assistant turn look healthier than production.
 
 ## Scraping / dev utilities
 
