@@ -428,5 +428,5 @@ place is not left guessing:
 |---|---|
 | Probe naming (`<scenario>__<expected action>`), the assertion-verb table, the no-version-prefix rule | `merge_gates/turn_decisions/README.md` |
 | Fixture file naming | `merge_gates/turn_decisions/README.md` |
-| The one live sampling exception (`explicit_apply_ask__calls_start_apply_coaching`) | `merge_gates/turn_decisions/README.md` |
+| The one live sampling exception (`apply_ask__opens_the_coaching_door`) | `merge_gates/turn_decisions/README.md` |
 | `ground`/`reject` vs `grounded`/`refuse` — statement and answer are different units | `grader_validation/statement_faithfulness/README.md` |

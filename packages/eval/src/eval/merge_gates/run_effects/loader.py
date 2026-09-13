@@ -3,7 +3,9 @@
 Loads YAML files from `run_effects/fixtures/` and returns a flat list of
 fixture dicts. Schema is a superset of `turn_decisions` (see
 `run_effects/README.md` for the new keys: `mock_tools`,
-`session_assert`, `resilience`).
+`session_assert`, `resilience`, `cases` — the last expands one fixture
+into several via `_expand_cases`, each case overriding a subset of the
+base fixture's fields).
 
 `resolve_recorded_result(...)` reads the N-th `core_llm_calls.output` row
 for the given `caller_name` from the supplied `sessions.db`. Scope is

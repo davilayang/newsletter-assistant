@@ -323,8 +323,10 @@ def collect_assertions(
     Always runs: `tool_result_non_empty`, `all_tool_calls_mocked`.
 
     No assertion here covers a DB row the *agent* wrote: this gate mocks at
-    the tool boundary, so tool bodies never execute and never write. See
-    `assertions/db_writes.py` for where that coverage does live.
+    the tool boundary, so tool bodies never execute and never write. That
+    coverage belongs in unit tests calling the tool path directly, e.g.
+    `tests/agent/test_extract_content_topic_card.py`, which patches only
+    `core.llm` and asserts real `topic_attrs` rows land in a tmp SQLite.
 
     Opt-in per fixture (set via YAML keys):
 

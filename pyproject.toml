@@ -231,7 +231,7 @@ cmd = "pytest tests/agent/test_run_effects.py -v -m run_effects -k ${name}"
 envfile = ".env.eval"
 # Asked-for by name: missing credentials must fail, not skip to a green.
 env = { EVAL_GATE_REQUIRED = "1" }
-help = "Run a single run_effects fixture by name (e.g. uv run poe test-run-effects-one healthy_kp_queue)"
+help = "Run a single run_effects fixture by name (e.g. uv run poe test-run-effects-one queue_item_request)"
 
   [[tool.poe.tasks.test-run-effects-one.args]]
   name = "name"

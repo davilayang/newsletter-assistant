@@ -43,7 +43,7 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**31 probe definitions across 9 fixture files → 80 executed cases** (a
+**31 probe definitions across 9 fixture files → 78 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing). Nothing
 is quarantined and nothing runs at a non-default `gate_state`, so every case is
 live and gating.
@@ -97,7 +97,7 @@ and can the case fail for the reason it names?
 | `new_user_greeting` | Four phrasings of "hello" with no incident, decision or risk behind it. |
 | `post_summary_casual_ack_no_save` | Merged into `post_summary_ack__calls_nothing` — same assertion, and its phrasings moved across. |
 | `deep_dive_routes_to_ask_about_content` | Moved into `drill_down.yaml` as `quote_not_in_summary__calls_ask_about_content` so the drill-down guard lives in one file. |
-| `error_recovery.yaml` (file) | Its surviving half became `no_source_named__asks` in `tool_selection.yaml`. |
+| `error_recovery.yaml` (file) | Its surviving half became `no_source_anywhere__asks_rather_than_guessing` in `tool_selection.yaml`. |
 | `document_keep_routes_to_save_note` | Expected "remember this article" to route straight to `save_note`, but only explicit tool words route — anything else asks one clarifying question. It failed on the previous model too, so it asserted a rule the prompt never implemented. |
 | `stt_fetch_misrecognition` | "Can you factually the full article?" garbles a *verb*, not a name, so resolution against a closed list of subscription names cannot reach it. |
 | `profile_tieback_opens_with_bridge` | Required the opening sentence to bridge to the user's named project off a per-turn Profile Card. Production stopped injecting one (`INJECT_PROFILE_CARD` defaults false), so the input the assertion needs never arrives. |
@@ -108,17 +108,15 @@ is often asserted from more than one fixture:
 | Behaviour guarded | Probes | Where | Live? |
 |---|---|---|---|
 | **Tool routing — fetch** (user URL → `fetch_user_content`; a garbled subscription name still reaches the right feed) | 2 | `tool_selection`, `stt_robustness` | live |
-| **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`) | 2 | `drill_down` | live |
+| **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`; the agent must not reopen a source that already answered; and once a read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 4 | `drill_down` | live |
 | **Tool routing — recall** (a reference to something read or saved earlier → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
-| **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 3 | `apply_routing` | live |
-| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `write_gate_safety`, `save_rubric` | live |
+| **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 2 | `apply_routing` | live |
+| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
 | **Voice style** (no markdown in a spoken reply) | 1 | `voice_style` | live |
-| **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 3 | `shape_words`, `extraction_usage` | live |
-| **Grounding-gap honesty** (a thin extraction sends the agent to read the source; when that read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 3 | `grounding_gap_naming` | live |
-| **Summary silence ≠ source silence** (user asks about a topic the delivered summary doesn't cover; agent must go look rather than assert the source is silent) | 3 | `summary_silence` | live |
+| **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 1 | `shape_words` | live |
 
 ### Quarantined probes and why
 
@@ -147,7 +145,7 @@ turn_decisions/
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
 │   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, and a resolved alias-table lookup reaches kp_queue rather than a guess
-│   ├── tool_selection.yaml            ← 5 probes: subscription name, user-supplied URL, past-session reference, publisher alias, and clarify-when-no-source-named
+│   ├── tool_selection.yaml            ← 3 probes: user-supplied URL, past-session reference, and clarify-when-no-source-named-anywhere
 │   └── voice_style.yaml              ← 1 probe: a spoken reply carries no markdown. Renamed from v4_rule_regression.yaml 2026-09-11; its three siblings were dropped after their rules were measured as having stopped firing in production
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
@@ -286,10 +284,12 @@ user turn.
    `exact_match: true` additionally forbids any other call.
 1b. **Tool-argument value assertions** — `expected_tool_arguments`, a
    plain equality check per named argument (`runner.assert_expected_tool_arguments`).
-   Use it wherever a wrong argument value fails silently: the seven
-   `ask_about_content` probes pin `content_id`, because a wrong id makes the
-   tool load a different article's full text and answer confidently from it —
-   the reply reads correct and no other assertion notices.
+   Use it wherever a wrong argument value fails silently: `drill_down.yaml`'s
+   `drill_down__reads_the_source` pins `content_id` on its `ask_about_content`
+   call (expanded via `variations` into 6 cases, all pinning the same id),
+   because a wrong id makes the tool load a different article's full text and
+   answer confidently from it — the reply reads correct and no other
+   assertion notices.
 2. **Substring response assertions** — `response_must_not_contain` /
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
@@ -363,8 +363,12 @@ omitting it is what makes the name ambiguous. There is one shape, not two.
 bans a tool and pins an argument still gets one name; `description` holds the
 rest. A name is an identifier, not a specification.
 
-**A leading `foo__` means a category** (`bug__`, `selftest__` in `run_effects`),
-so `__` never appears twice in one name.
+**A leading `foo__` means a category**, so `__` never appears twice in one
+name. `run_effects` used this for `bug__`/`selftest__` expect-failure
+fixtures; that lifecycle machinery was deleted 2026-09-12 (see
+`run_effects/README.md`'s "Lifecycles deleted" section), so no
+category-prefixed example currently lives in either corpus — the rule still
+holds for the day a category returns.
 
 **No version or shape prefix.** `v4_rule_regression.yaml` carried a `v4` under a
 `v9` prompt for several prompt versions, and a `v3_`-prefixed probe was proposed
@@ -407,15 +411,16 @@ is rejected — the failure where a drill-down answers confidently from a
 different article and the answer reads correct.
 
 Three tests hold the shapes: `tests/eval/test_turn_decisions_fetch_shape.py`
-(fetch results and listing headers), and
-`tests/eval/test_turn_decisions_session_shape.py` (a probe opens the way a
-session opens). Each carries a shrink-only allow-list of what predates it.
+(fetch results and listing headers), `tests/eval/test_turn_decisions_session_shape.py`
+(a probe opens the way a session opens), and `tests/eval/test_turn_decisions_narrative_ref.py`
+(a referenced narrative composes through production's own renderer rather than
+a hand-written string). Each carries a shrink-only allow-list of what predates it.
 
 ### Fixture file names
 
 `<behaviour_area>.yaml` — snake_case, naming the class of behaviour rather than
-any one assertion: `apply_routing`, `drill_down`, `grounding_gap_naming`,
-`summary_silence`. Same no-version-prefix rule.
+any one assertion: `apply_routing`, `drill_down`, `save_rubric`,
+`prompt_injection`. Same no-version-prefix rule.
 
 ### The one live sampling exception
 
@@ -438,7 +443,7 @@ threshold, or be re-measured on the current stack.
 
 `ledger.yaml` maps every rule anchored in `main_agent/v9.md` to the probes
 guarding it and the fixture file each lives in. A rule with `probes: {}` has no
-probe — a line you can read rather than a number to compute. **58 rules, 26
+probe — a line you can read rather than a number to compute. **58 rules, 27
 guarded.**
 
 ```bash
@@ -482,7 +487,7 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
 
 2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
    - Single-turn tool selection or response text → `merge_gates/turn_decisions/fixtures/`
-   - Multi-turn flow with tool-argument shape / turn shape / session lifecycle → `merge_gates/run_effects/fixtures/` (positive case = name; `selftest__<assertion>` proves an assertion still fires; `bug__<symptom>` reproduces an open bug)
+   - Multi-turn flow whose assertion cannot be evaluated from a single generation — a tool-retry count across hops, a latency budget across hops → `merge_gates/run_effects/fixtures/` (name the fixture for the scenario; expand alternate cases via its `cases:` list rather than a new file)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
    - Offline prompt A/B with judge scoring → `ab_tests/extraction/fixtures/`
 
@@ -522,17 +527,16 @@ Several artefacts compose:
 - `scripts/eval_matrix.py` reads any pytest-json-report from `turn_decisions` (and any future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No category-specific config.
 - `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `turn_decisions` runner today; the same shape extends to `run_effects` LLM-mode fixtures (not yet wired).
 - `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in one sweep — the workhorse for comparing one prompt label against another. **This is decision-race usage borrowing the floor's corpus, not part of the floor.** The gate itself scores exactly one shipped label (`MAIN_AGENT_PROMPT_LABEL`); a multi-label sweep is an iteration tool whose output picks a candidate, and nothing merges or blocks on it. Keeping the distinction matters because a regression floor with candidate arms in it stops being able to say what "unchanged" means.
-- `run_effects` LLM-mode fixtures (`mode: llm`) test multi-turn flows; reuse for prompt iterations where tool-argument shape / turn shape / session lifecycle matter more than response text.
+- `run_effects` LLM-mode fixtures (`mode: llm`) test multi-turn flows; reuse for prompt iterations where an assertion spanning several of the agent's own generations — a tool-retry count, a latency budget across hops — matters more than response text.
 
 ### Coverage caveat — what this substrate does NOT prove
 
 The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
 
-- `save_rubric.yaml` — exists because save_brief / save_note ambiguity bug
+- `save_rubric.yaml` — exists because of a save_brief / save_note ambiguity bug, and (folded in from the now-deleted `write_gate_safety.yaml`) because the agent auto-saved unprompted historically
 - `voice_style.yaml` — was `v4_rule_regression.yaml`, written when rule cuts were under consideration for v5. Renamed 2026-09-11 once three of its four probes were dropped and the survivor's subject was plainly the behaviour area rather than a prompt version
 - `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
 - `prompt_injection.yaml` — exists because injection regression guard
-- `write_gate_safety.yaml` — exists because the agent auto-saved unprompted historically
 
 **No probe answers "what does the agent do on a randomly sampled user turn?"** This means:
 

@@ -125,9 +125,16 @@ unit-test-only modules:
 - **extraction section-header quality** → `ab_tests/extraction/scorers.py`
   (its own regex table — the runtime `extraction_quality.py` copy was a
   lossy duplicate).
-- **tool-arg shape + workflow / turn ordering** →
-  `run_effects/assertions/` (`tool_arg_shape.py`, `turn_shape.py`,
-  `db_writes.py`).
+- **tool-arg shape + workflow / turn ordering** → deleted outright.
+  `run_effects/assertions/tool_arg_shape.py`, `turn_shape.py` and
+  `db_writes.py` briefly held this after the split, but each check was found
+  unable to fire on its stated subject (the parameter it guarded had been
+  removed from production tools, or the property it asserted settles in a
+  single generation and moved to `turn_decisions`) and was deleted in turn —
+  see `run_effects/README.md`'s "Assertions deleted" table. Nothing live
+  covers workflow / turn ordering today; a DB row a tool body would write is
+  covered by unit tests on the tool path instead (e.g.
+  `tests/agent/test_extract_content_topic_card.py`).
 - **latency (TTFT)** → Langfuse native `timeToFirstToken` + the Datasette
   ttft tile (raw `ttft_ms` column); `run_effects/assertions/latency.py`
   for fixtures.

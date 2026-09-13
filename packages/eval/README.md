@@ -52,7 +52,7 @@ uv run poe test-turn-decisions-one stt                                        # 
 
 # run_effects — pre-merge harness (replay-mode fixtures need no API key)
 uv run poe test-run-effects                                            # all fixtures
-uv run poe test-run-effects-one truncation_clean_retry                 # filter by name
+uv run poe test-run-effects-one queue_item_request                     # filter by name
 
 # answer_faithfulness — regression floor for the shipped ask_about_content answer shape
 uv run poe test-answer-faithfulness
@@ -162,10 +162,11 @@ packages/eval/
 │   │       ├── fixtures/verifier_golden.yaml
 │   │       └── schema.py, runner.py, lexical_baseline.py, README.md
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
+│   │   ├── ledger.py, ledger.yaml     ← generated probe-to-rule ledger, spans both surfaces below (turn_decisions/ + run_effects/)
 │   │   ├── run_effects/             ← full-agent harness
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML fixtures (9 positive + 1 selftest__ + 1 bug__)
-│   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes (session lifecycle) / turn_shape / latency / resilience / grounding
+│   │   │   ├── fixtures/              ← 1 YAML file (queue_item_request.yaml), 4 cases via its `cases:` list (none `selftest__`/`bug__` currently)
+│   │   │   ├── assertions/            ← content.py, latency.py, resilience.py (tool_arg_shape.py, turn_shape.py, db_writes.py and grounding.py were deleted 2026-09-12 when the corpus was cut to what only this surface can measure — that coverage moved to unit tests on the tool path, or was dropped; see run_effects/README.md)
 │   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
 │   │   ├── answer_faithfulness/       ← shipped answer-shape floor
 │   │   │   ├── README.md
@@ -173,7 +174,7 @@ packages/eval/
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
 │   │   ├── turn_decisions/                 ← LLM-direct probes
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML probes (13 files)
+│   │   │   ├── fixtures/              ← YAML probes (9 files)
 │   │   │   └── helpers.py, loader.py, runner.py
 │   ├── session_replays/               ← forensics: replay substrate
 │   │   ├── README.md
