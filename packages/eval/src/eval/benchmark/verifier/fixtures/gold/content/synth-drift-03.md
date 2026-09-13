@@ -1,0 +1,1 @@
+Early experiments suggest the caching technique may reduce tail latency in some workloads, particularly read-heavy ones. The write-up stresses these are preliminary numbers from a single machine and that results varied across configurations.

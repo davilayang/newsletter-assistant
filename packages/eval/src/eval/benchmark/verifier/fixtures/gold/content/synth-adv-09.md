@@ -1,0 +1,1 @@
+The MLOps piece describes a pipeline: ingest raw data, validate schema, engineer features, train, evaluate against a holdout, and promote to a registry if gates pass. The author stresses that the pipeline should be reproducible and that every model version needs a provenance trail back to the data that produced it.

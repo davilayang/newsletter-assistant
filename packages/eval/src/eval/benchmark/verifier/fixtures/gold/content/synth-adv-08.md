@@ -1,0 +1,1 @@
+The essay on LLM reasoning argues that chain-of-thought prompting works because it lets the model externalise intermediate steps, turning a single hard prediction into a sequence of easier ones. The author discusses when step-by-step helps and when it just adds latency, and warns that a fluent chain can still reach a wrong answer.

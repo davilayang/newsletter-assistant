@@ -1,0 +1,1 @@
+Embeddings map text into a continuous space where semantic similarity becomes geometric closeness. The author explains that good embeddings cluster paraphrases together and separate unrelated content, and that the same model must embed both the corpus and the query for distances to mean anything. The piece is conceptual, focused on why embedding space works.

@@ -1,0 +1,1 @@
+Multi-agent systems decompose a task across specialised agents that pass messages. The author explains orchestration patterns — a planner that routes subtasks, workers that execute, and a critic that checks results — and warns that naive multi-agent setups add latency and coordination bugs without clear role boundaries.
