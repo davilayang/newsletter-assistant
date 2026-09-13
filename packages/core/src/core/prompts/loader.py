@@ -92,11 +92,9 @@ def get_prompt(family: str, label: str) -> str:
     meta-label, so the simpler design is "no cache."
     """
     resolved = _resolve_label(family, label)
-    # Eligibility is decided by `discover_labels`, not by the file existing.
-    # Building the path from the label alone would load anything sitting in the
-    # family directory — so a document filed beside the prompts becomes loadable
-    # by name, and the family's label env var pointed at it would send that
-    # document to the model as the whole system prompt.
+    # Not `path.exists()`: any file in the family directory would then be
+    # loadable by name, so a doc filed beside the prompts could be sent to the
+    # model as the whole system prompt.
     if resolved not in discover_labels(family):
         path = _PROMPTS_DIR / family / f"{resolved}.md"
         raise KeyError(
@@ -111,12 +109,9 @@ def get_prompt(family: str, label: str) -> str:
 def discover_labels(family: str) -> tuple[str, ...]:
     """All real `<label>.md` files in this family, sorted lexicographically.
 
-    ALL-CAPS stems are skipped: they are this repo's convention for
-    documentation (`README`, `WORKBOOK`, `STYLEGUIDE`), and a doc filed beside
-    the prompts would otherwise become selectable — setting the family's label
-    env var to it would send that document to the model as the whole system
-    prompt. Version labels (`v9`, `v4-no-policy`, `coach_v1`) are never
-    ALL-CAPS.
+    ALL-CAPS stems are documentation (`README`, `WORKBOOK`), not labels, and
+    `get_prompt` refuses anything absent here. Version labels (`v9`,
+    `v4-no-policy`, `coach_v1`) are never ALL-CAPS, so the two cannot collide.
     """
     return tuple(
         sorted(

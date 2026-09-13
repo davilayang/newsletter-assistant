@@ -97,9 +97,8 @@ async def extract_via_service(
             problem = response.json()
         except ValueError:
             problem = {}
-        # A gateway between NA and kp can answer with a bare JSON string or a
-        # list; kp's own problem+json is always an object. Narrow here so the
-        # error route cannot itself raise.
+        # kp's problem+json is always an object; a gateway in between may not
+        # be. The error route must not itself raise.
         if not isinstance(problem, dict):
             problem = {}
         title = problem.get("title") or f"HTTP {response.status_code}"
@@ -115,10 +114,8 @@ async def extract_via_service(
 def _malformed(what: str) -> ExtractionUnavailable:
     """A 200 that does not carry the documented envelope.
 
-    It leaves by the same door as a timeout because the caller treats that door
-    as "extraction produced nothing usable" and falls back to speaking the raw
-    article. Anything else escaping aborts a live voice turn instead, losing
-    content already fetched.
+    Same door as a timeout: the caller catches `ExtractionUnavailable` and falls
+    back to the raw article. Anything else aborts a live voice turn.
     """
     return ExtractionUnavailable(f"malformed /v1/extract envelope: {what}")
 
@@ -126,10 +123,8 @@ def _malformed(what: str) -> ExtractionUnavailable:
 def _entries(payload: dict[str, Any], key: str) -> list[dict[str, Any]]:
     """One list-of-objects field of the envelope, or a refusal naming it.
 
-    Checked rather than coerced: a wrong type here parses cleanly and surfaces
-    a layer or two later — a scalar `calls` reaches the telemetry writer's
-    `for call in ...`, past every fallback — so the boundary that knows the
-    shape is the only place the error is still attributable.
+    Checked, not coerced: a wrong type parses cleanly and fails later past every
+    fallback — a scalar `calls` reaches the telemetry writer's `for call in ...`.
     """
     value = payload.get(key) or []
     if not isinstance(value, list):
@@ -145,8 +140,8 @@ def _entries(payload: dict[str, Any], key: str) -> list[dict[str, Any]]:
 def _parse_envelope(payload: Any) -> ExtractResult:
     """The documented envelope, indexed the way the agent consumes it.
 
-    Every check is one named wire condition, so a defect in this repo's own code
-    still raises loudly instead of being read as a bad reply from kp.
+    One named wire condition per check, so a local defect still raises loudly
+    rather than reading as a bad reply from kp.
     """
     if not isinstance(payload, dict):
         raise _malformed(f"body is a {type(payload).__name__}, expected an object")

@@ -47,21 +47,21 @@ Versioned markdown prompts shared across the OS. Five families today:
   read them before editing it.
   Set `MAIN_AGENT_PROMPT_LABEL=v8` to A/B the previous behaviour. Override via
   `MAIN_AGENT_PROMPT_LABEL`.
-- **`extraction/`** — three focused sub-agent prompts used by the
-  three-call extraction shape in `services/agent/src/agent/tools/_common.py`:
-  `narrative_v1.md` produces the markdown sections returned to the voice agent
-  as the tool result (sequential call 1); `topic_card_v1.md` produces a
-  `TopicCard` pydantic instance via `core.llm.call_structured` (parallel call
-  2, persisted to `corpus.topic_attrs`); `followups_v1.md` produces a
-  `Followups` instance (parallel call 3, published as chip suggestions to the
-  frontend). Each call has its own `Settings` field:
-  `extraction_narrative_prompt_label` / `extraction_topic_card_prompt_label` /
-  `extraction_followups_prompt_label` (defaults `narrative_v1` / `topic_card_v1`
-  / `followups_v1`). The `"current"` meta-label for this family resolves to
-  `extraction_narrative_prompt_label` only (the load-bearing tool-result call).
-  Historical single-call prompts (`v0_legacy`–`v5`) are retained for offline
-  A/B. Also consumed by `packages/eval/src/eval/ab_tests/extraction/` for
-  offline A/B prompt-iteration.
+- **`extraction/`** — historical prompts for the three-call extraction shape
+  (`narrative_v1.md`, `topic_card_v1.md`, `followups_v1.md`) this repo used to
+  run itself. Extraction now happens inside knowledge-pipeline's
+  `POST /v1/extract` service, which owns and picks its own prompts;
+  `services/agent/src/agent/tools/_common.py` calls `get_prompt` zero times.
+  The only remaining reader is `packages/eval/src/eval/ab_tests/extraction/`,
+  which loads these files for offline A/B prompt-iteration against the old
+  shape. `extraction_topic_card_prompt_label` still has one live read outside
+  eval — `_common.py` stamps it onto `generator_version` when persisting a
+  Topic Card — but that only records a label name, it does not load or run
+  the file. `Settings` fields: `extraction_narrative_prompt_label` /
+  `extraction_topic_card_prompt_label` / `extraction_followups_prompt_label`
+  (defaults `narrative_v1` / `topic_card_v1` / `followups_v1`). The
+  `"current"` meta-label for this family resolves to
+  `extraction_narrative_prompt_label` only.
 - **`session_summary/`** — the post-session summariser prompt that produces
   the 5-8 sentence recap stored on `sessions.summary`. Consumed by
   `services/agent/src/agent/memory/summarize.py` at module import. No
@@ -197,6 +197,13 @@ The loader doesn't cache: every call re-reads `settings` (so test
 monkeypatching is observed immediately) and re-opens the file (each
 ~5KB read is invisible at the call rates this surface sees — agent
 loads once at import, eval harness loads tens of times per run).
+
+`get_prompt` refuses any label `discover_labels` does not return — a file
+existing on disk is not enough. This is what stops a label env var pointed
+at an ALL-CAPS documentation file (e.g. `MAIN_AGENT_PROMPT_LABEL=WORKBOOK`)
+from being loaded and sent to the model as its entire system prompt; the
+`KeyError` names whether the label has no file at all or is a file that
+`discover_labels` filtered out.
 
 ## Adding a new version
 

@@ -63,7 +63,7 @@ services/agent/
 │   │   ├── knowledge.py               ← save_note, save_brief, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
 │   │   ├── coaching.py                ← start_apply_coaching (single door into ArticulationCoachTask)
-│   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted, wrap_extraction)
+│   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted); the `<extraction>` boundary join (`wrap_extraction`, `format_tool_result`) lives in `core.extraction_format` and is imported here, not defined here
 │   └── evaluators/
 │       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
 │       (all versioned prompt families — `main_agent`, `extraction`,

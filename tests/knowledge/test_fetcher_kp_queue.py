@@ -842,13 +842,12 @@ def test_a_narrative_that_is_not_an_object_renders_to_nothing() -> None:
     """`render_narrative_sections` is reached by two callers, and only one of
     them narrows the type first.
 
-    The queue.db reader checks `isinstance(sections, dict)` before calling —
-    because kp used to store the narrative as a markdown string, so the old
-    shape is a real value that still arrives. The extraction-service caller
-    (`extract_content` in `services/agent/src/agent/tools/_common.py`) passes
-    kp's payload straight through. Both must degrade to "" — which the caller
-    reads as no narrative and falls back to the raw article — rather than
-    raising `AttributeError` out of a voice turn.
+    kp stored the narrative as a markdown string before it stored json, so the
+    old shape is a value that still arrives, and neither caller narrows first:
+    the queue.db reader passes `json.loads` output, and `extract_content`
+    (`services/agent/src/agent/tools/_common.py`) passes kp's HTTP payload
+    straight through. Both must degrade to "" — read as no narrative, falling
+    back to the raw article — rather than raising out of a voice turn.
     """
     from knowledge.fetcher.kp_queue import render_narrative_sections
 

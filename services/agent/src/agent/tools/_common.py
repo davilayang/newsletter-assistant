@@ -274,9 +274,8 @@ def _record_extraction_calls(
     }
     for call in result.calls:
         try:
-            # Inside the guard: the record is knowledge-pipeline's shape, so a
-            # key renamed there would otherwise raise after the extraction has
-            # already succeeded — costing the user a narrative that exists.
+            # Inside the guard: a key renamed in kp would otherwise raise
+            # after the extraction succeeded, losing a narrative that exists.
             task = call["task"]
             sink(
                 session_id=session_id,
@@ -297,9 +296,8 @@ def _record_extraction_calls(
             )
         except Exception:
             # Telemetry must never take down a voice turn.
-            # `%r` of the record rather than a field of it: reaching into a
-            # record that just failed to be read is how a handler on a
-            # never-take-down-the-turn path raises in its turn.
+            # `%r` of the whole record: reaching into one that just failed to
+            # be read is how this handler would raise in its turn.
             logger.warning("failed to record core_llm_call for %r", call, exc_info=True)
 
 

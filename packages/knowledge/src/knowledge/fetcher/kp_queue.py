@@ -260,10 +260,9 @@ def render_narrative_sections(sections: object) -> str:
     queue.db, or returned live by the extraction service. Returns "" rather than
     partial prose: the agent would read a gap without being able to say so.
 
-    Takes `Any` rather than `dict` because neither caller can promise a dict:
-    one reads a sqlite value, the other a field of an HTTP body this repo
-    deliberately does not validate. kp stored this section as a markdown string
-    before it stored json, so the wrong type is a shape that really arrives.
+    Takes `object` because neither caller can promise a dict — one reads a
+    sqlite value, the other an unvalidated HTTP body. kp stored this section as
+    markdown before json, so the wrong type really arrives.
     """
     if not isinstance(sections, dict):
         logger.warning(
