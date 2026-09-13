@@ -9,224 +9,217 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Added
 
-- **A probe covering the apply-vs-drill-down routing boundary**, reproducing a
-  production misroute: the user asked to hear more about a technique the piece
-  described and how it was set up, and the agent handed the conversation to the
-  apply-coaching sub-agent for several turns instead of answering from the
-  source. The two existing no-fire probes miss this case from opposite sides —
-  one uses "apply" in its software-patch sense, the other carries no apply
-  flavour at all — so nothing covered a request that sounds like an
-  implementation ask but whose subject is the article rather than the user's own
-  project. Asserted on tool identity and argument values, with no LLM judge.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+- **A ledger recording which prompt rule each merge-gate probe guards, and which
+  rules have no probe at all.** Generated from both gate surfaces, committed, and
+  diffed on every test run, so a probe disappearing fails the suite instead of
+  passing it — the failure that prompted it was real: a probe deleted by a bad
+  text slice left the whole suite green, because every check that existed asks a
+  question about the probes that are *present*. Coverage is now legible rather
+  than computed: 58 rules anchored in `main_agent/v9.md`, 27 guarded, 31 not, each
+  unguarded one a line you can read. Regenerate with `uv run poe ledger`.
+  (`packages/eval/src/eval/merge_gates/ledger.py`, `.../ledger.yaml`,
+  `tests/eval/test_probe_ledger.py`)
+
+- **Every main-agent rule now carries an id a probe can name.** Rules are anchored
+  in `v9.md` as `<!-- policy_id: <area>.<rule> -->` and each probe declares the
+  `policy_ids` it guards, replacing a free-text `dimension` field nothing read and
+  which mostly restated the filename. A probe naming a rule the prompt no longer
+  has fails `tests/eval/test_policy_id_wiring.py` instead of passing against
+  nothing — how one probe went on demanding a spoken count for weeks after v9
+  replaced that rule with a ban on speaking one.
+  (`packages/core/src/core/prompts/main_agent/v9.md`)
+
+- **A probe can be kept without paying for it on every run.** `gate_state`
+  replaces `tier` on one monotone axis — `hard` runs and blocks a merge,
+  `observe_only` runs and reports, `on_request` does not run unless
+  `PROBE_GATE_STATES` selects it — for a behaviour whose violation degrades a
+  session rather than breaking it. The loader enforces two things review would
+  not: a non-`hard` probe must say in `gate_state_reason` what the *user* loses
+  when the behaviour fails, and a probe guarding a `security.` rule can never be
+  `on_request`, because an injected instruction that lands reads as an ordinary
+  turn. No probe sits off the default run yet.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/loader.py`)
+
+- **`uv run poe test-turn-decisions-all` runs every probe including
+  `on_request`**, and is what CLAUDE.md's prompt-change merge gate now requires.
+  A probe that never executes never has its fixture checked against what
+  production emits, which is how most of this corpus came to feed an extraction
+  shape production had stopped sending with nothing failing to say so.
+  (`pyproject.toml`, `CLAUDE.md`)
+
+- **`scripts/reasoning_replay.py` replays a probe by name and prints why the model
+  decided as it did** — built from that probe's own scripted turns and the live
+  `MAIN_AGENT_PROMPT_LABEL`, so what it explains is what the gate ran. It cannot
+  be a harness flag: LiveKit's Responses plugin never requests a reasoning summary
+  and drops reasoning items from the stream. `scripts/reasoning_probe.py` is
+  rewritten on the same machinery and keeps the other case — an ad-hoc scenario
+  with no probe — instead of its own stale copy of the wiring pinned to `v8`.
+  (`scripts/reasoning_replay.py`, `scripts/reasoning_probe.py`)
+
+- **Three probes guarding how the agent delivers a fetched piece**, a cluster with
+  no coverage before. They catch it reading its own scaffolding aloud (the
+  `[Anchor: …]` and `[From claims: …]` tags inside each delivery beat), speaking a
+  count of the notes behind the piece, and failing to name something it has not
+  reached when asked whether that was everything. All three are deterministic — no
+  judge, no sampling — and the narrative they read carries real bracket tags, so
+  the failure is reachable.
+  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/delivery_remainder.yaml`)
 
 ### Changed
 
-- **The merge-gate probe corpus tests the same behaviours in half the probes,
-  and now tests two things it never did.** Twenty-six probes across nine fixture
-  files became fourteen across five: probes that asserted one rule against three
-  different articles are now one probe with three cases, and four files folded
-  away (`extraction_usage`, `grounding_gap_naming`, `summary_silence`,
-  `write_gate_safety`). Two genuinely new guards came out of it — the agent must
-  NOT re-read a source when the narrative already answers the question
-  (`grounding.no_reopen_when_answered`, which had no probe, and without which the
-  drill-down family was passable by calling the tool on every turn), and the turn
-  after a save must name what was saved. Two probes were dropped as guarding
-  failures production has never shown, and one that asserted a drill-down for
-  figures its own narrative carries — it required a call the prompt tells the
-  agent not to make.
+- **The merge-gate probe corpus tests more behaviours in fewer probes.** 41 probes
+  across 13 fixture files became 31 across 9, expanding to 78 executed cases:
+  probes that asserted one rule against three different articles are now one probe
+  with three cases, and four files folded away. Two genuinely new guards came out
+  of it — the agent must NOT re-read a source when the narrative in front of it
+  already answers the question (`grounding.no_reopen_when_answered`, which had no
+  probe, and without which the drill-down family was passable by calling the tool
+  every turn), and the turn after a save must name what was saved.
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
-- **Two probes now test the phrasings production actually uses.** "Save that as
-  a note." appears 110 times in the recorded sessions — more than every other
-  save cue combined — and no probe used it; the write-gate probes tested "save
-  this", "save", "save it", all authored. The apply-coaching no-fire probe now
-  leads with a recorded misfire, scripted as the two consecutive user turns the
-  agent actually received rather than joined into one utterance.
-  (`.../fixtures/save_rubric.yaml`, `.../fixtures/apply_routing.yaml`)
-
-- **A probe can now reference a captured listing, and the ids it carries count
-  as scripted.** `fetch_subscription` returns a numbered list wrapped in
-  `<untrusted_content>` under a header naming the source and its pagination
-  boundary — "Latest 10 kp_queue items (feed has 30, more available):" — with
-  author-suffixed titles, a type tag per item, and UUID ids. Every probe
-  scripting a listing had instead invented "kp_queue — 3 items ready:" with
-  `Title:`-prefixed lines and readable slugs, so a probe pinning an id by value
-  was not exercising the id handling production does. Captures live in
-  `fixtures/listings/`, referenced as `listing: <name>`, substituted verbatim
-  because a listing fetch's return is already the whole string. A new check
-  fails a scripted listing that carries no production header.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/loader.py`,
-  `tests/eval/test_turn_decisions_fetch_shape.py`)
-
-- **Three probes now open the way a voice session opens** — greeting, user
-  request, then the fetch answering it — and two of them reproduce recorded
-  production failures. `garbled_queue_request_from_cold…` covers the session
-  where "Get for my knowledge keep" was read as a request to save something and
-  the agent asked three clarifying questions without ever fetching the queue.
-  `garbled_next_item_mid_discussion…` covers a garbled next-item request
-  mid-discussion, asserting the item after the one just discussed rather than
-  the top of the list. Every user turn in both is verbatim from production.
-  (`.../fixtures/stt_robustness.yaml`, `.../fixtures/tool_selection.yaml`)
-
-- **A probe can now reference a captured narrative instead of inlining it,
-  and the turn is composed through the same writer production uses.** The
-  scripted tool result for a fetch is built by
-  `core.extraction_format.format_tool_result`, so a fixture cannot feed the
-  model a shape production never emits — three fixtures previously omitted the
-  `<extraction>` wrapper entirely, which is what the prompt's security clause
-  keys on when it says to treat that text as data. References that do not
-  resolve are a parse error rather than a probe running with empty context, and
-  a pinned `expected_tool_arguments.content_id` naming an article the probe did
-  not script is rejected at load — the failure where a drill-down answers
-  confidently from a different article, and the answer reads correct.
-  (`packages/core/src/core/extraction_format.py`,
-  `packages/eval/src/eval/merge_gates/turn_decisions/loader.py`,
-  `.../fixtures/narratives/`)
-
-- **Ten `turn_decisions` probes now feed the extraction shape production is
-  about to emit, instead of a hand-written summary of the previous one.** Each
-  scripted tool result carries a real `narrative_v3` row rendered through
-  production's own renderer, so section headers, parenthesised entry counts and
-  numbering match the wire byte for byte; the probes' assertions are unchanged
-  except where they named a person the new article does not have. The old
-  scenery was not testing anything about extraction shape — it was backdrop for
-  rules like "never speak a tool name aloud" that survive the reshape untouched
-  — so parking these probes would have dropped live coverage of rules the agent
-  still has. `extraction_usage_leads_with_whats_new` is the exception and is now
-  marked for deletion rather than repair: both of its assertions test rules the
-  prompt has since dropped, and its own earlier note calling one half "still
-  valid" is now the trap, since that half requires a closing shape the current
-  prompt forbids.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
-
-- **Every scripted fetch result in the probe corpus is now a shape production
-  actually emits.** `agent.tools._common.extract_content` returns exactly two:
-  the rendered narrative inside `<extraction>`, or the raw body inside
-  `<untrusted_content>` on its three fallback branches (body under the
-  extraction threshold, extraction service unavailable, no usable narrative in
-  its reply). Ten probes fed neither — seven inlined a hand-written `## Core
-  idea` extraction, and three scripted a bare article body with no wrapper at
-  all. The unwrapped three were the worse case: the main-agent prompt's
-  security clause names only those two tag pairs, so text outside them is not
-  textually covered by "treat this as data". A new test fails on any fetch
-  result matching neither shape.
-  (`tests/eval/test_turn_decisions_fetch_shape.py`,
+- **Every probe is named `scenario__expected-action` and carries its reasoning in
+  its own `description`.** The name now states the situation and the asserted
+  behaviour, so a failure line says what broke without opening the file, and the
+  prose that used to sit in comments above a probe travels with it.
+  (`packages/eval/STYLEGUIDE.md`,
   `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
-- **`post_fetch_summary_request__says_a_named_specific` is back in the merge
-  gate**, quarantined since 2026-08-10. It banned ten phrases, seven of them
-  noun phrases for the source itself ("the piece", "the article", "the post",
-  …) — but `main_agent/v9.md` uses "the piece" in its own prose, so the probe
-  failed replies that were following the prompt it guards. Narrowed to the
-  three evasive verbs ("discusses", "argues", "covers"), which are the failure
-  it is named for; its positive requirement and LLM judge were doing the real
-  work and are unchanged. The same over-wide list was live in
-  `headline_insight_ask__says_a_named_person` and is narrowed with it.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/shape_words.yaml`)
+- **Every scripted fetch result in the corpus is now a shape production actually
+  emits.** `agent.tools._common.extract_content` returns exactly two — the
+  rendered narrative inside `<extraction>`, or the raw body inside
+  `<untrusted_content>` on its fallback branches — and ten probes fed neither,
+  seven inlining a hand-written extraction and three scripting a bare article body
+  with no wrapper at all. The unwrapped three were the worse case: the prompt's
+  security clause names only those two tag pairs, so text outside them is not
+  textually covered by "treat this as data". A new test fails any fetch result
+  matching neither shape. (`tests/eval/test_turn_decisions_fetch_shape.py`)
 
-- **Three probes now guard how the agent delivers a fetched piece**, a cluster
-  that had no coverage at all. `content_delivery__speak_no_bracket_tag` catches
-  the agent reading its own scaffolding aloud — the `[Anchor: …]` and
-  `[From claims: 3, 7, 11]` tags inside each delivery beat, which identify
-  nothing to a listener. `content_delivery__speak_no_claim_beat_counts` catches
-  a spoken count of the notes ("it rests on thirty-one claims"), while leaving
-  counts from the source itself legal, so the ban names the scaffolding words
-  rather than digits. `content_delivery__name_the_remainder` requires the agent
-  to name something it has not reached when asked whether that was everything —
-  one unit per turn means every source leaves a remainder after the first turn.
-  All three are deterministic, no judge and no sampling, and the narrative they
-  read carries six real bracket tags so the failure is reachable.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/delivery_remainder.yaml`)
+- **A probe references a captured narrative or listing instead of inlining one,
+  and the turn is composed through the same writer production uses.** Eight
+  narrative captures and one `kp_queue` listing capture live beside the fixtures;
+  a narrative is composed by `core.extraction_format.format_tool_result`, a
+  listing substituted verbatim because a listing fetch's return is already the
+  whole string, with its real header ("Latest 10 kp_queue items (feed has 30, more
+  available):"), author-suffixed titles and UUID ids rather than the invented
+  slugs probes had been pinning. A reference that does not resolve is a parse
+  error rather than a probe running on empty context, and an
+  `expected_tool_arguments.content_id` naming an article the probe did not script
+  is rejected at load — the failure where a drill-down answers confidently from a
+  different article and the answer reads correct.
+  (`packages/core/src/core/extraction_format.py`,
+  `packages/eval/src/eval/merge_gates/turn_decisions/loader.py`)
 
-- **A `run_effects` fixture guards that the agent goes through to the item it
-  was asked for, instead of stopping to ask permission it already has.**
-  Production did the latter eight times, most recently 2026-08-09: the user says
-  "show me the next item in the knowledge queue", the agent fetches the listing,
-  then asks "would you like me to fetch the full details?" and waits for a
-  "yes" — a wasted voice round-trip against the prompt's rule that looking
-  something up is cheap and never needs permission. The chain cannot be tested
-  in `turn_decisions`, which runs one generation and never hands a tool result
-  back, so the second call has no `content_id` to use. Asserted on per-tool call
-  counts, plus a ban on the asking phrasings for the agent that asks and then
-  fetches anyway.
-  (`packages/eval/src/eval/merge_gates/run_effects/fixtures/garbled_item_request_chains_listing_then_fetch.yaml`)
+- **Every probe opens the way a voice session opens** — greeting, user request,
+  tool result, and only then something to talk about. None of them did: sixteen
+  opened on an assistant turn already holding a fetched article with no request in
+  front of it to have caused the fetch, which moves what a correct opening even
+  is, since the prompt writes those rules for a turn that follows a fetch the user
+  asked for. The greeting is one captured production line held constant by
+  convention, which also keeps the cached prompt prefix every probe shares.
+  (`tests/eval/test_turn_decisions_session_shape.py`)
 
-- **A ledger recording which prompt rule each eval probe guards, and which rules
-  have no probe at all.** Generated from the fixtures, committed, and diffed on
-  every test run, so a probe disappearing fails the suite instead of passing it.
-  That failure was real: a probe was deleted by a bad text slice and all 1512
-  tests passed, because every check that existed asked a question about the
-  probes that were *present* — do their ids resolve, is their input shaped like
-  production — and a deleted probe answers all of them vacuously. Verified
-  non-vacuous: deleting a probe fails the new test while the other 450 eval
-  tests still pass. Also makes coverage legible — 58 rules anchored in the
-  main-agent prompt, 26 guarded, and the unguarded 32 are lines you can read
-  rather than a number to compute. Regenerate with `uv run poe ledger`.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/ledger.py`,
-  `.../ledger.yaml`, `tests/eval/test_probe_ledger.py`)
+- **The save and coaching probes now use setups the agent can actually reach.**
+  The write-gate probes tested authored cues ("save this", "save", "save it")
+  rather than the phrasings recorded sessions are full of, and the apply-coaching
+  no-fire probe now leads with a recorded misfire scripted as the two consecutive
+  user turns the agent really received rather than joined into one utterance.
+  (`.../fixtures/save_rubric.yaml`, `.../fixtures/apply_routing.yaml`)
+
+- **The shape-words probe asserts that a reply names a specific, and bans no
+  words.** Its banned list was ten phrases, seven of them noun phrases for the
+  source itself ("the piece", "the article") that `v9.md` uses in its own prose;
+  the three surviving evasive verbs then failed a reply — "Hablich's talk ARGUES
+  that… A performance trace can contain megabytes of JSON and around 50,000
+  lines" — while both direct measures of the same rule passed on it. A ban that
+  fires while the rule it proxies is satisfied is a wrong assertion, so the two
+  remaining assertions (name the speaker or the figure; judge agrees a specific
+  was named) are the whole probe.
+  (`.../fixtures/shape_words.yaml`)
+
+- **`run_effects` now holds only what no other gate can measure.** It is the one
+  merge gate that runs the agent's loop, so it is the only one whose assertions
+  can span several generations — a call count, an "eventually", a "did it stop";
+  three of its eleven fixtures met that test and four duplicated a
+  `turn_decisions` probe outright. Eleven fixtures became one, `queue_item_request`,
+  expanding via a new `cases:` mechanism into four cases (ordinal, by-topic,
+  title-plus-tell-me, stale-id recovery) that assert call counts across hops, and
+  `ASSERTION_KEYS` fell from 8 to 3 — three of the deleted four could not fire on
+  their stated subject, including one forbidding a string boolean in a tool
+  parameter removed from production in April.
+  (`packages/eval/src/eval/merge_gates/run_effects/`)
+
+- **A `cases:` override is validated as the fixture it becomes, not as the base it
+  overrides.** A mock block indented one level short landed as a bogus top-level
+  key, and the loader — which checked only the base — accepted it, so the fixture
+  loaded clean and the mock silently did not exist. That is the exact silent-green
+  the key check exists to stop, entering through the one door it was not watching.
+  (`packages/eval/src/eval/merge_gates/run_effects/loader.py`)
+
+- **A prompt label is decided by eligibility, not by a file existing.**
+  `get_prompt` now refuses any label `discover_labels` does not return, and
+  `discover_labels` skips ALL-CAPS stems — this repo's convention for
+  documentation filed beside the prompts (`README`, the new
+  `main_agent/WORKBOOK.md`). Without it, pointing a family's label env var at a
+  doc would send that document to the model as the entire system prompt.
+  (`packages/core/src/core/prompts/loader.py`)
+
+- **A malformed reply from knowledge-pipeline's `/v1/extract` falls back to the
+  raw article instead of aborting the voice turn.** The caller catches
+  `ExtractionUnavailable` alone, and three shapes escaped past it: a 200 whose
+  body is not JSON (a proxy error page that kept the status), a results entry
+  missing a key kp renames on its side, and a non-200 whose body parses to a bare
+  string rather than problem+json. The envelope is now checked structurally at the
+  boundary that knows the wire shape rather than by catching what it happens to
+  throw — `"calls": 1` parsed cleanly and raised two layers later in the telemetry
+  writer, killing a turn whose narrative had arrived intact.
+  (`packages/knowledge/src/knowledge/fetcher/extract_client.py`)
+
+- **A narrative that is not an object of readable sections yields no narrative,
+  on both paths that carry one.** `render_narrative_sections` is now the shared
+  function behind kp's `queue.db` rows and the extraction service's live reply —
+  kp stored that section as a markdown string before it stored json, so the wrong
+  type really arrives — and it returns nothing rather than partial prose, which
+  the agent would read out without being able to say a piece was missing.
+  (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+- **Telemetry for an extraction can no longer cost the user a narrative that
+  exists.** `task = call["task"]` sat one line above the guard whose comment says
+  telemetry must never take down a voice turn, so a key renamed in kp raised after
+  the extraction had already succeeded; the read moved inside the guard, and the
+  failure log prints the record with `%r` rather than reaching into a field of the
+  record that just failed to be read.
+  (`services/agent/src/agent/tools/_common.py`)
 
 ### Removed
 
-- **Four routing probes that guarded behaviour the agent does not get wrong**,
-  and the Reach-mode fixture file with them. The two recall probes asserted the
-  same tool on the same rule and differed only in framing — quiz cues versus
-  retrieval requests — and production carries zero "quiz me" or "test me" turns
-  in roughly 4,000 user events, so the quiz framing went and the retrieval one
-  stayed. `newsletter_name__calls_fetch_subscription` and
-  `publisher_alias_with_table__calls_fetch_subscription` tested a clean
-  subscription name reaching a fetch; the speech-to-text garble probes cover the
-  cases that are actually hard, and one case was duplicated verbatim between the
-  two files. A fourth scripted a spoken summary describing a different article
-  than the narrative it read.
+- **Ten probes guarding scenarios production does not produce, or rules another
+  probe already holds.** Two recall probes asserted the same tool on the same rule
+  and differed only in quiz-versus-retrieval framing, and production carries no
+  quiz cues at all, so the quiz framing went and the retrieval one stayed; two
+  more tested a clean subscription name reaching a fetch, which the garble probes
+  already cover harder; one turned on a date-only follow-up sent to a model that
+  is not told today's date; one guarded a listing boundary with a header shape
+  production does not emit. The Reach-mode fixture file went with them.
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
-
 
 - **Three voice-style probes whose rules production had stopped breaking**, and
-  the fixture file's version-prefixed name with them. Measured across 4,152
-  assistant turns: markdown bullets appeared in 279 of the 3,975 before
-  `main_agent` v9 shipped and none of the 177 since, where that rate predicts
-  about twenty; the meta-phrase "this content covers" had never appeared at all;
-  spoken tool names stopped on 2026-04-21 and recited URLs on 2026-03-30, and in
-  both cases the real instances were raw `<function=…>` transport leakage rather
-  than the agent choosing to say a tool name or read a title — a different
-  failure than either probe was named for. The markdown probe survives, because
-  it has the strongest evidence of a rule that genuinely stopped firing and the
-  model has changed twice in that window. Two prompt rules — no spoken tool
-  names, shorten long titles — are now unguarded, which is a knowing trade
-  rather than an oversight.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/voice_style.yaml`,
-  was `v4_rule_regression.yaml`)
+  the fixture file's version-prefixed name with them (`v4_rule_regression.yaml` →
+  `voice_style.yaml`, since a `v4` prefix under a `v9` prompt reads stale the day
+  the label moves). The recorded violations of two of them were raw
+  `<function=…>` transport leakage rather than the agent choosing to speak a tool
+  name or read a title — a different failure than either probe was named for. The
+  markdown probe survives on the strongest evidence of a rule that genuinely
+  stopped firing. Two rules — no spoken tool names, shorten long titles — are now
+  unguarded, a knowing trade rather than an oversight.
+  (`.../fixtures/voice_style.yaml`)
 
-
-- **Five `turn_decisions` probes whose scenario production never produces, or
-  whose rule another probe already holds.** `garbled_listing_pick…` asserted
-  that picking from a listing the agent had just presented fetches item one —
-  a case production shows going right, and whose strongest phrasing (`First 1`)
-  came from a session where the user was picking from a spoken sub-list and the
-  agent correctly called no tool at all. `source_inferable_from_context…` turned
-  on a date-only follow-up nobody has asked, sent to a model that is not told
-  today's date. `listing_says_thats_all…` guarded the rare listing boundary (2
-  production instances against 73 of the paginating case) with a header shape
-  production does not emit. `quiz_after_recall…` and
-  `recall_returns_nothing…` both script an explicit quiz cue, and production
-  carries none in ~4,000 user turns.
-  (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
-
-
-- **Two `turn_decisions` probes that could only report a compliant agent as
-  broken.** `angleless_fetch_opening__says_count_and_fork` required the opening
-  turn to state how many things a piece rests on and how many were covered;
-  `main_agent/v9.md` now says "Never speak a count of what the piece contains",
-  so a correct turn failed it. Repairing it would not have made it gateable
-  either — what it measured was a tendency rather than a rule (20 of 25
-  replays), and its judge returned `no` on three responses meeting all three of
-  its own criteria. `extraction_usage_leads_with_whats_new` asserted a closing
-  built from the extraction's "Likely follow-up questions" section, which
-  production stopped sending when follow-ups moved to a separate structured
-  call published to the frontend as chips — and, in its other judge question, a
-  turn closing on two folded follow-up options, which v9's "End delivery turns
-  on a full stop" bans outright. Nothing is quarantined now.
+- **Two probes that could only report a compliant agent as broken, and the
+  quarantine is now empty.** One required the opening turn to state how many
+  things a piece rests on, which `v9.md` now bans outright; the other asserted a
+  closing built from the extraction's "Likely follow-up questions" section, which
+  production stopped sending when follow-ups moved to a separate structured call
+  published to the frontend as chips. Neither was repairable into a gate: what the
+  first measured was a tendency rather than a rule.
   (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/`)
 
 ---
