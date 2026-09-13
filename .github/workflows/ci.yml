@@ -1,0 +1,60 @@
+# Tier 1 CI: everything checkable from the code alone, no API keys.
+#
+# Deliberately absent:
+#   - the eval merge gates — they call a live LLM endpoint, need EVAL_API_KEY,
+#     and turn_decisions reports ~1 spurious red per run on an unchanged
+#     baseline. Still enforced by review discipline; see CLAUDE.md.
+#   - `poe schema-check` — it skips absent DB files, and a runner has no
+#     data/*.db, so it would report OK having compared nothing.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# This job reads code and nothing else; the default token grants more.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # PR pushes only: a cancelled run on main would leave that commit with no
+  # green record.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: fmt + lint + mypy + tests
+    runs-on: ubuntu-latest
+    # Not sized to the job (2m06s cold). A hung one otherwise runs to GitHub's
+    # 360-minute default — a fifth of the monthly Actions allowance.
+    timeout-minutes: 20
+    steps:
+      # Pinned by commit, both. setup-uv v10.1.0 is an immutable release, but a
+      # pin is only worth having if it covers every action here, and a moving
+      # major tag like actions/checkout@v7 is the one that can change silently.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The cache key hashes uv.lock, so any lock change — a version bump
+      # included — misses and re-downloads. Measured both ways: ~7s to install
+      # 218 packages, so a looser key would not repay the staleness risk.
+      - name: Install uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # --locked, NOT --frozen. Measured against a dependency added to
+      # pyproject.toml and never locked: --frozen exits 0 and installs from the
+      # stale lockfile; --locked exits 1. --frozen skips the freshness check.
+      - name: Install workspace
+        run: uv sync --locked
+
+      # --locked again, for a different reason: a bare `uv run` re-locks on the
+      # fly. On that same stale tree it installed the unlocked dependency, went
+      # green, and left an uncommitted uv.lock — success on a tree nobody has.
+      #
+      # poe check's pytest task excludes the eval markers, so no API key.
+      - name: Run checks
+        run: uv run --locked poe check

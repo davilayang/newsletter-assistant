@@ -531,6 +531,10 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
 }
 .nicegui-markdown th { font-weight: 600; background: color-mix(in oklch, var(--clr-muted) 40%, transparent); }
 
+/* Detail-pane "Back" button — only meaningful in the mobile drill-down, where
+   the detail pane replaces the list pane. Both panes are visible on desktop. */
+.list-detail-back { display: none !important; }
+
 /* ── Mobile ───────────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
@@ -559,13 +563,20 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   .research-context-card { border-left-width: 2px !important; }
   .chat-msg-error .q-message-text { border-left-width: 2px !important; }
 
-  /* Briefs splitter — stack into single column on mobile.
-     35:65 split @ 360px = ~126px list pane = unreadable. */
+  /* List/detail splitter (Notes + Briefs) — one pane at a time on mobile.
+     A 35:65 side-by-side @ 360px leaves a ~126px list pane = unreadable, so the
+     panes become a drill-down: the list owns the full page, and selecting a row
+     swaps in the detail pane. `detail-open` and .list-detail-back come from
+     list_detail_panel.py. Stacking both panes instead (and capping the list at
+     50vh) left the bottom half of the page blank with nothing selected. */
   .briefs-splitter,
   .briefs-splitter .q-splitter__panel { width: 100% !important; min-width: 0 !important; }
-  .briefs-splitter .q-splitter__before { width: 100% !important; max-height: 50vh; overflow-y: auto; }
+  .briefs-splitter .q-splitter__before { width: 100% !important; }
   .briefs-splitter .q-splitter__after { width: 100% !important; }
+  .briefs-splitter.detail-open .q-splitter__before { display: none !important; }
+  .briefs-splitter:not(.detail-open) .q-splitter__after { display: none !important; }
   .briefs-splitter .q-splitter__separator { display: none !important; }
+  .list-detail-back { display: inline-flex !important; }
 
   /* Provider toggle — collapse to initials on mobile to prevent header wrap */
   .research-provider-toggle .q-btn {

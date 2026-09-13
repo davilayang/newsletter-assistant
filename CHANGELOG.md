@@ -231,6 +231,60 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.51.3] — 2026-09-12
+
+### Added
+
+- **CI runs on every pull request** — `uv run --locked poe check` (black,
+  ruff, mypy, and the pytest suite minus the eval markers) on a clean
+  checkout with no secrets. Nothing ran on a PR before this. It cannot block
+  a merge — required status checks need GitHub Pro on a private repo — so a
+  failure is a visible ✗ rather than a gate. Measured 2m06s cold, 1495
+  passed / 4 skipped. (`.github/workflows/ci.yml`)
+
+---
+
+## [0.51.2] — 2026-09-12
+
+### Fixed
+
+- **Notes and Briefs stopped half-way down the screen on a phone**, leaving the
+  bottom blank. Their shared list/detail panel stacked both panes below 768px
+  and capped the list at `max-height: 50vh`, so with nothing selected the list
+  was cut at exactly half the viewport and the empty detail pane took the rest
+  (measured at 390×844: a 422px list pane holding 1605px of content, ~294px
+  dead space, page not scrollable). Mobile is now a drill-down: the list owns
+  the full page, selecting a row swaps in the detail pane, and a Back button —
+  hidden on desktop, where both panes show at once — returns. Desktop widths
+  unchanged. (`services/frontend/src/frontend/list_detail_panel.py`,
+  `services/frontend/src/frontend/styles.css`)
+
+---
+
+## [0.51.1] — 2026-09-12
+
+### Removed
+
+- **`sentence-transformers` and its `torch` dependency**, unused since
+  vector recall became a read-only consumer of knowledge-pipeline's Chroma —
+  `knowledge/vector_store.py` embeds queries with OpenAI
+  `text-embedding-3-small` and passes `query_embeddings=`, so no local model
+  is ever loaded. 7 packages go, and the virtualenv falls from 1.5 GB to
+  1.0 GB (`torch` alone was 377 MB). Chroma's own default embedding function
+  runs on `onnxruntime`, and the `transformers` that
+  `agent/_import_guard.py` shields comes from
+  `livekit-plugins-turn-detector`, so neither is affected.
+  (`packages/knowledge/pyproject.toml`, the root `pytorch-cpu` uv index)
+
+- **The import guard's stated reason**, which the removal above falsified. It
+  claimed hiding `transformers` mattered because that import drags in `torch`
+  and halves the worker's process-init cost. The guard still earns its place
+  on `transformers` alone — `import agent.agent` measures 0.94s guarded vs
+  1.34s unguarded, three runs each, and 31 MB less RSS — so the comments now
+  say that. (`services/agent/src/agent/_import_guard.py`)
+
+---
+
 ## [0.51.0] — 2026-09-06
 
 ### Changed

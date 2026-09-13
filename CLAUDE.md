@@ -83,7 +83,13 @@ The gitignored docs are useful working memory while you draft a change — they'
 
 ## Git Workflow
 
-Main branch is **protected**. All changes must go through feature branches and pull requests — never commit directly to main.
+All changes must go through feature branches and pull requests — never commit directly to main. Main carries **no branch-protection rule**: required status checks need GitHub Pro on a private repo, and this one is on a plan without it (the rulesets API answers `403 Upgrade to GitHub Pro or make this repository public`). Nothing at GitHub will stop a direct push or a merge over a red check; the convention is yours to keep.
+
+### CI
+
+`.github/workflows/ci.yml` runs `uv run poe check` — black, ruff, mypy, and the pytest suite minus the eval markers — on every pull request and every push to main. It needs no secrets. Per the paragraph above it cannot block a merge, so a failure is a visible ✗ on the PR that you have to actually read.
+
+Two checks are deliberately absent. The eval merge gates below call a live LLM endpoint and need `EVAL_API_KEY` on the runner. And `poe schema-check` silently skips any DB file that is absent, so on a runner — which has no `data/*.db` — it would report OK having compared nothing.
 
 ### Prompt-change merge gate
 
@@ -249,7 +255,7 @@ services/
   agent/src/agent/        # LiveKit voice agent — see services/agent/README.md for the full layout
     agent.py              # NewsletterAssistant + AgentServer (LiveKit wiring, per-turn Topic/Profile injection)
     model_factory.py      # Voice-loop STT + LLM/TTS FallbackAdapter chains from config/models.yaml (single-turn chains moved to core.llm). STT is deliberately NOT wrapped in a FallbackAdapter: that adapter reports itself as model/provider, and LiveKit stamps those onto the `user_turn` span, so wrapping a lone backend erases which STT ran
-    _import_guard.py      # preimport_langchain_without_transformers() — imports langchain's chat-model base behind a sys.meta_path finder that hides `transformers`, so langchain's optional GPT-2-tokenizer import (unreachable here — ChatOpenAI counts with tiktoken and nothing in this repo calls get_token_ids/get_num_tokens) stops dragging in torch; halves the per-worker process-init import that LiveKit budgets under initialize_process_timeout
+    _import_guard.py      # preimport_langchain_without_transformers() — imports langchain's chat-model base behind a sys.meta_path finder that hides `transformers`, so langchain's optional GPT-2-tokenizer import (unreachable here — ChatOpenAI counts with tiktoken and nothing in this repo calls get_token_ids/get_num_tokens) never loads it; saves ~0.4s and 31 MB of RSS on the per-worker process-init import that LiveKit budgets under initialize_process_timeout
     help.py               # /help response loader (reads config/help.yaml)
     input.py              # Post-STT input rewrite (voice path only) — fixes Whisper garbles before /help, /stop, and LLM see them; reads config/stt_rewrites.yaml
     speech.py             # TTS speech pipeline helpers
@@ -328,6 +334,9 @@ k8s/                      # Kubernetes deployment manifests (K3s)
   agent/deployment.yaml
   frontend/deployment.yaml, ingress.yaml, service.yaml
   cert-manager/cluster-issuer.yaml
+
+.github/
+  workflows/ci.yml        # Tier 1 CI — `uv run poe check` on every PR and push to main; no secrets
 
 docs/                     # Tracked reference docs — see docs/README.md
   schema/                 # SQLite DBML source-of-truth + dbdiagram.io render links

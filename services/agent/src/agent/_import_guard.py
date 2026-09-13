@@ -1,5 +1,5 @@
 # src/agent/_import_guard.py
-# Keeps `transformers` (and the `torch` it pulls in) out of worker processes.
+# Keeps `transformers` out of worker processes.
 
 import sys
 
@@ -24,9 +24,10 @@ def preimport_langchain_without_transformers() -> None:
 
     `langchain_core/language_models/base.py` optionally imports
     `GPT2TokenizerFast` at module scope; because `transformers` is installed
-    here (livekit-plugins-turn-detector depends on it) that import succeeds
-    and drags in `torch`, doubling `import agent.agent` — which every worker
-    re-pays inside `AgentServer(initialize_process_timeout=…)`, LiveKit's
+    here (livekit-plugins-turn-detector depends on it) that import otherwise
+    succeeds and costs `import agent.agent` about 0.4s and 31 MB of RSS —
+    measured at 0.94s guarded vs 1.34s unguarded, three runs each. Every worker
+    re-pays that inside `AgentServer(initialize_process_timeout=…)`, LiveKit's
     forkserver not preloading this repo's entrypoint.
 
     Safe only while nothing here calls `get_token_ids` / `get_num_tokens`,
