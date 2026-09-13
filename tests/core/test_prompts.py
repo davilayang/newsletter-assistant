@@ -54,8 +54,8 @@ def test_current_meta_label_resolves_via_settings(monkeypatch) -> None:
     monkeypatch.setattr(core_config.settings, "main_agent_prompt_label", "v1")
     assert get_prompt("main_agent", "current") == get_prompt("main_agent", "v1")
 
-    monkeypatch.setattr(core_config.settings, "extraction_narrative_prompt_label", "v4")
-    assert get_prompt("extraction", "current") == get_prompt("extraction", "v4")
+    monkeypatch.setattr(core_config.settings, "main_agent_prompt_label", "v8")
+    assert get_prompt("main_agent", "current") == get_prompt("main_agent", "v8")
 
 
 def test_current_meta_label_re_resolves_after_settings_change(monkeypatch) -> None:
@@ -67,13 +67,13 @@ def test_current_meta_label_re_resolves_after_settings_change(monkeypatch) -> No
     """
     from core import config as core_config
 
-    monkeypatch.setattr(core_config.settings, "extraction_narrative_prompt_label", "v3")
-    first = get_prompt("extraction", "current")
-    assert first == get_prompt("extraction", "v3")
+    monkeypatch.setattr(core_config.settings, "main_agent_prompt_label", "v8")
+    first = get_prompt("main_agent", "current")
+    assert first == get_prompt("main_agent", "v8")
 
-    monkeypatch.setattr(core_config.settings, "extraction_narrative_prompt_label", "v4")
-    second = get_prompt("extraction", "current")
-    assert second == get_prompt("extraction", "v4")
+    monkeypatch.setattr(core_config.settings, "main_agent_prompt_label", "v9")
+    second = get_prompt("main_agent", "current")
+    assert second == get_prompt("main_agent", "v9")
     assert first != second
 
 

@@ -73,16 +73,10 @@ def test_no_promise_of_the_follow_up_questions_extraction_section(all_tools):
         "Likely follow-up questions",
         "The three-call extraction split moved follow-ups to their own call, "
         "published to the frontend as chips. They never enter the agent's "
-        "context, so promising the section sends the model looking for nothing.",
-    )
-
-
-def test_the_follow_up_questions_ban_is_still_justified():
-    """Guard: if the extraction starts emitting the section again, relax the ban."""
-    narrative = get_prompt("extraction", Settings().extraction_narrative_prompt_label)
-    assert "likely follow-up questions:" not in _flatten(narrative), (
-        "narrative_v1 now emits a follow-up questions section — the ban in "
-        "test_no_promise_of_the_follow_up_questions_extraction_section is stale."
+        "context, so promising the section sends the model looking for nothing. "
+        "What keeps this ban justified is asserted directly, in "
+        "tests/agent/test_extract_content_topic_card.py::"
+        "test_followups_never_enter_the_agents_tool_result.",
     )
 
 

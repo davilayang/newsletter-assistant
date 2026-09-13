@@ -586,3 +586,86 @@ async def test_a_calls_record_missing_its_task_does_not_break_the_turn(
         )
 
     assert "<extraction>" in result
+
+
+# ---------------------------------------------------------------------------
+# generator_version provenance
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_generator_version_records_the_label_kp_actually_ran(
+    raw_db: Path, monkeypatch
+) -> None:
+    """`topic_attrs.generator_version` must carry the prompt label
+    knowledge-pipeline reports in `calls[]`, not a local setting.
+
+    Since extraction moved to kp's `/v1/extract`, this repo never runs the
+    Topic Card prompt — kp does, and reports which label it used. Stamping a
+    local default writes provenance sourced from a place that no longer knows
+    the answer. The two agree today only because both happen to say
+    `topic_card_v1`; this asserts against a kp label that differs.
+    """
+    from agent.tools import _common as common_mod
+    from knowledge import store
+    from knowledge.store import get_topic_card_generator_version
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+
+    result = _service_result(topic_card=_topic_card(), followups=_followups())
+    for call in result.calls:
+        if call["task"] == "topic_card":
+            call["prompt_label"] = "topic_card_v2"
+
+    with _patch_service(result):
+        await common_mod.extract_content(
+            content="x" * 3000, content_id="c_genver", caller="test"
+        )
+
+    assert get_topic_card_generator_version("c_genver", db_path=raw_db) == (
+        "topic_card_v2"
+    )
+
+
+@pytest.mark.asyncio
+async def test_followups_never_enter_the_agents_tool_result(
+    raw_db: Path, monkeypatch
+) -> None:
+    """Follow-up questions go to the frontend as chips, never into the tool
+    result the agent reads.
+
+    This is what justifies the ban in
+    `tests/agent/test_model_visible_consistency.py` on promising the agent a
+    "Likely follow-up questions" section: no model-visible text may offer one,
+    because nothing puts one there. Asserted against this repo's own behaviour
+    rather than against kp's prompt, which this repo no longer owns.
+    """
+    from agent.tools import _common as common_mod
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+    marker = "Does the mechanism survive a cold start?"
+    published: list[list[str]] = []
+    monkeypatch.setattr(
+        common_mod,
+        "spawn_publish_followups",
+        lambda context, content_id, questions: published.append(questions),
+    )
+
+    with _patch_service(
+        _service_result(
+            topic_card=_topic_card(),
+            followups=_followups([marker] * 4),
+        )
+    ):
+        result = await common_mod.extract_content(
+            content="x" * 3000,
+            content_id="c_chips_only",
+            caller="test",
+            context=object(),
+        )
+
+    assert marker not in result
+    assert "follow-up" not in result.lower()
+    # It was not simply dropped — the chip publisher received it.
+    assert published == [[marker] * 4]

@@ -277,6 +277,12 @@ def test_load_kp_extraction_artifacts_returns_narrative_and_topic_card(kp_settin
     assert "Core idea" in artifacts.narrative_md
     assert artifacts.topic_card is not None
     assert artifacts.topic_card.extracted_title == "Best paper ever"
+    # The prompt label kp reports for the topic_card row, which the caller
+    # stamps as `topic_attrs.generator_version`. It can only come from the DB —
+    # this repo never runs the Topic Card prompt, so there is no local default
+    # to fall back on. Picking the narrative row's label instead would yield
+    # "narrative_v1".
+    assert artifacts.topic_card_label == "topic_card_v1"
     # Fixture has no followups row for page-A.
     assert artifacts.followups is None
 

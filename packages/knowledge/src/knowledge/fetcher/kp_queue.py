@@ -46,6 +46,7 @@ class KpExtractionArtifacts:
     narrative_md: str
     topic_card: TopicCard | None = None
     followups: Followups | None = None
+    topic_card_label: str = ""
 
 
 logger = logging.getLogger(__name__)
@@ -161,7 +162,12 @@ SELECT
       WHERE ec.notion_page_id = q.notion_page_id
         AND ec.call_kind = 'narrative'
       ORDER BY ec.extracted_at DESC, ec.id DESC
-      LIMIT 1) AS narrative_schema_name
+      LIMIT 1) AS narrative_schema_name,
+    (SELECT ec.prompt_label FROM extraction_calls ec
+      WHERE ec.notion_page_id = q.notion_page_id
+        AND ec.call_kind = 'topic_card'
+      ORDER BY ec.extracted_at DESC, ec.id DESC
+      LIMIT 1) AS topic_card_prompt_label
   FROM queue_items q
  WHERE q.notion_page_id = ?
    AND q.extracted_at IS NOT NULL
@@ -217,6 +223,7 @@ def load_kp_extraction_artifacts_by_page_id(
         narrative_md=narrative_md,
         topic_card=topic_card,
         followups=followups,
+        topic_card_label=row["topic_card_prompt_label"] or "",
     )
 
 

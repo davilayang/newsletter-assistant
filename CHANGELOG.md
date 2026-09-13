@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **`topic_attrs.generator_version` now records the prompt label knowledge-pipeline actually ran**, instead of a label this repo configures but never executes. Since extraction moved to kp's `POST /v1/extract`, NA has not run the Topic Card prompt — kp does, and reports its label in the reply (`calls[].prompt_label` on the service path, `extraction_calls.prompt_label` on the `kp_queue_cache` path). All three callers of `persist_topic_card` were stamping `settings.extraction_topic_card_prompt_label` regardless, so every row written since the cutover carried provenance sourced from a component that no longer knows the answer. Harmless so far only because both sides happen to say `topic_card_v1`; it diverges the moment kp bumps the prompt. `generator_version` is now a required argument, so no caller can fall back to a local default. (`services/agent/src/agent/tools/_common.py`, `content.py`, `subscriptions.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+### Changed
+
+- **Tests that used the extraction prompt family as an incidental fixture now use `main_agent`.** The prompt-loader tests for `current`-label resolution and re-resolution after a settings change are about loader machinery, not extraction, and were the last thing keeping those prompts loadable from the test suite. Likewise `test_the_follow_up_questions_ban_is_still_justified` read NA's narrative prompt to justify a ban elsewhere; it is replaced by `test_followups_never_enter_the_agents_tool_result`, which asserts the real invariant against this repo's own behaviour — follow-ups reach the frontend as chips and never appear in the tool result the agent reads. Preparation for deleting `packages/core/src/core/prompts/extraction/` and its A/B harness, which no production path has reached since the cutover.
+
 ---
 
 ## [0.52.2] — 2026-09-13
