@@ -209,3 +209,8 @@ def test_an_all_caps_doc_in_a_family_directory_is_not_a_prompt_label() -> None:
     )
     assert "WORKBOOK" not in discover_labels("main_agent")
     assert "WORKBOOK" not in PROMPT_LABELS["main_agent"]
+    # Absence from the discovery tuple is not enforcement: `get_prompt` builds
+    # its path from the label and never consults that tuple, so the env var is
+    # the path that has to refuse.
+    with pytest.raises(KeyError):
+        get_prompt("main_agent", "WORKBOOK")

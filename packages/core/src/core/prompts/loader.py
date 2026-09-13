@@ -92,13 +92,20 @@ def get_prompt(family: str, label: str) -> str:
     meta-label, so the simpler design is "no cache."
     """
     resolved = _resolve_label(family, label)
-    path = _PROMPTS_DIR / family / f"{resolved}.md"
-    if not path.exists():
+    # Eligibility is decided by `discover_labels`, not by the file existing.
+    # Building the path from the label alone would load anything sitting in the
+    # family directory — so a document filed beside the prompts becomes loadable
+    # by name, and the family's label env var pointed at it would send that
+    # document to the model as the whole system prompt.
+    if resolved not in discover_labels(family):
+        path = _PROMPTS_DIR / family / f"{resolved}.md"
         raise KeyError(
             f"unknown prompt: family={family!r} label={resolved!r} "
-            f"(no file at {path})"
+            f"({'not a label — see discover_labels' if path.exists() else f'no file at {path}'})"
         )
-    return strip_design_notes(path.read_text(encoding="utf-8"))
+    return strip_design_notes(
+        (_PROMPTS_DIR / family / f"{resolved}.md").read_text(encoding="utf-8")
+    )
 
 
 def discover_labels(family: str) -> tuple[str, ...]:
