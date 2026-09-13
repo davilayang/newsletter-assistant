@@ -7,6 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Removed
+
+- **NA's own extraction prompts and the A/B harness that raced them.** Since extraction moved to knowledge-pipeline's `POST /v1/extract`, no production path in this repo loaded a prompt from `packages/core/src/core/prompts/extraction/` — `get_prompt("extraction", ...)` was called zero times outside tests. Deleted: the nine prompt files (the retired single-call line `v0_legacy`/`v1`–`v5` plus the three-call `narrative_v1`/`topic_card_v1`/`followups_v1`), the three `Settings.extraction_*_prompt_label` fields and their `EXTRACTION_*_PROMPT_LABEL` env vars, the `extraction` family registration in the prompt loader, `packages/eval/src/eval/ab_tests/extraction/` (the offline A/B harness whose whole subject was choosing between those prompts), `scripts/run_extraction_eval.py`, the three test modules importing only from that harness, and the `extraction` pytest marker. The suite drops 1486 → 1428 collected tests; every one of the 58 lost had a deleted subject.
+
+  What stays: `core.extraction.schemas` (`TopicCard` / `Followups`), the cross-repo contract NA validates kp's payloads against; `extract_client.py`; `render_narrative_sections`; `persist_topic_card` / `publish_followups`; and `open_precomputed_extraction`. NA deliberately holds no mirrored model for the narrative — it renders generically from whatever keys the payload carries, which is why kp can add a section without an NA release.
+
+  `ab_tests/` keeps its package and its two judge roles in `config/models.yaml` but now has **no member suite**; the next A/B to need the category also picks its fixture layout.
+
+- **Four tests of `strip_design_notes` were rescued, not deleted, on the way out.** They were misfiled in the extraction A/B harness's test module and misnamed `def teststrip_...` — no underscore, so they read as extraction tests while actually covering the prompt loader's separator handling, which still ships. pytest's default `python_functions = test*` matches the `test` prefix either way, so nothing flagged it. Renamed and moved to `tests/core/test_prompts.py`, whose existing `strip_design_notes` coverage was only the HTML-comment half.
+
 ### Fixed
 
 - **`topic_attrs.generator_version` now records the prompt label knowledge-pipeline actually ran**, instead of a label this repo configures but never executes. Since extraction moved to kp's `POST /v1/extract`, NA has not run the Topic Card prompt — kp does, and reports its label in the reply (`calls[].prompt_label` on the service path, `extraction_calls.prompt_label` on the `kp_queue_cache` path). All three callers of `persist_topic_card` were stamping `settings.extraction_topic_card_prompt_label` regardless, so every row written since the cutover carried provenance sourced from a component that no longer knows the answer. Harmless so far only because both sides happen to say `topic_card_v1`; it diverges the moment kp bumps the prompt. `generator_version` is now a required argument, so no caller can fall back to a local default. (`services/agent/src/agent/tools/_common.py`, `content.py`, `subscriptions.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)

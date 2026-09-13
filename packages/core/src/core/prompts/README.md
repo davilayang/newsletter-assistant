@@ -9,30 +9,15 @@ exists** — what it forks, what it changed, and the measurements behind the cha
 — is in that file's own design-notes header, above its first `\n---\n`. A second
 copy of either goes stale silently, and this list did.
 
-Five families:
+Four families:
 
 - **`main_agent/`** — the LiveKit voice agent's system prompt; the largest and
-  most-iterated of the five. Consumed by `services/agent/src/agent/agent.py` at
+  most-iterated of the four. Consumed by `services/agent/src/agent/agent.py` at
   import time. Settings field: `main_agent_prompt_label` (env
   `MAIN_AGENT_PROMPT_LABEL` — point it at an older label to A/B a previous
   behaviour). Its labels carry policy anchors binding individual rules to the eval
   probes that guard them, and it is the one family with a full change loop:
   [`main_agent/WORKBOOK.md`](main_agent/WORKBOOK.md).
-
-- **`extraction/`** — historical prompts for the extraction this repo used to run
-  itself, in two generations: the retired single-call, four-section line
-  (`v0_legacy`, `v1`–`v5`) and the three-call shape that replaced it
-  (`narrative_v1`, `topic_card_v1`, `followups_v1`). Extraction now happens inside
-  knowledge-pipeline's `POST /v1/extract` service, which owns and picks its own
-  prompts; `services/agent/src/agent/tools/_common.py` calls `get_prompt` zero
-  times. The only reader left is `packages/eval/src/eval/ab_tests/extraction/`,
-  which A/Bs the single-call line against itself — the three-call shape is not in
-  that harness's surface. Settings fields:
-  `extraction_narrative_prompt_label` / `extraction_topic_card_prompt_label` /
-  `extraction_followups_prompt_label`. Only the topic-card field has a live read
-  outside eval: `_common.py` stamps it onto `generator_version` when persisting a
-  Topic Card, which records a label name without loading the file. The `"current"`
-  meta-label for this family resolves to the narrative field alone.
 
 - **`session_summary/`** — the post-session summariser that produces the 5–8
   sentence recap stored on `sessions.summary`. Consumed by
@@ -128,9 +113,9 @@ it. Use the header for what the file as a whole is doing, and a comment for a
 question about one clause. Shape:
 
 ```
-# v4 — add a structured Topic Card section
+# v9 — ration material across turns instead of truncating it
 
-Two delta from `v3`.
+Two delta from `v8`.
 
 **Changes:**
 
@@ -150,17 +135,15 @@ it is design notes.
 from core.prompts import get_prompt
 
 body = get_prompt("main_agent", "v1")          # explicit label
-body = get_prompt("extraction", "current")     # resolves via Settings
+body = get_prompt("main_agent", "current")     # resolves via Settings
 ```
 
 `label="current"` resolves at call time via a per-family mapping in
 `loader.py` — handy for eval CLIs A/B-ing against whatever production
-runs. For `main_agent` and `session_summary` the mapping is the
-obvious `<family>_prompt_label` field. For `extraction`, `"current"`
-maps specifically to `extraction_narrative_prompt_label` (the
-load-bearing tool-result call of the three); callers that need the
-topic-card or followups label resolve those Settings fields directly.
-The loader doesn't cache: every call re-reads `settings` (so test
+runs. Every family's mapping is the obvious `<family>_prompt_label`
+field, except `articulation`, whose field is named for the thing it
+configures (`articulation_coach_prompt_label`). The loader doesn't
+cache: every call re-reads `settings` (so test
 monkeypatching is observed immediately) and re-opens the file (each
 ~5KB read is invisible at the call rates this surface sees — agent
 loads once at import, eval harness loads tens of times per run).
@@ -326,10 +309,10 @@ Supporting types also in `assembly.py`:
 ## Why this lives in `core/`
 
 `core/` is the only shared package per CLAUDE.md's dependency rule —
-`mcp/`, `agent/`, `knowledge/` never import from each other. Both prompt
-families have at least one consumer outside `services/agent/`:
-`extraction` is loaded by the eval harness today, and `main_agent` will
-be once the queued `ab_tests/main_agent/` suite ships. The composer
+`mcp/`, `agent/`, `knowledge/` never import from each other. The prompt
+families have consumers outside `services/agent/`: `main_agent` is read
+by `packages/eval/`'s merge gates today, and by the queued
+`ab_tests/main_agent/` suite when it ships. The composer
 functions are similarly shared: the production agent and `eval.session_replays`
 both need them. Living in `core/` lets all callers in
 `services/agent/`, `packages/eval/`, and future scripts reach the same

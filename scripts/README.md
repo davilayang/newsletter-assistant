@@ -40,7 +40,6 @@ Run each once on an existing DB; all are idempotent.
 |---|---|
 | `backfill_metadata.py` | Patch missing title/author/content_date for fully-fetched rows. Dry-run by default; `--apply` to write, `--source` / `--limit` to scope. |
 | `compare_eval.py` | Compare eval results across models (N-way, coloured output) |
-| `run_extraction_eval.py` | Offline extraction benchmark runner (see `packages/eval/README.md`) |
 | `v4_multisession_retest.py` | Batch lock-rate measurement of `v4-no-policy` across multiple v2-labelled sessions. Loops the `ab_anchor` 4-leg config (current / anchor_on / no_policy / v4-no-policy), auto-derives `LOCK_TERMS` from each session's top recorded anchor, prints per-session + aggregate per-leg lock-rate. Edit the `SESSIONS` list before re-running. Run via `uv run --extra notebooks python scripts/v4_multisession_retest.py`. |
 
 ## Explaining a routing decision

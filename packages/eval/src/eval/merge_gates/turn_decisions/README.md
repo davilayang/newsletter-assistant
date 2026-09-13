@@ -489,7 +489,7 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
    - Single-turn tool selection or response text → `merge_gates/turn_decisions/fixtures/`
    - Multi-turn flow whose assertion cannot be evaluated from a single generation — a tool-retry count across hops, a latency budget across hops → `merge_gates/run_effects/fixtures/` (name the fixture for the scenario; expand alternate cases via its `cases:` list rather than a new file)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
-   - Offline prompt A/B with judge scoring → `ab_tests/extraction/fixtures/`
+   - Offline prompt A/B with judge scoring → a new suite under `ab_tests/`; the category has no member today (its extraction race was deleted with the prompts it raced), so the first one also picks the fixture layout
 
    Each surface has its own README with the YAML schema. The fixture is the test; nothing else needs editing.
 

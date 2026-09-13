@@ -12,7 +12,7 @@ for the closed 5-role vocabulary each category owns exactly one of.
 
 | Category | Role | When | What | Reference |
 |---|---|---|---|---|
-| `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
+| `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons. **No member suite today** — its only one raced NA's own extraction prompts, deleted once extraction moved to knowledge-pipeline's service. The category shell and its two judge roles (`ab_tests.primary` / `ab_tests.secondary` in `config/models.yaml`) remain for the next race. | — |
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md) |
 | `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (assertions spanning several of the agent's own generations — call counts, did-it-continue, did-it-stop), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
@@ -60,11 +60,8 @@ uv run poe test-answer-faithfulness
 # verifier — offline baseline harness for the grounding-verifier lexical check
 uv run poe test-verifier
 
-# session_scores + statement_faithfulness + ab_tests unit tests — plain pytest, no marker/gate, run under `poe test`
+# session_scores + statement_faithfulness unit tests — plain pytest, no marker/gate, run under `poe test`
 uv run pytest tests/eval/ -v
-
-# ab_tests/extraction — A/B a prompt candidate against a held-out corpus (hand-run, no CI gate)
-uv run python -m scripts.run_extraction_eval --a current --b candidate_v1 --limit 1 --no-anthropic
 
 # session_replays — open the right notebook in JupyterLab
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
@@ -99,17 +96,6 @@ The public surface is `from eval import ...` — every `session_scores` check is
 ```python
 # Post-session evaluators — public surface
 from eval import check_write_gate_compliance, check_pii_leakage
-
-# ab_tests internals — import directly, no root re-export
-from eval.ab_tests.extraction.scorers import adaptive_shape_score
-from eval.ab_tests.extraction.card_scorers import (
-    combined_card_quality_score,
-    score_hook_lengths, HookLengthResult,
-    aggregate_hook_lengths, HookLengthAggregate,
-    extract_topic_card_dict,
-)
-from eval.ab_tests.extraction.runner import run_ab_for_item
-from eval.ab_tests.extraction.schema import GoldenItem, ABVerdict
 
 # merge_gates internals — import directly
 from eval.merge_gates.turn_decisions import load_probes, run_turn_decisions_test, LlmProbeResponse
@@ -148,11 +134,7 @@ packages/eval/
 │   │   ├── eval_client.py             ← build_eval_client (LLM-judge / model-mode SDK calls)
 │   │   ├── prod_chat_ctx.py           ← build_chat_ctx — fixture turns → LiveKit ChatContext
 │   │   └── prod_llm.py                ← build_llm, run_turn — drives production's LLM object
-│   ├── ab_tests/                      ← decision-race: candidate vs candidate
-│   │   └── extraction/                ← extraction-prompt A/B
-│   │       ├── README.md
-│   │       ├── fixtures/extraction_golden.yaml
-│   │       └── judges/, schema.py, prompts.py, extract.py, scorers.py, card_scorers.py, runner.py
+│   ├── ab_tests/                      ← decision-race: candidate vs candidate (no member suite today)
 │   ├── grader_validation/             ← grader checked vs hand labels
 │   │   ├── statement_faithfulness/    ← statement-level fabrication gold
 │   │   │   ├── fixtures/screen_gold.jsonl
@@ -201,7 +183,7 @@ Per-article engagement — what the user did after fetching an article (fetch→
 When the next eval need arises and doesn't fit any of the existing categories, add a sibling — don't shoehorn it. Candidates already named:
 
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
-- **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for the sub-agent extraction (currently only `ab_tests/extraction`'s adaptive-shape scorer covers this)
+- **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for extraction output. Nothing covers this today: the adaptive-shape scorer that partially did was deleted with `ab_tests/extraction`, and extraction is now knowledge-pipeline's to grade.
 - **Per-turn scoring** (planned) — post selected `session_scores` scores (e.g. `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN` traces instead of session-level aggregates
 
 ## Reference

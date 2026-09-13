@@ -11,28 +11,6 @@ from core.prompts import (
 from core.prompts.loader import _PROMPTS_DIR as PROMPTS_DIR
 
 
-def test_v4_extraction_prompt_contains_topic_card_section() -> None:
-    """v4 adds a `## Topic Card` JSON block on top of v3's sections."""
-    body = get_prompt("extraction", "v4")
-    assert "## Topic Card" in body
-    for key in (
-        "title",
-        "core_mechanism",
-        "best_example",
-        "second_example",
-        "main_tension",
-        "transferable_pattern",
-        "candidate_tie_backs",
-    ):
-        assert f'"{key}"' in body, f"missing key in v4 template: {key}"
-
-
-def test_v3_prompt_unchanged_does_not_contain_topic_card() -> None:
-    """Old extractions under v3 stay as-is — Topic Card is v4-only."""
-    body = get_prompt("extraction", "v3")
-    assert "## Topic Card" not in body
-
-
 def test_main_agent_v1_loads_with_design_notes_stripped() -> None:
     """main_agent/v1.md has a design-notes header; loader strips it before the body."""
     body = get_prompt("main_agent", "v1")
@@ -78,8 +56,6 @@ def test_current_meta_label_re_resolves_after_settings_change(monkeypatch) -> No
 
 
 def test_unknown_label_raises_keyerror() -> None:
-    with pytest.raises(KeyError, match="extraction"):
-        get_prompt("extraction", "v999")
     with pytest.raises(KeyError, match="main_agent"):
         get_prompt("main_agent", "does_not_exist")
 
@@ -100,17 +76,9 @@ def test_discover_labels_session_summary_contains_v1() -> None:
     assert "v1" in discover_labels("session_summary")
 
 
-def test_discover_labels_extraction_contains_full_history() -> None:
-    """Guards against accidental deletion of legacy extraction prompts."""
-    labels = discover_labels("extraction")
-    for label in ("v0_legacy", "v1", "v2", "v3", "v4"):
-        assert label in labels, f"missing extraction label: {label}"
-
-
 def test_prompt_labels_includes_current_meta_label() -> None:
     """`PROMPT_LABELS[family]` exposes the `"current"` meta-label."""
     assert "current" in PROMPT_LABELS["main_agent"]
-    assert "current" in PROMPT_LABELS["extraction"]
     assert "current" in PROMPT_LABELS["session_summary"]
 
 
@@ -151,6 +119,29 @@ def test_main_agent_v6_routes_apply_asks_to_coaching_tool() -> None:
     body = get_prompt("main_agent", "v6")
     assert "start_apply_coaching" in body
     assert "start_apply_coaching" not in get_prompt("main_agent", "v5")
+
+
+def test_strip_design_notes_keeps_only_body_after_separator() -> None:
+    text = "# Design notes\n\nBlah blah.\n\n---\n\nReal prompt body.\n"
+    assert strip_design_notes(text) == "Real prompt body.\n"
+
+
+def test_strip_design_notes_returns_text_unchanged_when_no_separator() -> None:
+    """A header-less prompt body must be returned verbatim."""
+    text = "You extract structured information from articles.\n"
+    assert strip_design_notes(text) == text
+
+
+def test_strip_design_notes_only_splits_on_first_separator() -> None:
+    """`---` on its own line inside the prompt body must NOT be stripped further."""
+    text = "# Notes\n\n---\n\nBody line 1.\n\n---\n\nBody line 2.\n"
+    assert strip_design_notes(text) == "Body line 1.\n\n---\n\nBody line 2.\n"
+
+
+def test_strip_design_notes_ignores_inline_triple_dashes() -> None:
+    """Only `\\n---\\n` counts as a separator — inline `---` (em-dash typography etc.) is body."""
+    text = "Some body with a stretch — like this --- mid-sentence — and no real HR.\n"
+    assert strip_design_notes(text) == text
 
 
 def test_strip_design_notes_removes_html_comments_from_the_body() -> None:
