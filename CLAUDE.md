@@ -57,8 +57,8 @@ trajectory above) beats work that polishes the already-working layer.
 
 Before locking in an architecture choice, schema change, framework / library pick, prompt overhaul, or refactor with non-obvious tradeoffs, invoke an advisor agent — don't ship the recommendation on a single model's read.
 
-- Use **`codex-advisor`** for bounded critique of a specific design, snippet, or plan (Codex runs in a read-only sandbox and returns one tight judgment).
-- Use **`gemini-advisor`** for open-ended exploration or when current web context matters ("is X still considered best practice?", "what are people doing with Y now?").
+- **`codex-advisor` is the default — reach for it first.** Bounded critique of a specific design, snippet, or plan; returns one tight judgment. Codex runs in a read-only sandbox the CLI itself enforces, so it is also the only choice when the read-only floor actually matters.
+- **`agy-advisor` is the exception, and is rationed.** Open-ended exploration, or when current web context matters ("is X still considered best practice?", "what are people doing with Y now?"). It drives `agy`, the Antigravity CLI. Two reasons not to reach for it by habit: its quota is materially smaller than Codex's, and it has no enforced sandbox — `agy`'s print mode exposes no granular sandbox setting, so its read-only behaviour is prompt convention rather than a floor.
 
 Pass absolute file paths in the prompt — both agents read files themselves; no need to paste contents. Surface the response verbatim to the user before acting on it; do **not** filter or paraphrase the second opinion away.
 
