@@ -273,8 +273,11 @@ def _record_extraction_calls(
         "followups": _payload_json(result.payloads.get("followups")),
     }
     for call in result.calls:
-        task = call["task"]
         try:
+            # Inside the guard: the record is knowledge-pipeline's shape, so a
+            # key renamed there would otherwise raise after the extraction has
+            # already succeeded — costing the user a narrative that exists.
+            task = call["task"]
             sink(
                 session_id=session_id,
                 # A lookup key for the replay substrate, not a log label.
@@ -294,7 +297,10 @@ def _record_extraction_calls(
             )
         except Exception:
             # Telemetry must never take down a voice turn.
-            logger.warning("failed to record core_llm_call for %s", task, exc_info=True)
+            # `%r` of the record rather than a field of it: reaching into a
+            # record that just failed to be read is how a handler on a
+            # never-take-down-the-turn path raises in its turn.
+            logger.warning("failed to record core_llm_call for %r", call, exc_info=True)
 
 
 def _payload_json(payload: dict | None) -> str:
