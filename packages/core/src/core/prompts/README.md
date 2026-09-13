@@ -47,21 +47,26 @@ Versioned markdown prompts shared across the OS. Five families today:
   read them before editing it.
   Set `MAIN_AGENT_PROMPT_LABEL=v8` to A/B the previous behaviour. Override via
   `MAIN_AGENT_PROMPT_LABEL`.
-- **`extraction/`** — historical prompts for the three-call extraction shape
-  (`narrative_v1.md`, `topic_card_v1.md`, `followups_v1.md`) this repo used to
-  run itself. Extraction now happens inside knowledge-pipeline's
-  `POST /v1/extract` service, which owns and picks its own prompts;
-  `services/agent/src/agent/tools/_common.py` calls `get_prompt` zero times.
-  The only remaining reader is `packages/eval/src/eval/ab_tests/extraction/`,
-  which loads these files for offline A/B prompt-iteration against the old
-  shape. `extraction_topic_card_prompt_label` still has one live read outside
-  eval — `_common.py` stamps it onto `generator_version` when persisting a
-  Topic Card — but that only records a label name, it does not load or run
-  the file. `Settings` fields: `extraction_narrative_prompt_label` /
-  `extraction_topic_card_prompt_label` / `extraction_followups_prompt_label`
-  (defaults `narrative_v1` / `topic_card_v1` / `followups_v1`). The
-  `"current"` meta-label for this family resolves to
-  `extraction_narrative_prompt_label` only.
+- **`extraction/`** — historical prompts for the extraction shape this repo
+  used to run itself, in two generations: `v0_legacy.md` and `v1.md`–`v5.md`
+  are the retired single-call, four-section prompt line (`v0_legacy` is the
+  pre-2026-05-11 production prompt; `v1`–`v5` iterate on the section-name and
+  Topic Card design that followed it); `narrative_v1.md` / `topic_card_v1.md`
+  / `followups_v1.md` are the three-call shape that replaced it. Extraction
+  now happens inside knowledge-pipeline's `POST /v1/extract` service, which
+  owns and picks its own prompts; `services/agent/src/agent/tools/_common.py`
+  calls `get_prompt` zero times. The only remaining reader is
+  `packages/eval/src/eval/ab_tests/extraction/`, which loads any label in
+  this family for offline A/B prompt-iteration — including the retired
+  `v0_legacy`–`v5` line against itself, since the three-call shape is not
+  currently in that harness's surface. `extraction_topic_card_prompt_label`
+  still has one live read outside eval — `_common.py` stamps it onto
+  `generator_version` when persisting a Topic Card — but that only records a
+  label name, it does not load or run the file. `Settings` fields:
+  `extraction_narrative_prompt_label` / `extraction_topic_card_prompt_label`
+  / `extraction_followups_prompt_label` (defaults `narrative_v1` /
+  `topic_card_v1` / `followups_v1`). The `"current"` meta-label for this
+  family resolves to `extraction_narrative_prompt_label` only.
 - **`session_summary/`** — the post-session summariser prompt that produces
   the 5-8 sentence recap stored on `sessions.summary`. Consumed by
   `services/agent/src/agent/memory/summarize.py` at module import. No
@@ -227,11 +232,17 @@ definition. There is no registry to consult and nothing to keep in sync.
 **Why frozen has to mean frozen.** A rollback target that moves is not a rollback
 target. An A/B arm that moves does not measure what it claims. A result recorded
 against a label that moves cannot be reproduced. Not a style preference:
-`main_agent/v9.md` shipped on 2026-08-24 and was then edited on 2026-09-02 and
-2026-09-05, so three different prompts have called themselves `v9` and every
-result recorded against that name is ambiguous between them. A probe went on
-asserting a behaviour a later `v9` edit had banned, passed review because both
-files still said `v9`, and was deleted on 2026-09-07 rather than repaired.
+`main_agent/v9.md` shipped on 2026-08-24 and was then edited on 2026-09-02,
+2026-09-05, and 2026-09-13, so four different prompts have called themselves
+`v9` and every result recorded against that name is ambiguous between them.
+A probe went on asserting a behaviour a later `v9` edit had banned, passed
+review because both files still said `v9`, and was deleted on 2026-09-07
+rather than repaired. The 2026-09-13 edit only wrapped existing rules in
+`<!-- policy_id: ... -->` HTML comments (stripped by the loader before the
+model sees them, same as any other body comment) so `eval.merge_gates.ledger`
+could bind each rule to the probes guarding it — the visible prompt text did
+not change, but the file itself still did, on a label the rule above says
+must not move.
 
 **A further change opens the next draft — including a one-line fix, including an
 urgent one.** There is deliberately no fast path that writes to a frozen file: a
@@ -256,14 +267,15 @@ committed label-to-content-hash manifest and a test that fails when a listed
 label's file moves. Until then, read a green result as evidence about the prompt
 as it stands today, not as evidence the prompt has not changed.
 
-**What "validate" means is per family — and for two families it means nothing
-automated.** `main_agent` has a probe corpus and a full loop (when to draft,
-which evals run at each step, how a probe is bound to the rule it guards) in
+**What "validate" means is per family, and for some families it means nothing
+automated.** Find out which before trusting a label change: the eval surfaces and
+what each one covers are indexed in
+[`packages/eval/README.md`](../../../../eval/README.md), and a family absent from
+it has no surface, so validating a draft there is a human read and nothing else.
+`main_agent` is the one family with a full loop — when to draft, which evals run
+at each step, how a probe is bound to the rule it guards — in
 [`main_agent/WORKBOOK.md`](main_agent/WORKBOOK.md); read it before editing that
-family. `extraction` has an offline A/B harness, `ask_about_content` has
-faithfulness baselines. `articulation` and `session_summary` have no eval surface
-at all, so validating a draft there is a human read and nothing else — worth
-knowing before trusting a label change in either.
+family.
 
 ## Adding a new family
 
