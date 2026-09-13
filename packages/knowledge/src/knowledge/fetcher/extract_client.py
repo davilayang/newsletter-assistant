@@ -97,19 +97,36 @@ async def extract_via_service(
             problem = response.json()
         except ValueError:
             problem = {}
+        # A gateway between NA and kp can answer with a bare JSON string or a
+        # list; kp's own problem+json is always an object. Narrow here so the
+        # error route cannot itself raise.
+        if not isinstance(problem, dict):
+            problem = {}
         title = problem.get("title") or f"HTTP {response.status_code}"
         raise ExtractionUnavailable(f"{title}: {problem.get('detail')}")
 
-    payload = response.json()
-    return ExtractResult(
-        payloads={r["task"]: r["payload"] for r in payload.get("results") or []},
-        failures={
-            e["task"]: f"{e.get('code', 'TASK_FAILED')}: {e.get('detail')}"
-            for e in payload.get("errors") or []
-        },
-        calls=payload.get("calls") or [],
-        cache_hits=payload.get("cache_hits") or [],
-    )
+    # A 200 whose body does not match the wire shape above is still a reply that
+    # produced nothing usable, so it leaves by the same door as a timeout. The
+    # caller catches `ExtractionUnavailable` alone and falls back to speaking the
+    # raw article; anything else escaping here aborts the voice turn instead and
+    # loses content already fetched. Covers a non-JSON body kept at 200 by a
+    # proxy (`ValueError`), a body that is not an object (`AttributeError`), and
+    # a field kp renames on its side (`KeyError`).
+    try:
+        payload = response.json()
+        return ExtractResult(
+            payloads={r["task"]: r["payload"] for r in payload.get("results") or []},
+            failures={
+                e["task"]: f"{e.get('code', 'TASK_FAILED')}: {e.get('detail')}"
+                for e in payload.get("errors") or []
+            },
+            calls=payload.get("calls") or [],
+            cache_hits=payload.get("cache_hits") or [],
+        )
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise ExtractionUnavailable(
+            f"unreadable 200 body: {type(exc).__name__}: {exc}"
+        ) from exc
 
 
 def make_client() -> httpx.AsyncClient:
