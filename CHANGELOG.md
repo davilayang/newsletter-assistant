@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.52.2] — 2026-09-13
+
+### Changed
+
+- **`CLAUDE.md` now names an advisor agent that exists.** Its second-opinion section told every session to use `gemini-advisor`, whose `.claude/agents/` symlink had gone dangling and whose `gemini` CLI has been removed from the machine — so a session following the instruction silently had no exploratory advisor. Replaced with `agy-advisor` (the Antigravity CLI), and the two are no longer presented as peers: `codex-advisor` is the default, `agy-advisor` is rationed for its smaller quota and because only Codex enforces a read-only sandbox rather than merely asking for one in the prompt.
+
+---
+
 ## [0.52.1] — 2026-09-13
 
 ### Changed
