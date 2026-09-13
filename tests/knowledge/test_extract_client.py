@@ -146,3 +146,40 @@ async def test_a_well_formed_reply_is_indexed_by_task() -> None:
     assert result.failures == {"topic_card": "TASK_FAILED: schema refusal"}
     assert result.calls == [{"task": "narrative", "model": "gpt-5"}]
     assert result.cache_hits == ["narrative"]
+
+
+@pytest.mark.asyncio
+async def test_a_200_whose_calls_is_not_a_list_raises_rather_than_flowing_on() -> None:
+    """A wrong type that parses cleanly is the dangerous shape.
+
+    `payload.get("calls") or []` accepts a scalar, so `ExtractResult.calls`
+    escapes as `1` and the failure surfaces a layer later — `for call in 1` in
+    the telemetry writer, past every fallback, killing a turn whose narrative
+    arrived intact. The same holds for `cache_hits`, which is later joined into
+    a log line. Both are rejected at the boundary that knows the wire shape.
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "results": [{"task": "narrative", "payload": {"core_idea": "x"}}],
+                "calls": 1,
+            },
+        )
+
+    def cache_hits_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "results": [{"task": "narrative", "payload": {"core_idea": "x"}}],
+                "cache_hits": [1],
+            },
+        )
+
+    for h in (handler, cache_hits_handler):
+        async with _client_returning(h) as client:
+            with pytest.raises(ExtractionUnavailable):
+                await extract_via_service(
+                    client, content="body", content_type="article", tasks=["narrative"]
+                )

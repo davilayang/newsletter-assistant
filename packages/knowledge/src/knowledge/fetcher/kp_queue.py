@@ -253,7 +253,7 @@ def _narrative_text(output: str | None, schema_name: str | None) -> str:
     return render_narrative_sections(sections)
 
 
-def render_narrative_sections(sections: Any) -> str:
+def render_narrative_sections(sections: object) -> str:
     """The headed prose for one narrative's sections, or "" if any is unreadable.
 
     Shared by both ways a narrative reaches this repo — read back from kp's

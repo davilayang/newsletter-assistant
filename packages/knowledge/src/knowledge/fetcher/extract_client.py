@@ -105,28 +105,81 @@ async def extract_via_service(
         title = problem.get("title") or f"HTTP {response.status_code}"
         raise ExtractionUnavailable(f"{title}: {problem.get('detail')}")
 
-    # A 200 whose body does not match the wire shape above is still a reply that
-    # produced nothing usable, so it leaves by the same door as a timeout. The
-    # caller catches `ExtractionUnavailable` alone and falls back to speaking the
-    # raw article; anything else escaping here aborts the voice turn instead and
-    # loses content already fetched. Covers a non-JSON body kept at 200 by a
-    # proxy (`ValueError`), a body that is not an object (`AttributeError`), and
-    # a field kp renames on its side (`KeyError`).
     try:
         payload = response.json()
-        return ExtractResult(
-            payloads={r["task"]: r["payload"] for r in payload.get("results") or []},
-            failures={
-                e["task"]: f"{e.get('code', 'TASK_FAILED')}: {e.get('detail')}"
-                for e in payload.get("errors") or []
-            },
-            calls=payload.get("calls") or [],
-            cache_hits=payload.get("cache_hits") or [],
-        )
-    except (ValueError, TypeError, KeyError, AttributeError) as exc:
-        raise ExtractionUnavailable(
-            f"unreadable 200 body: {type(exc).__name__}: {exc}"
-        ) from exc
+    except ValueError as exc:
+        raise ExtractionUnavailable(f"200 with a non-JSON body: {exc}") from exc
+    return _parse_envelope(payload)
+
+
+def _malformed(what: str) -> ExtractionUnavailable:
+    """A 200 that does not carry the documented envelope.
+
+    It leaves by the same door as a timeout because the caller treats that door
+    as "extraction produced nothing usable" and falls back to speaking the raw
+    article. Anything else escaping aborts a live voice turn instead, losing
+    content already fetched.
+    """
+    return ExtractionUnavailable(f"malformed /v1/extract envelope: {what}")
+
+
+def _entries(payload: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    """One list-of-objects field of the envelope, or a refusal naming it.
+
+    Checked rather than coerced: a wrong type here parses cleanly and surfaces
+    a layer or two later — a scalar `calls` reaches the telemetry writer's
+    `for call in ...`, past every fallback — so the boundary that knows the
+    shape is the only place the error is still attributable.
+    """
+    value = payload.get(key) or []
+    if not isinstance(value, list):
+        raise _malformed(f"`{key}` is a {type(value).__name__}, expected a list")
+    for entry in value:
+        if not isinstance(entry, dict):
+            raise _malformed(
+                f"`{key}` holds a {type(entry).__name__}, expected objects"
+            )
+    return value
+
+
+def _parse_envelope(payload: Any) -> ExtractResult:
+    """The documented envelope, indexed the way the agent consumes it.
+
+    Every check is one named wire condition, so a defect in this repo's own code
+    still raises loudly instead of being read as a bad reply from kp.
+    """
+    if not isinstance(payload, dict):
+        raise _malformed(f"body is a {type(payload).__name__}, expected an object")
+
+    payloads: dict[str, dict[str, Any]] = {}
+    for result in _entries(payload, "results"):
+        if "task" not in result or "payload" not in result:
+            raise _malformed(
+                f"a `results` entry has keys {sorted(result)}, expected `task` "
+                f"and `payload`"
+            )
+        payloads[result["task"]] = result["payload"]
+
+    failures: dict[str, str] = {}
+    for error in _entries(payload, "errors"):
+        if "task" not in error:
+            raise _malformed(f"an `errors` entry has keys {sorted(error)}, no `task`")
+        failures[
+            error["task"]
+        ] = f"{error.get('code', 'TASK_FAILED')}: {error.get('detail')}"
+
+    cache_hits = payload.get("cache_hits") or []
+    if not isinstance(cache_hits, list) or not all(
+        isinstance(name, str) for name in cache_hits
+    ):
+        raise _malformed("`cache_hits` is not a list of task names")
+
+    return ExtractResult(
+        payloads=payloads,
+        failures=failures,
+        calls=_entries(payload, "calls"),
+        cache_hits=cache_hits,
+    )
 
 
 def make_client() -> httpx.AsyncClient:
