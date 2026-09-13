@@ -20,12 +20,16 @@ written down (§6–§8), and the checklist before adding anything (§9).
 ## 1. Declare the surface's role
 
 Every surface is exactly one of a closed set of five roles (a surface may hold
-more than one role's files, but then each file's role must be labelled). Each
-role has exactly one owning top-level category under `src/eval/`:
+more than one role's files, but then each file's role must be labelled). Four
+of the five have exactly one owning top-level category under `src/eval/`; the
+fifth, decision-race, currently has none:
 
-- **decision-race** (owned by `ab_tests/`) — choosing between candidate
+- **decision-race** (no owning category) — choosing between candidate
   configs. A named-candidate registry, `run_arm`-style dispatch, and paired
-  significance tests (McNemar) are legitimate *here*.
+  significance tests (McNemar) are legitimate *here*. The `ab_tests/` package
+  that owned this role was deleted once its only suite went; the work now
+  happens by hand in the workbench notebooks. Giving it a package again is a
+  design decision to raise, not a directory to create in passing.
 - **regression-floor** (owned by `merge_gates/`) — one shipped subject scored
   against a committed baseline. No arms, no candidate registry — one flow.
 - **grader-validation** (owned by `grader_validation/`) — checks a judge/jury

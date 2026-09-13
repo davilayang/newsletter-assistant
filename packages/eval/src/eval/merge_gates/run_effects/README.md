@@ -91,7 +91,7 @@ would measure a first-turn request shape every time.
 | "Response must / must not contain a phrase, on one turn" | `turn_decisions` |
 | "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path; tool bodies are mocked here |
 | "Re-run **one recorded production session** through prompt variants for forensics" | `session_replays` |
-| "Aggregate prompt A/B with judge scoring" | `ab_tests` |
+| "Aggregate prompt A/B with judge scoring" | **No category** — offline A/B has no package in this repo; that work happens by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`), eyeball-pass only |
 | "Score a completed voice session after it ends" | `session_scores` |
 
 > **Naming overlap warning.** `eval.session_replays` (a separate sibling

@@ -7,9 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.52.4] — 2026-09-13
+
 ### Changed
 
 - **A merge-gate rubric whose judge never answered now fails loudly instead of passing.** `eval._shared.judges` read an empty reply as the verdict `"no"`, so every rubric declaring `expected: "no"` scored a non-answer as green — measured 2026-09-13, `claude-sonnet-5` spends its whole 8-token budget on a thinking block and returns no text block at all. Both provider paths now raise `JudgeDidNotAnswer`, naming the model and the `stop_reason` / `finish_reason`. (`packages/eval/src/eval/_shared/judges.py`)
+- **The `ab_tests` eval category is gone, not just empty.** 0.52.3 kept the package and its two judge roles after deleting the extraction race; both now go, leaving four eval categories and no home for offline A/B but the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`). `core.judges._OVERRIDE_EXEMPT` went with them — it existed because one global `EVAL_JUDGE_MODEL` collapses both arms of a two-family cross-check to a single model without changing any declaration, so the next paired-judge role needs it back. (`packages/eval/src/eval/ab_tests/`, `config/models.yaml`, `packages/core/src/core/judges.py`)
 
 ---
 

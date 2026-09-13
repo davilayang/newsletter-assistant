@@ -22,7 +22,7 @@ rows).
 
 **This directory is online-posted scorers only.** A check that isn't
 posted to Langfuse per session does not belong here — it lives in the
-harness that runs it (`ab_tests`, `run_effects`, `turn_decisions`) or is
+harness that runs it (`run_effects`, `turn_decisions`) or is
 deleted. That invariant is what the score-inclusion rubric below enforces.
 
 ## When to reach for it vs siblings
@@ -32,7 +32,7 @@ deleted. That invariant is what the score-inclusion rubric below enforces.
 | Score a real session after it ends (posts to Langfuse) | `session_scores` |
 | Catch a pre-merge regression on tool selection or response text | `turn_decisions` |
 | Catch a pre-merge regression on DB writes / tool-arg shape / turn shape / latency | `run_effects` |
-| Compare prompt A vs prompt B on a held-out corpus | `ab_tests` |
+| Compare prompt A vs prompt B on a held-out corpus | **No category** — offline A/B has no package in this repo; that work happens by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`), eyeball-pass only |
 | Re-run one production turn through prompt / policy variants | `session_replays` |
 
 ## Layout
@@ -387,7 +387,7 @@ apart (the registry test locks the posted-name set).
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
-(`ab_tests` / `run_effects` / `turn_decisions`), and `session_scores/` holds
+(`run_effects` / `turn_decisions`), and `session_scores/` holds
 only online-posted scorers. Routing a new score OFFLINE means wiring it
 into its harness, never leaving an unrun module here. DRIFT-MONITOR has no
 resident today — it is the route reserved for the first live faithfulness
@@ -417,7 +417,7 @@ aggregate once its offline twin ships.
 4. Add a unit test in `tests/eval/`.
 
 **OFFLINE / NATIVE routes don't add a module here.** OFFLINE checks go in
-their harness (`ab_tests` / `run_effects` / `turn_decisions`); NATIVE ones
+their harness (`run_effects` / `turn_decisions`); NATIVE ones
 are a Langfuse dashboard tile, no code.
 
 Look at `write_gate.py` as the reference shape — it's the most-cited

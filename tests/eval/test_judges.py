@@ -33,12 +33,6 @@ def test_unknown_role_names_itself(monkeypatch):
         resolve_judge("nope")
 
 
-def test_ab_tests_declares_two_families_so_a_verdict_can_be_cross_checked(monkeypatch):
-    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
-    assert resolve_judge("ab_tests.primary").provider == "openai"
-    assert resolve_judge("ab_tests.secondary").provider == "anthropic"
-
-
 class _FakeOpenAIClient:
     """Stands in for the network boundary. Records the model it was asked for."""
 
@@ -68,15 +62,21 @@ class _FakeOpenAIClient:
 
 @pytest.mark.asyncio
 async def test_judge_yes_no_reads_a_yes_from_an_openai_shaped_judge(monkeypatch):
-    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
-    from eval._shared.judges import judge_yes_no
+    """Provider dispatch, not any particular role: the judge is declared here so
+    the test survives whichever roles `config/models.yaml` happens to hold."""
+    from eval._shared import judges as judges_mod
 
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="declared-by-this-test", provider="openai"),
+    )
     client = _FakeOpenAIClient("yes")
-    got = await judge_yes_no(
-        "ab_tests.primary", "does it name a person?", "Karpathy said X", client=client
+    got = await judges_mod.judge_yes_no(
+        "any-role", "does it name a person?", "Karpathy said X", client=client
     )
     assert got is True
-    assert client.seen_model == "gpt-4.1"
+    assert client.seen_model == "declared-by-this-test"
 
 
 class _FakeAnthropicClient:
@@ -192,14 +192,6 @@ def test_malformed_declaration_names_the_role(monkeypatch):
         resolve_judge("merge_gates")
 
 
-def test_override_does_not_silently_collapse_the_ab_test_pair(monkeypatch):
-    """EVAL_JUDGE_MODEL is global. Applying it to both ab_tests judges would
-    turn a deliberate two-family cross-check into one family, invisibly."""
-    monkeypatch.setenv("EVAL_JUDGE_MODEL", "claude-haiku-4-5")
-    assert resolve_judge("ab_tests.primary").model == "gpt-4.1"
-    assert resolve_judge("ab_tests.secondary").model == "claude-sonnet-4-6"
-
-
 class _FakePreambleAnthropicClient(_FakeAnthropicClient):
     """Some judges emit a preamble text block before the verdict block."""
 
@@ -254,9 +246,7 @@ class _FakeTruncatedAnthropicClient(_FakeAnthropicClient):
 
 @pytest.mark.asyncio
 async def test_a_judge_that_never_answered_raises_rather_than_voting_no(monkeypatch):
-    """No text block is no verdict. Returning False records a call that never
-    answered as the answer "no" — and on an `expected: "no"` rubric that greens
-    the gate silently."""
+    """No text block is no verdict."""
     monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
     from eval._shared.judges import JudgeDidNotAnswer, judge_yes_no
 
@@ -270,12 +260,7 @@ async def test_a_judge_that_never_answered_raises_rather_than_voting_no(monkeypa
 async def test_an_openai_judge_that_returned_no_content_raises(monkeypatch):
     """`content: None` lands on the same silent False the Anthropic path did —
     reachable via a content filter, a server-side length cap, or a reasoning
-    model that returned only reasoning.
-
-    The judge is declared here rather than resolved from config/models.yaml: no
-    role name is load-bearing for provider dispatch, so binding this to whichever
-    role happens to be `provider: openai` today would make it fail on a config
-    edit that changes nothing about the behaviour under test."""
+    model that returned only reasoning."""
     from eval._shared import judges as judges_mod
 
     monkeypatch.setattr(

@@ -6,13 +6,12 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 
 ## Categories
 
-Five workflow categories, one router each. Category names are derived from
+Four workflow categories, one router each. Category names are derived from
 what the category *does*, not from what it scores — see [`STYLEGUIDE.md`](STYLEGUIDE.md)
-for the closed 5-role vocabulary each category owns exactly one of.
+for the closed 5-role vocabulary, four of which a category owns.
 
 | Category | Role | When | What | Reference |
 |---|---|---|---|---|
-| `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons. **No member suite today** — its only one raced NA's own extraction prompts, deleted once extraction moved to knowledge-pipeline's service. The category shell and its two judge roles (`ab_tests.primary` / `ab_tests.secondary` in `config/models.yaml`) remain for the next race. | — |
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md) |
 | `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (assertions spanning several of the agent's own generations — call counts, did-it-continue, did-it-stop), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
@@ -67,7 +66,7 @@ uv run pytest tests/eval/ -v
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
 ```
 
-Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `run_effects` (LLM mode), `answer_faithfulness`, `verifier`, and `ab_tests` workflows (see `.env.eval.example`) — both vars gate whether these suites run at all, and neither picks a model. Missing either one fails the run when a gate's own `poe` task asked for it, and skips only when a broader run collected it incidentally. The model that answers a probe or fixture turn comes from `config/models.yaml` via `agent.model_factory`; the judge that grades it comes from that same file's `judges:` block, resolved by `packages/core/src/core/judges.py`, which refuses a judge that is also the subject.
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `run_effects` (LLM mode), `answer_faithfulness`, and `verifier` workflows (see `.env.eval.example`) — both vars gate whether these suites run at all, and neither picks a model. Missing either one fails the run when a gate's own `poe` task asked for it, and skips only when a broader run collected it incidentally. The model that answers a probe or fixture turn comes from `config/models.yaml` via `agent.model_factory`; the judge that grades it comes from that same file's `judges:` block, resolved by `packages/core/src/core/judges.py`, which refuses a judge that is also the subject.
 
 ## Improvement flywheel
 
@@ -75,9 +74,9 @@ Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `r
 Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close the gap
 ```
 
-Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `merge_gates/` catches pre-deploy regressions; `session_scores/` catches production drift; `ab_tests/` keeps prompt iterations honest; `session_replays/` localises forensic root cause; `grader_validation/` keeps the judges that score the others honest.
+Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `merge_gates/` catches pre-deploy regressions; `session_scores/` catches production drift; `session_replays/` localises forensic root cause; `grader_validation/` keeps the judges that score the others honest.
 
-The structural split is load-bearing: `session_scores` is **fast, side-effect-free, and must not block session end** — its two LLM-judged scores (`answer_verification.py`, `spoken_faithfulness.py`) run off the sync path on background threads instead of inline; `merge_gates`, `ab_tests`, and `grader_validation` **call real LLMs** on the request/CI path and are run by hand or in CI when iterating on a prompt.
+The structural split is load-bearing: `session_scores` is **fast, side-effect-free, and must not block session end** — its two LLM-judged scores (`answer_verification.py`, `spoken_faithfulness.py`) run off the sync path on background threads instead of inline; `merge_gates` and `grader_validation` **call real LLMs** on the request/CI path and are run by hand or in CI when iterating on a prompt.
 
 ## Iteration workflow — landing prompt / code changes with receipts
 
@@ -114,7 +113,7 @@ from eval.grader_validation.statement_faithfulness import explode, label_io
 from eval.session_replays import SessionReplay, run_ab, recorded_tool_result
 ```
 
-Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `ab_tests` / `grader_validation` / `merge_gates` / `session_replays` module stays under its own subpackage and consumers import what they need.
+Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `grader_validation` / `merge_gates` / `session_replays` module stays under its own subpackage and consumers import what they need.
 
 ## Folder layout
 
@@ -134,7 +133,6 @@ packages/eval/
 │   │   ├── eval_client.py             ← build_eval_client (LLM-judge / model-mode SDK calls)
 │   │   ├── prod_chat_ctx.py           ← build_chat_ctx — fixture turns → LiveKit ChatContext
 │   │   └── prod_llm.py                ← build_llm, run_turn — drives production's LLM object
-│   ├── ab_tests/                      ← decision-race: candidate vs candidate (no member suite today)
 │   ├── grader_validation/             ← grader checked vs hand labels
 │   │   ├── statement_faithfulness/    ← statement-level fabrication gold
 │   │   │   ├── fixtures/screen_gold.jsonl
@@ -172,7 +170,7 @@ packages/eval/
 - `tests/agent/test_run_effects.py` — pytest shim for `merge_gates.run_effects`
 - `tests/agent/test_verifier_eval.py` — pytest shim for `grader_validation.verifier`
 - `tests/agent/test_answer_faithfulness_eval.py` — pytest shim for `merge_gates.answer_faithfulness`
-- `tests/eval/` — module unit tests for `session_scores`, `ab_tests`, `merge_gates`, `grader_validation`, `session_replays`
+- `tests/eval/` — module unit tests for `session_scores`, `merge_gates`, `grader_validation`, `session_replays`
 
 ## Content-value analytics
 

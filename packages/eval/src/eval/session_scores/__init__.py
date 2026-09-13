@@ -4,6 +4,6 @@ session completes, scoring its transcript and tool-call timeline.
 These are the evaluators wired into the runtime by `services/agent/src/agent/evaluators/run.py`;
 their scores are posted to Langfuse traces and persisted in `sessions.db`.
 
-For prompt-tuning / offline A/Bs (e.g. extraction-prompt candidates), see
-`eval.ab_tests`.
+Offline A/B of prompt candidates has no package in this repo; it is done by
+hand in the workbench notebooks under `packages/eval/notebooks/`.
 """
