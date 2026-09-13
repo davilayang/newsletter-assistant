@@ -1,112 +1,74 @@
 # Prompt families
 
-Versioned markdown prompts shared across the OS. Five families today:
+Versioned markdown prompts shared across the OS. Each family is a directory of
+`<label>.md` files; one label is live at a time, chosen by a `Settings` field.
 
-- **`main_agent/`** — the LiveKit voice agent's system prompt. Consumed by
-  `services/agent/src/agent/agent.py` at import time. A `main_agent` slot
-  under `packages/eval/src/eval/ab_tests/` is queued as a future A/B suite
-  — when it lands, it loads from here too. Labels: `v1`–`v4`,
-  `v4-no-policy` (ablation); `v5` — forks `v4`, adds the
-  save_note/save_brief Save-rubric section; `v6` — v5 plus the one-line
-  `**Apply-asks:**` routing pointer to `start_apply_coaching` (load-bearing at
-  the time: docstring-only routing measured 11/13 → 2/13 without it; v5 stays
-  line-free as the A/B baseline). v8 drops that line again — its exit-ramps
-  section now names `start_apply_coaching` with its cues, which v5/v6 did not,
-  so the routing coverage moved rather than disappeared; `v7` —
-  forks `v6` and resolves misheard subscription names against the
-  registry, since the prompt's only prior garble guidance ("match the
-  user's intent even if STT garbled words") was unbounded and the model
-  failed both ways at once, refusing to guess on "Median, please." while
-  over-reaching elsewhere. v7 also replaced the tool-call discipline block
-  with an acting-vs-asking principle stating costs. The probe that tracked
-  that gap was retired: it asserted "call no tool" when the user asks for
-  more than a one-line extraction claim, which rewards the agent for not
-  reading a source that is present; `v8` — forks `v7`,
-  gives Reach mode a procedure (retrieve with `recall` before quizzing, one
-  question at a time, never quiz on an empty search), caps spoken reply length
-  after production measured v7 averaging 657 characters per reply against v6's
-  424, and deletes two blocks describing inputs nothing injects — the session
-  intent vocabulary, which has no injector, and the per-turn Profile/Topic card
-  instructions, off by default since 0.46.7, now reduced to a presence test with
-  an explicit "do not infer a card you were not given" guard.
-  v8 also drops the `**Apply-asks:**` line v6 added — see the placement rubric
-  below for the measurement that retired it; `v9` (production default) — forks
-  `v8`, deletes its mandated end-of-turn closer ("end turns with either 'what
-  stuck?' or a focused next move" — reported as a chatbot tic across 8+
-  production sessions in two weeks) and replaces the spoken-length budget with
-  a delivery-unit contract folded into the existing After-fetch and Voice-style
-  sections: one idea, its reason, at most one specific, two or three sentences,
-  then stop, with the rest queued rather than cut. Requires the primary
-  backend's `reasoning_effort: high` in `config/models.yaml` — the same rules
-  measured worse than the baseline at `low`; neither setting reverts alone.
-  `v9` has since gained the layer that steers delivery by the sections
-  `knowledge-pipeline`'s narrative carries — leading from `Delivery beats`,
-  stating the remainder over `Load bearing claims`, and handing the choice back
-  on the opening turn — plus markdown headings over its body. Those section
-  names are contractual and the file's own design notes carry the measurements;
-  read them before editing it.
-  Set `MAIN_AGENT_PROMPT_LABEL=v8` to A/B the previous behaviour. Override via
-  `MAIN_AGENT_PROMPT_LABEL`.
-- **`extraction/`** — historical prompts for the extraction shape this repo
-  used to run itself, in two generations: `v0_legacy.md` and `v1.md`–`v5.md`
-  are the retired single-call, four-section prompt line (`v0_legacy` is the
-  pre-2026-05-11 production prompt; `v1`–`v5` iterate on the section-name and
-  Topic Card design that followed it); `narrative_v1.md` / `topic_card_v1.md`
-  / `followups_v1.md` are the three-call shape that replaced it. Extraction
-  now happens inside knowledge-pipeline's `POST /v1/extract` service, which
-  owns and picks its own prompts; `services/agent/src/agent/tools/_common.py`
-  calls `get_prompt` zero times. The only remaining reader is
-  `packages/eval/src/eval/ab_tests/extraction/`, which loads any label in
-  this family for offline A/B prompt-iteration — including the retired
-  `v0_legacy`–`v5` line against itself, since the three-call shape is not
-  currently in that harness's surface. `extraction_topic_card_prompt_label`
-  still has one live read outside eval — `_common.py` stamps it onto
-  `generator_version` when persisting a Topic Card — but that only records a
-  label name, it does not load or run the file. `Settings` fields:
-  `extraction_narrative_prompt_label` / `extraction_topic_card_prompt_label`
-  / `extraction_followups_prompt_label` (defaults `narrative_v1` /
-  `topic_card_v1` / `followups_v1`). The `"current"` meta-label for this
-  family resolves to `extraction_narrative_prompt_label` only.
-- **`session_summary/`** — the post-session summariser prompt that produces
-  the 5-8 sentence recap stored on `sessions.summary`. Consumed by
-  `services/agent/src/agent/memory/summarize.py` at module import. No
-  automated check covers its constraints — the compliance checker that used
-  to was deleted for scoring hand-written strings rather than any summary the
-  prompt produced.
+Two things are deliberately **not** repeated below. **Which label is live** is
+stated in `packages/core/src/core/config.py` and nowhere else. **Why a version
+exists** — what it forks, what it changed, and the measurements behind the change
+— is in that file's own design-notes header, above its first `\n---\n`. A second
+copy of either goes stale silently, and this list did.
+
+Five families:
+
+- **`main_agent/`** — the LiveKit voice agent's system prompt; the largest and
+  most-iterated of the five. Consumed by `services/agent/src/agent/agent.py` at
+  import time. Settings field: `main_agent_prompt_label` (env
+  `MAIN_AGENT_PROMPT_LABEL` — point it at an older label to A/B a previous
+  behaviour). Its labels carry policy anchors binding individual rules to the eval
+  probes that guard them, and it is the one family with a full change loop:
+  [`main_agent/WORKBOOK.md`](main_agent/WORKBOOK.md).
+
+- **`extraction/`** — historical prompts for the extraction this repo used to run
+  itself, in two generations: the retired single-call, four-section line
+  (`v0_legacy`, `v1`–`v5`) and the three-call shape that replaced it
+  (`narrative_v1`, `topic_card_v1`, `followups_v1`). Extraction now happens inside
+  knowledge-pipeline's `POST /v1/extract` service, which owns and picks its own
+  prompts; `services/agent/src/agent/tools/_common.py` calls `get_prompt` zero
+  times. The only reader left is `packages/eval/src/eval/ab_tests/extraction/`,
+  which A/Bs the single-call line against itself — the three-call shape is not in
+  that harness's surface. Settings fields:
+  `extraction_narrative_prompt_label` / `extraction_topic_card_prompt_label` /
+  `extraction_followups_prompt_label`. Only the topic-card field has a live read
+  outside eval: `_common.py` stamps it onto `generator_version` when persisting a
+  Topic Card, which records a label name without loading the file. The `"current"`
+  meta-label for this family resolves to the narrative field alone.
+
+- **`session_summary/`** — the post-session summariser that produces the 5–8
+  sentence recap stored on `sessions.summary`. Consumed by
+  `services/agent/src/agent/memory/summarize.py` at module import. Settings field:
+  `session_summary_prompt_label`. No automated check covers its constraints — the
+  compliance checker that used to was deleted for scoring hand-written strings
+  rather than any summary the prompt actually produced.
+
 - **`articulation/`** — subagent prompts for the articulation ladder
-  (user-produced paraphrase → transfer), where the USER articulates and the
-  agent probes/confirms/corrects, never authoring the synthesis for them.
-  `coach_v1.md` is the multi-turn apply-coaching instructions loaded by the
-  `AgentTask` the main agent hands the live session to via
-  `start_apply_coaching`; the coach receives Profile card + Topic card +
-  thread tail but never the full content, and returns a structured outcome
-  through its `finish_coaching` tool. Settings field:
-  `articulation_coach_prompt_label` (default `coach_v1`).
+  (user-produced paraphrase → transfer), where the USER articulates and the agent
+  probes, confirms and corrects rather than authoring the synthesis for them.
+  `coach_v1.md` is the multi-turn apply-coaching instruction loaded by the
+  `AgentTask` the main agent hands the live session to via `start_apply_coaching`;
+  the coach receives Profile card + Topic card + thread tail but never the full
+  content, and returns a structured outcome through its `finish_coaching` tool.
+  Settings field: `articulation_coach_prompt_label`.
+
 - **`ask_about_content/`** — the single source-only instruction for the
   `ask_about_content` deep-dive tool. Consumed by
-  `packages/core/src/core/grounding.py:compose_answer_instruction`
-  (which appends the dynamic `Question:` tail), and by the
-  `packages/eval/src/eval/grader_validation/verifier/` eval so it scores the
-  prompt production ships. Labels: `v3` (default —
-  `rendered_answer` is a SHORT on-question projection built only from the cited
-  `statements` with no `[i]` markers in speech, and each statement is ONE atomic fact so
-  the grounding judge scores facts in isolation), `v2` (same projection but
-  bundles statements "one per main point" — kept for A/B), and `base_v1` (older
-  free-narrative shape that leaked `[i]` markers into the spoken reply — kept for
-  A/B). `v2` and `base_v1` are unchanged on disk since the `core.grounding.Claim` →
-  `Statement` rename, so their prose still names a `claims` field the schema no longer
-  has. Their citations do not vanish — `call_structured` binds the live schema, so the
-  model emits `statements` whatever the prose calls them (verified 2026-08-24 through
-  the production path) — but every rule in them that reasons about "claims" points at a
-  name the schema does not use, and the effect on answer quality is unmeasured. Their
-  design-notes headers carry that warning rather than being rewritten; read them as the
-  historical record of each shape, not as maintained A/B arms. Settings field
-  `ask_about_content_prompt_label`. The body carries both the source-only
-  answering guidance AND the structured-emission tail (numbered `[i]` lines,
-  fill `rendered_answer`, list atomic cited `statements`) — the tool always returns
-  that structured `ContentAnswer`; the voice agent speaks only `rendered_answer`
-  while statements/indices go to Langfuse tracing.
+  `packages/core/src/core/grounding.py:compose_answer_instruction` (which appends
+  the dynamic `Question:` tail) and by
+  `packages/eval/src/eval/grader_validation/verifier/`, so the eval scores the
+  prompt production ships. Settings field: `ask_about_content_prompt_label`. The
+  body carries both the source-only answering guidance AND the structured-emission
+  tail (numbered `[i]` lines, fill `rendered_answer`, list atomic cited
+  `statements`): the tool always returns that structured `ContentAnswer`, the
+  voice agent speaks only `rendered_answer`, and the statements and their indices
+  go to Langfuse tracing.
 
+  **`v2` and `base_v1` are the historical record, not maintained A/B arms.** Both
+  are unchanged on disk since `core.grounding.Claim` was renamed `Statement`, so
+  their prose still names a `claims` field the schema no longer has. Their
+  citations do not vanish — `call_structured` binds the live schema, so the model
+  emits `statements` whatever the prose calls them (verified 2026-08-24 through
+  the production path) — but every rule in them that reasons about "claims" points
+  at a name the schema does not use, with unmeasured effect on answer quality.
 
 ## Where an instruction belongs: tool description or main prompt
 

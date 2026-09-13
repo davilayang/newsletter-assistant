@@ -23,6 +23,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **The prompts README now lists every `extraction` label that exists.** It named only the three-call trio, omitting `v0_legacy.md` and `v1.md`–`v5.md` — the retired single-call line, which is the generation `packages/eval/src/eval/ab_tests/extraction/` actually A/Bs today.
 
+- **The prompts README no longer restates each prompt version's history, and no longer names which label is live.** The families list carried 45 lines of `v4`–`v9` changelog plus a "(production default)" marker — a second copy of what each label's own design-notes header says and of what `packages/core/src/core/config.py` decides, so both went stale on every release. Each family bullet now gives what it is, who consumes it, and its `Settings` field; the per-version rationale and its measurements stay in the label file they describe.
+
 ---
 
 ## [0.52.0] — 2026-09-13
