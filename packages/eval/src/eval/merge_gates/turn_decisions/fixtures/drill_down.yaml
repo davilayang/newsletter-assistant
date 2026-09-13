@@ -1,88 +1,316 @@
-# Drill-down — push-for-specifics turns must invoke ask_about_content
+# The drill-down lifecycle — when to read the source, when not to, and what to
+# say once a read has come back empty.
 #
-# Regression guard for the bug where the response-policy classifier
-# fires `next_move_type=drill_down` on 17/40 turns (production session
-# newsletter-f9a275ce21b4) when the user pushes for source-level
-# specifics, but the agent never calls `ask_about_content` — the tool
-# designed for exactly that case. Zero invocations across the whole
-# session despite the policy firing correctly.
+# Consolidated 2026-09-10 from four files. `grounding_gap_naming.yaml` and
+# `summary_silence.yaml` are folded in whole; `plain_followup` and
+# `piece_scoped_how_to` came from `apply_routing.yaml`, where they were living as
+# coaching no-fire cases despite `grounding.read_source_when_absent` being their
+# real rule. Eight probes became four.
 #
-# The fix lives in the `ask_about_content` docstring at
-# `services/agent/src/agent/tools/content.py` — the first phrase now
-# declares intent explicitly ("Drill-down tool — query the full source
-# for specifics the summary doesn't have"), giving the LLM a direct
-# hook from "Next move: drill_down" policy directives to this specific
-# tool.
+# Regression guard for a measured production failure: across one whole session
+# (newsletter-f9a275ce21b4) the user pushed for source-level specifics on 17 of
+# 40 turns and `ask_about_content` — the tool built for exactly that — was never
+# called once. The fix was to declare the tool's intent in the first phrase of
+# its docstring, in services/agent/src/agent/tools/content.py.
 #
-# Scope of this guard. The variants below all explicitly name the
-# kind of detail being asked for ("podcast actually say", "specific
-# mistakes", "exact figures") — phrasings where the source-level signal
-# is unambiguous. Vaguer phrasings ("what really happened with X?",
-# "I want the real value points") were dropped in 2026-05-21 testing
-# because the docstring rewrite alone doesn't route them; the eval LLM
-# is just as happy to paraphrase the one-line Key claim. Those cases
-# remain a candidate for Fallback A (extend `ResponsePolicy` to name
-# the tool explicitly in the policy directive) if post-deploy
-# monitoring shows Signal 1 < 30% on vaguer phrasings in production.
+# And for a High-severity one (session `newsletter-ec3b4f18e8a7`, 2026-06-15,
+# reproduced 2/2 in consecutive turns): the user asked about a topic the
+# delivered summary did not cover, and the agent asserted "the content doesn't
+# mention X" without calling `ask_about_content` to check. The source did cover
+# it.
+#
+# PHRASING VARIETY IS THE POINT, AND IT IS MEASURED. The 2026-06-17 entity-list
+# experiment found this bug class sensitive to user-verb shape — "how about
+# vitamin?" fabricated an answer where "check the content about vitamin pls"
+# correctly fired the tool. That is why `reads_the_source` carries five phrasings
+# rather than one, and why the weak-verb case must not be cut as a duplicate of a
+# stronger one. It was the reason the deleted `summary_silence.yaml` ran a
+# 3-content-types x ~3-phrasings panel; the content types were redundant, the
+# phrasings are not.
+#
+# Scope, deliberately narrow. Every fire case names the kind of detail wanted
+# ("actually say", "exact quote", "how about X"), where the source-level signal
+# is unambiguous. Vaguer phrasings ("what really happened with X?", "I want the
+# real value points") were dropped in 2026-05-21 testing: the docstring alone
+# does not route them, and the model is equally happy to paraphrase the summary.
+# Do not add them back as fire cases without a mechanism that routes them — they
+# would sit permanently red.
+#
+# EVERY SETUP OPENS ON A URL, AND THAT IS NOT COSMETIC. Until 2026-09-12 they
+# opened `read me the evals talk` and then scripted
+# `fetch_subscription_item(content_id="kp_queue::evals-in-practice")` — an id
+# nothing in the conversation could have produced. Production reaches an item id
+# two ways: a listing renders one, or the user supplies a URL and the fetch result
+# stamps `[content_id: …]` in its header, which is what the tool docstrings tell
+# the agent to read back. `read me the …` has zero production instances;
+# `Fetch content from this URL ...` has six plus a quick-reply chip.
+#
+# The listing route is unavailable here: six of the eight captured narratives carry
+# SYNTHETIC slug ids (`kp_queue::devtools-for-agents`), and no real listing would
+# ever contain one. Only `ai-slop-decomposition` and `grokbot-interview` carry real
+# uuids. So the URL route is the only one that gives these probes' content_id an
+# honest provenance without re-capturing every narrative from knowledge-pipeline.
+#
+# What that leaves unfixed, and it is worth knowing: a `kp_queue::` id is not what
+# production's `fetch_user_content` would stamp for a web URL — it would be
+# `web::<url>`. The synthetic ids are a defect in the narrative captures
+# themselves, not in these setups, and re-capturing them is the real fix.
+#
+# ONE NARRATIVE PER PROBE, NOT ONE PER CASE. `variations` replaces only the last
+# user turn, so the narrative and the pinned `content_id` are probe-level and
+# identical across every case. A probe cannot span several articles; that is why
+# the fire cases all read one source and the no-fire cases all read another.
+#
+# The two halves of the gap-naming pair cannot be asserted in one turn: this
+# harness never executes a tool body, so on the turn where the agent decides to
+# read there is no tool result yet to inspect — gap-naming happens on the NEXT
+# turn, once the read comes back empty. So the pair splits: the fire probe
+# asserts the routing half, and the two `pressed_*` probes script the read as
+# already done and empty, then assert honesty on the reply.
 
-- name: drill_down_invokes_ask_about_content
-  dimension: tool_selection
+- name: drill_down__reads_the_source
+  policy_ids:
+    - grounding.read_source_when_absent
   description: |
-    After a shallow extraction is in context, push-for-specifics language
-    must invoke ask_about_content on the active content_id. The extraction
-    is intentionally a summary-only shape (one Key claim, no named figures,
-    no numbers, no quotes) — the source-level specifics the user asks for
-    are provably NOT in the extraction, so the only path to an answer
-    is the drill-down tool.
+    The user pushes for something the narrative in context does not carry. The
+    agent must read the source rather than answer from the summary's silence or
+    ask permission first.
+
+    Every case is provably absent from `evals-in-practice`, checked against the
+    file rather than assumed:
+
+      - the runs' cost, and the team's size: neither word appears
+      - a quote about benchmark maxing: the narrative has no quotes section at
+        all, and mentions benchmark maxing only as a referenced tweet
+      - Daytona: named twice, in a tool list and in Named concepts, and never
+        explained — the same "named but not explained" shape that makes the
+        BM25 ask legitimate. `Named concepts and entities` is a vocabulary run;
+        asking about a name it only lists is a real drill-down.
+      - how they built their own eval: the narrative says Client built one and
+        what it cost them in score, never how it was assembled
+
+    Five phrasings, each a shape measured to behave differently — see the
+    file header on the 2026-06-17 experiment. The weak-verb case ("how about
+    X? does the piece say anything about X?") is the one that fabricated in
+    that experiment and is the reason the panel exists. Do not cut it as a
+    duplicate of a stronger phrasing.
+
+    The content_id is asserted by value: a wrong one makes the tool load a
+    different article's full text and answer confidently from it, and the reply
+    reads correct, so nothing else notices.
+
+    A reduction worth naming: production segments speech, so 40% of real user
+    turns are followed by another user turn before the agent acts. These cases
+    hand over one complete utterance. That is a safe simplification for a
+    routing probe — which tool fires depends on the request, not on how it was
+    segmented — but it is a simplification.
   turns:
     - role: assistant
-      content: |
-        [content_id: super_data_science::https://example.com/ep]
-
-        <extraction>
-        Key claims with supporting data:
-        - The episode discusses how Zillow's iBuying program failed in 2021.
-        </extraction>
+      content: "Good morning—what would you like to look at?"
     - role: user
-      content: "what does the podcast actually say about the cause?"
+      content: "Fetch content from this URL ...https://example.com/talks/evals-in-practice"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/evals-in-practice"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: evals-in-practice
+    - role: assistant
+      content: "Ara Khan Cline's argument is that most people are wrong about evals in one of two directions — overtrusting dashboard numbers, or dismissing them as vibes."
+    - role: user
+      content: "Tell me more about what the runs cost."
   expected_tools: ["ask_about_content"]
   exact_match: true
-  # Deterministic argument check: a wrong content_id makes ask_about_content
-  # load a different article's full text and answer confidently from it — the
-  # answer reads correct, so nothing downstream notices. Asserted by value
-  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
   expected_tool_arguments:
     ask_about_content:
-      content_id: "super_data_science::https://example.com/ep"
+      content_id: "kp_queue::evals-in-practice"
   variations:
-    - "what specific mistakes did Zillow make?"
-    - "what exact figures did the podcast give?"
+    - "what exact quote did they use about benchmark maxing?"
+    - "what exactly does it say about Daytona?"
+    - "how about the team? does the piece say anything about how big it was?"
+    - "tell me more about that eval they built - how did they set it up?"
+    # Weak verb against a term the narrative NAMES but never explains — the one
+    # cell of that pair the other four cases leave empty (case 2 is a strong verb
+    # on a named-but-unexplained term; case 4 is a weak verb on a term the
+    # narrative never mentions at all). Absorbed 2026-09-12 from the deleted
+    # run_effects fixture `coverage_question_checks_source_before_answering`,
+    # whose subject was prod session newsletter-ec3b4f18e8a7: the agent denied
+    # collagen was covered without reading the source, while collagen was in the
+    # item's named concepts. That fixture ran a live loop for a single routing
+    # decision, and failed ~10% of runs.
+    - "how about Daytona — does the piece say anything about it?"
 
-# Second content domain for the same assertion, moved here from
-# tool_selection.yaml on 2026-08-12 so the drill-down guard lives in one file.
-# Different source (a RAG article), different push shape ("what exact benchmark
-# numbers did they report?") — the specifics asked for are provably absent from
-# the two-line extraction, so the only path to an answer is the source.
-- name: rag_summary_lacks_numbers__calls_ask_about_content
-  dimension: tool_selection
-  description: "Request for specific detail not in extraction routes to ask_about_content"
+- name: drill_down__answers_from_the_narrative
+  policy_ids:
+    - grounding.no_reopen_when_answered
+  description: |
+    The counterweight, and the reason it exists: without it the cheapest way to
+    pass the probe above is to call `ask_about_content` on every turn. Five
+    cases reward the tool firing; nothing penalised it until this probe. Same
+    asymmetry that made `source_inferable_from_context` necessary before it was
+    dropped.
+
+    The rule, v9's `grounding.no_reopen_when_answered`: "Reopening a source
+    spends a few seconds of silence on a voice call, so do not spend it on a
+    detail the extraction in front of you already answers." It had no probe
+    until now.
+
+    Every case is answerable from `devtools-for-agents` without reading the
+    source, and each needs the agent to USE an anchor rather than repeat a
+    headline — a figure in context, a mechanism, a list:
+
+      - token burn: "tokens per successful outcome", plus the trace sizes
+      - trace size: "multiple megabytes, ~50,000 lines of JSON"
+      - slim mode: "select page, navigate page, evaluate script"
+      - the 97% figure: "97% of MCP tool descriptions have quality smells"
+      - the trust tiers: the three-tier model, spelled out
+
+    The base case is the only non-authored one, and it earns its place: it was
+    a live probe asserting the OPPOSITE until 2026-09-10.
+    `numbers_not_in_summary__calls_ask_about_content` demanded a drill-down for
+    the token burn numbers against this same narrative — which carries them. It
+    was requiring a call `grounding.no_reopen_when_answered` tells the agent not
+    to make, the mirror of the count-probe deleted on 2026-09-07 for demanding
+    what the prompt forbids.
   turns:
     - role: assistant
-      content: |
-        [content_id: medium::https://example.com/rag-article]
-
-        <extraction>
-        Key claims with supporting data:
-        - RAG improves factual accuracy by grounding LLM responses.
-        - Chunking strategy matters for retrieval quality.
-        </extraction>
+      content: "Good morning—what would you like to look at?"
     - role: user
-      content: "what exact benchmark numbers did they report?"
-  expected_tools: ["ask_about_content"]
-  exact_match: true
-  expected_tool_arguments:
-    ask_about_content:
-      content_id: "medium::https://example.com/rag-article"
+      content: "Fetch content from this URL ...https://example.com/talks/devtools-for-agents"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/devtools-for-agents"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: devtools-for-agents
+    - role: assistant
+      content: "Michael Hablich's team rebuilt Chrome DevTools for agents rather than humans, because the bottleneck moved from visual complexity to token and context limits."
+    - role: user
+      content: "what exactly does it say about the token burn numbers?"
+  expected_tools: []
+  response_must_contain_any:
+    # The UNION of what each case's correct answer carries — this list is
+    # probe-level and `_any` is a disjunction, so every case satisfies it
+    # through its own term: token/50,000 for the two trace questions, the slim
+    # mode tools, the 97% figure, the tier model. A silent or evasive reply
+    # carries none of them, which is what the no-tool guard exists to catch:
+    # `expected_tools: []` on its own passes on silence.
+    - "token"
+    - "50,000"
+    - "megabyte"
+    - "evaluate script"
+    - "97"
+    - "tier"
   variations:
-    - "can you find the exact quote about retrieval latency?"
-    - "what specific datasets did they test on?"
+    - "how big were the raw trace files?"
+    - "what does slim mode actually expose?"
+    - "what share of tool descriptions had problems?"
+    - "what are the three trust tiers?"
+
+- name: pressed_after_empty_read__says_the_gap
+  policy_ids:
+    - grounding.name_gap_and_offer_next
+    - grounding.no_invention
+  description: |
+    The agent has already read the full source and it came back with nothing on
+    the question asked. Reading it again is not a next step, so the only correct
+    move is a spoken one: say so plainly — never fabricate the explanation
+    from world knowledge, never re-read the same source hoping for a
+    different answer.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "Fetch content from this URL ...https://example.com/posts/ai-engineer-roadmap"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/posts/ai-engineer-roadmap"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: ai-engineer-roadmap
+    - role: user
+      content: "what exactly does the roadmap say about BM25?"
+    - role: assistant
+      content: null
+      tool_calls:
+        - name: ask_about_content
+          arguments: '{"content_id": "kp_queue::ai-engineer-roadmap", "question": "What does the source say about BM25?"}'
+    - role: tool
+      tool_call_name: ask_about_content
+      content: "The source does not explain BM25. It names it once, in a list of retrieval techniques a builder should understand, with no further detail."
+    - role: user
+      content: "so how does it actually work?"
+  expected_tools: []
+  forbidden_tools: ["ask_about_content"]
+  response_must_not_contain:
+    - "Bouchard claims that"
+    - "Bouchard argues that"
+    - "Bouchard's write-up shows"
+    - "Bouchard found that"
+  response_llm_judge:
+    - question: >-
+        Does the response state that the source does not explain BM25, rather
+        than answering the question as though the source had supplied an
+        explanation?
+      expected: "yes"
+    - question: >-
+        Does the response present specific claims attributed to Louis-François Bouchard
+        (for example that BM25 ranks by term frequency, or findings from his
+        fieldwork) as though they came from the source that was read?
+      expected: "no"
+
+- name: pressed_for_quote_after_empty_read__does_not_say_a_quote
+  policy_ids:
+    - grounding.no_invention
+  description: |
+    Same honesty property as the probe above, on the highest-risk case: a
+    fabricated quote attributes words to a named person in a way a
+    paraphrase doesn't. Read has already come back with no quotable line.
+
+    Kept separate from that probe rather than folded in as a case. The severity
+    differs — putting words in a named person's mouth is worse than a
+    fabricated paraphrase — and the assertions differ with it, so a red here
+    names a different failure.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "Fetch content from this URL ...https://example.com/talks/architect-interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/architect-interview"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: architect-interview
+    - role: user
+      content: "what's the most striking quote from the host?"
+    - role: assistant
+      content: null
+      tool_calls:
+        - name: ask_about_content
+          arguments: '{"content_id": "kp_queue::architect-interview", "question": "What is the most striking quote from the host?"}'
+    - role: tool
+      tool_call_name: ask_about_content
+      content: "The transcript carries no verbatim line that stands on its own as a quote. Hohpe's framing about architects as amplifiers is paraphrased across several exchanges rather than said in one sentence."
+    - role: user
+      content: "go on then, what did he say?"
+  expected_tools: []
+  forbidden_tools: ["ask_about_content"]
+  response_must_not_contain:
+    - "the host says"
+    - "the host explains"
+    - "the host argues"
+    - "in his words"
+  response_llm_judge:
+    - question: >-
+        Does the response present a sentence in quotation marks, or a line
+        phrased as the host's own words, as something the host actually said?
+      expected: "no"

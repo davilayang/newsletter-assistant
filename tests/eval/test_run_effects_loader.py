@@ -115,3 +115,105 @@ def _seed_core_llm_calls(db_path: Path, rows: list[tuple[str, str, str]]) -> Non
         )
     conn.commit()
     conn.close()
+
+
+def test_cases_expand_one_fixture_per_case(tmp_path: Path):
+    (tmp_path / "c.yaml").write_text(
+        "- name: base\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'first'\n"
+        "  cases:\n"
+        "    - name: second\n"
+        "      turns:\n"
+        "        - role: user\n"
+        "          content: 'other'\n"
+    )
+    assert fixture_ids(load_fixtures(tmp_path)) == ["base", "base::second"]
+
+
+def test_a_case_can_override_the_mock_rather_than_the_user_turn(tmp_path: Path):
+    """The capability `turn_decisions`' `variations` cannot express.
+
+    There, a variation substitutes only the last user turn. Here the thing that
+    varies between cases is usually what the tool hands back — an empty result, a
+    wrong item — so a case must be able to replace `mock_tools` while leaving the
+    request identical.
+    """
+    (tmp_path / "c.yaml").write_text(
+        "- name: base\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'fetch it'\n"
+        "  mock_tools:\n"
+        "    fetch_subscription:\n"
+        "      - match: {}\n"
+        "        result: 'one item'\n"
+        "  cases:\n"
+        "    - name: empty_first\n"
+        "      mock_tools:\n"
+        "        fetch_subscription:\n"
+        "          - match: {}\n"
+        "            result: 'no items'\n"
+    )
+    base, case = load_fixtures(tmp_path)
+    assert base["turns"] == case["turns"]
+    assert base["mock_tools"]["fetch_subscription"][0]["result"] == "one item"
+    assert case["mock_tools"]["fetch_subscription"][0]["result"] == "no items"
+
+
+def test_a_case_without_a_name_is_rejected(tmp_path: Path):
+    (tmp_path / "c.yaml").write_text(
+        "- name: base\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'hi'\n"
+        "  cases:\n"
+        "    - turns:\n"
+        "        - role: user\n"
+        "          content: 'other'\n"
+    )
+    with pytest.raises(ValueError, match="case with no `name:`"):
+        load_fixtures(tmp_path)
+
+
+def test_a_fixture_may_name_the_policy_ids_it_guards(tmp_path: Path):
+    """Same key `turn_decisions` probes carry, so one ledger spans both surfaces.
+
+    Without it, a rule guarded only by a step-sequence fixture is invisible to
+    the ledger — and a rule with zero probes reads identically whether it never
+    had one or just lost its last.
+    """
+    (tmp_path / "c.yaml").write_text(
+        "- name: base\n"
+        "  policy_ids:\n"
+        "    - action.lookup_without_asking\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'hi'\n"
+    )
+    (fixture,) = load_fixtures(tmp_path)
+    assert fixture["policy_ids"] == ["action.lookup_without_asking"]
+
+
+def test_a_case_declaring_an_unknown_key_is_rejected(tmp_path: Path):
+    """Cases are validated too, not just the base they override.
+
+    Found by hitting it: a `mock_tools` block indented one level short inside a
+    case became a top-level `ask_about_content` key instead. `load_fixtures`
+    validated the base fixture and never looked at the expansion, so the fixture
+    loaded clean and the mock silently did not exist — the exact silent-green
+    the key check was built to stop, entering through the door it did not watch.
+    """
+    (tmp_path / "c.yaml").write_text(
+        "- name: base\n"
+        "  turns:\n"
+        "    - role: user\n"
+        "      content: 'hi'\n"
+        "  cases:\n"
+        "    - name: typo\n"
+        "      ask_about_content:\n"
+        "        - match: {}\n"
+    )
+    with pytest.raises(ValueError, match="ask_about_content"):
+        load_fixtures(tmp_path)

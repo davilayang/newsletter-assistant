@@ -31,19 +31,8 @@ from eval.merge_gates.run_effects.assertions.content import (
     check_response_must_not_contain,
     check_tool_result_non_empty,
 )
-from eval.merge_gates.run_effects.assertions.db_writes import check_ended_at_populated
-from eval.merge_gates.run_effects.assertions.grounding import (
-    check_response_cites_sources,
-)
 from eval.merge_gates.run_effects.assertions.latency import check_ttft_p90_under_ms
 from eval.merge_gates.run_effects.assertions.resilience import check_tool_retry_count
-from eval.merge_gates.run_effects.assertions.tool_arg_shape import (
-    check_forbid_string_booleans,
-)
-from eval.merge_gates.run_effects.assertions.turn_shape import (
-    check_no_orphan_placeholder,
-    check_no_unsolicited_recap,
-)
 from eval.merge_gates.run_effects.isolation import IsolatedPaths, isolated_data_dir
 from eval.merge_gates.run_effects.llm_step import LLMClient, LLMStepResponse
 from eval.merge_gates.run_effects.loader import resolve_recorded_result
@@ -133,8 +122,7 @@ async def run_fixture(
                 captured=captured,
             )
 
-        if not fixture.get("simulate_crash"):
-            session_store.end_session(session_id, summary=f"run_effects {mode}")
+        session_store.end_session(session_id, summary=f"run_effects {mode}")
 
         return RunResult(
             session_id=session_id,
@@ -335,15 +323,15 @@ def collect_assertions(
     Always runs: `tool_result_non_empty`, `all_tool_calls_mocked`.
 
     No assertion here covers a DB row the *agent* wrote: this gate mocks at
-    the tool boundary, so tool bodies never execute and never write. See
-    `assertions/db_writes.py` for where that coverage does live.
+    the tool boundary, so tool bodies never execute and never write. That
+    coverage belongs in unit tests calling the tool path directly, e.g.
+    `tests/agent/test_extract_content_topic_card.py`, which patches only
+    `core.llm` and asserts real `topic_attrs` rows land in a tmp SQLite.
 
     Opt-in per fixture (set via YAML keys):
 
-    - `turn_shape.no_orphan_placeholder`
     - `session_assert.ttft_p90_under_ms`
     - `resilience.tool_retry_count`
-    - `grounding.response_cites_sources`
     """
     assertions: list[AssertionResult] = [
         check_tool_result_non_empty(result.captured),
@@ -352,29 +340,7 @@ def collect_assertions(
         ),
     ]
 
-    tool_arg_spec = fixture.get("tool_argument_shape") or {}
-    if tool_arg_spec:
-        assertions.append(check_forbid_string_booleans(result.captured, tool_arg_spec))
-
     session_spec = fixture.get("session_assert") or {}
-    if session_spec.get("ended_at_populated"):
-        with sqlite3.connect(result.paths.sessions_db) as conn:
-            conn.row_factory = sqlite3.Row
-            assertions.append(check_ended_at_populated(conn, result.session_id))
-
-    turn_shape_spec = fixture.get("turn_shape") or {}
-    if turn_shape_spec.get("no_orphan_placeholder"):
-        assistant_contents = _load_assistant_contents(
-            result.paths.sessions_db, result.session_id
-        )
-        assertions.append(check_no_orphan_placeholder(assistant_contents))
-
-    if turn_shape_spec.get("no_unsolicited_recap"):
-        assistant_contents = _load_assistant_contents(
-            result.paths.sessions_db, result.session_id
-        )
-        user_contents = _load_user_contents(result.paths.sessions_db, result.session_id)
-        assertions.append(check_no_unsolicited_recap(user_contents, assistant_contents))
 
     forbidden = fixture.get("response_must_not_contain") or []
     if forbidden:
@@ -395,21 +361,6 @@ def collect_assertions(
     if retry_spec:
         assertions.append(check_tool_retry_count(result.captured, retry_spec))
 
-    grounding_spec = fixture.get("grounding") or {}
-    cites_spec = grounding_spec.get("response_cites_sources")
-    if cites_spec:
-        assistant_contents = _load_assistant_contents(
-            result.paths.sessions_db, result.session_id
-        )
-        joined = "\n".join(assistant_contents)
-        assertions.append(
-            check_response_cites_sources(
-                joined,
-                cites_spec.get("expected_phrases") or [],
-                int(cites_spec.get("min_hits", 1)),
-            )
-        )
-
     return assertions
 
 
@@ -423,14 +374,13 @@ def _load_assistant_contents(sessions_db: Path, session_id: str) -> list[str]:
     return [r[0] for r in rows if r[0]]
 
 
-def _load_user_contents(sessions_db: Path, session_id: str) -> list[str]:
+def _load_ttft_samples(sessions_db: Path, session_id: str) -> list[float | None]:
     with sqlite3.connect(sessions_db) as conn:
         rows = conn.execute(
-            "SELECT content FROM events WHERE session_id = ? "
-            "AND type = 'user_msg' ORDER BY seq",
+            "SELECT ttft_ms FROM llm_events WHERE session_id = ?",
             (session_id,),
         ).fetchall()
-    return [r[0] for r in rows if r[0]]
+    return [r[0] for r in rows]
 
 
 # Name of the always-on assertion reporting that every tool call the agent made had
@@ -442,15 +392,6 @@ MOCK_COVERAGE = "all_tool_calls_mocked"
 # reply to THAT can look perfectly reasonable — which is how four fixtures spent two
 # months "reproducing" bugs against content they had never been given.
 NO_MOCK_SENTINEL = "[HARNESS] NO MOCK DEFINED for this tool call"
-
-
-def _load_ttft_samples(sessions_db: Path, session_id: str) -> list[float | None]:
-    with sqlite3.connect(sessions_db) as conn:
-        rows = conn.execute(
-            "SELECT ttft_ms FROM llm_events WHERE session_id = ?",
-            (session_id,),
-        ).fetchall()
-    return [r[0] for r in rows]
 
 
 def mock_coverage_assertion(
@@ -489,17 +430,20 @@ def check_expectations(
 ) -> None:
     """Raise unless the fixture's assertions came out the way its lifecycle demands.
 
-    Three lifecycles, keyed off the name prefix. All three require that exactly the
-    intended assertion failed and nothing else did — an unrelated failure alongside
-    the intended one masks a regression, and is how a broken tool mock kept two
+    Every assertion the fixture opted into must pass, and the run must have mocked
+    every tool the agent called — a mock miss means the run never reached the
+    behaviour the fixture describes, and is how a broken tool mock once kept two
     fixtures green while the turn they existed to test never ran.
 
-    - `selftest__` — the failure is written into the fixture on purpose, to prove
-      an assertion still fires. Its `reproduces_failure` MUST fail, forever.
-    - `bug__` — reproduces an open tracked bug. Its `reproduces_failure` MUST fail;
-      when that assertion starts passing the bug is likely fixed, and the message
-      says so rather than reading as a broken test.
-    - anything else — an ordinary fixture: everything must pass.
+    The `selftest__` and `bug__` expect-failure lifecycles were removed on
+    2026-09-12 with their last fixtures. `selftest__tool_retry_count` duplicated
+    `test_run_effects_resilience.py::test_tool_retry_count_red_when_above_max`
+    exactly — same tool, same bounds, same three calls — and
+    `bug__not_found_no_recovery` guarded a defect `turn_decisions`' drill-down
+    probes already cover. Both reasons generalise: proving a checker fires is a
+    unit test's job, and reproducing an open bug belongs on the surface that
+    guards the rule. Recover from git history if a case arises that neither
+    covers.
 
     Raises rather than asserting, so the contract survives `python -O`.
     """
@@ -522,58 +466,9 @@ def check_expectations(
             f"fixture {name!r} ran no assertions — a fixture that checks nothing "
             f"passes vacuously."
         )
-    failed = {a.name for a in assertions if not a.passed}
-    kind = (
-        "self-test"
-        if name.startswith("selftest__")
-        else "bug"
-        if name.startswith("bug__")
-        else ""
-    )
-
-    if not kind:
-        bad = [a for a in assertions if not a.passed]
-        if bad:
-            raise AssertionError(
-                f"fixture {name!r} had {len(bad)} failed assertion(s): "
-                + "; ".join(f"{a.name}: {a.detail}" for a in bad)
-            )
-        return
-
-    expected = fixture.get("reproduces_failure")
-    if not expected:
+    bad = [a for a in assertions if not a.passed]
+    if bad:
         raise AssertionError(
-            f"{kind} fixture {name!r} has no `reproduces_failure:` key, so any "
-            f"unrelated failure would satisfy it while the behaviour it names "
-            f"goes unchecked."
-        )
-    if expected not in {a.name for a in assertions}:
-        raise AssertionError(
-            f"{kind} fixture {name!r} declares an assertion that did not run "
-            f"({expected!r}). That is a fixture error — likely a typo or an "
-            f"assertion the YAML no longer opts into — not a result about the agent."
-        )
-
-    unrelated = sorted(failed - {expected})
-    if expected not in failed:
-        if kind == "self-test":
-            raise AssertionError(
-                f"{name}: {expected} PASSED. The assertion this fixture guards has "
-                f"stopped detecting its failure mode. Also failing: "
-                f"{', '.join(unrelated) or 'none'}."
-            )
-        tracker = fixture.get("tracker", "(no tracker link in fixture)")
-        raise AssertionError(
-            f"{name}: the assertion this fixture reproduces ({expected}) now "
-            f"PASSES — the bug it tracks may be fixed. See {tracker}. If it is, "
-            f"rewrite this fixture to assert the corrected behaviour and drop "
-            f"the bug__ prefix, in the same PR. Other failing assertions: "
-            f"{', '.join(unrelated) or 'none'}."
-        )
-    if unrelated:
-        raise AssertionError(
-            f"{name}: {expected} failed as intended, but so did unrelated "
-            f"assertion(s): {', '.join(unrelated)}. An unrelated failure can keep "
-            f"this fixture green after {expected} stops failing, and usually means "
-            f"the run never reached the behaviour under test."
+            f"fixture {name!r} had {len(bad)} failed assertion(s): "
+            + "; ".join(f"{a.name}: {a.detail}" for a in bad)
         )

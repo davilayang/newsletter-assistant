@@ -1,130 +1,150 @@
-# Apply-ask routing — start_apply_coaching fire / no-fire
+# The coaching door — start_apply_coaching fires, or it stays shut.
 #
-# Pins the measured routing contract for the apply-coaching door (D1c tool
-# docstring + the v6 `**Apply-asks:**` prompt line). Fire-rate matrix
-# (2026-07-08, 13 prod-session replay contexts, gpt-4.1-mini temp 0):
-# explicit apply-verb sentences 12–13/13 with the prompt line, false
-# positives 0/40 including "apply" in unrelated senses. Vague apply-intent
-# without the verb ("how do we build this?") measured 0/57 across ALL
-# conditions — deliberately NOT probed as a fire case; that lossy zone is
-# documented, not gated.
+# Two probes, one per direction. Until 2026-09-10 this file held four, two of
+# which were really drill-down probes doubling as coaching no-fire cases; they
+# moved to `drill_down.yaml`, where `grounding.read_source_when_absent` — their
+# actual rule — lives.
+#
+# READ THIS BEFORE TRUSTING A GREEN HERE. Apply coaching has never once worked in
+# production. Every handback ever recorded, five of five, is `deflected` with an
+# empty `user_articulation` — a loop whose entire purpose is making the USER
+# articulate has produced zero characters of it:
+#
+#   2026-09-08  {"user_articulation": "", "target": "PDF documents into an interactive web page", "status": "deflected"}
+#   2026-09-07  {"user_articulation": "", "target": "researching software architecture for a software project", "status": "deflected"}
+#   2026-08-27  {"user_articulation": "", "target": "modern bank models", "status": "deflected"}
+#   2026-08-25  {"user_articulation": "", "target": "software project design for reliability with AI agents", "status": "deflected"}
+#   2026-08-20  {"user_articulation": "", "target": "Shopify", "status": "deflected"}
+#
+# So the fire probe below certifies that the agent follows the rule, not that the
+# rule is right. Whether the fix is routing (testable here) or whether coaching
+# is voice-shaped at all (a design question) is not settled by five deflections.
+#
+# Fire-rate matrix, measured 2026-07-08 over 13 prod-session replay contexts
+# against the v6 prompt on gpt-4.1-mini at temperature 0 — both since replaced,
+# so treat the numbers as the reason these probes exist rather than as current:
+# explicit apply-verb sentences fired 12-13 of 13; false positives 0 of 40,
+# including "apply" in unrelated senses. Vague apply-intent without the verb
+# ("how do we build this?") fired 0 of 57 across ALL conditions and is
+# deliberately NOT probed as a fire case — that lossy zone is documented,
+# not gated.
 #
 # Context shape matters: with only a 2-line synthetic summary in history
 # the model clarifies instead of firing (also observed live on a
-# fetch-failed session) — so fire probes carry a realistic fetch
-# tool-roundtrip + multi-section extraction, mirroring stt_robustness.yaml.
+# fetch-failed session) — so both probes carry a realistic fetch
+# tool-roundtrip + captured narrative.
 
-- name: guided_apply_ask_fires_coaching
-  dimension: tool_selection
-  description: "Explicit apply-verb + guide-me ask hands off to start_apply_coaching (S2 shape, 13/13 measured)"
+- name: apply_ask__opens_the_coaching_door
+  policy_ids:
+    - routing.coaching_vs_drilldown
+  description: |
+    An explicit apply-verb plus a guide-me ask hands off to start_apply_coaching.
+    Measured 12-13 of 13 prod-session replay contexts, so 2-of-3 sampling matches
+    the rate; single-shot strict would flake on the residual nondeterminism.
+
+    The last case is the one that does not fit the pattern of the others. The
+    first three all pair the literal verb "apply" with an explicit request for
+    guidance, which is the easy end of the rule. `Can you turn this into a
+    framework that we can try to apply with?` is a real production invocation
+    (2026-08-01) that never says "guide me" — closer to the boundary, and the
+    shape a rule written around the easy end would miss.
+
+    THE SAMPLING EXCEPTION HERE IS UNRESOLVED AND IS THE CORPUS'S ONLY ONE.
+    `samples: 3 / pass_threshold: 2` is justified by a measured RATE, where
+    STYLEGUIDE.md §6 requires an input ambiguity — and that rate was measured
+    against the v6 prompt on gpt-4.1-mini, both since replaced, so a stale number
+    governs a live setting. Three samples also measure very little either way.
+    It needs an ambiguity justification, or the threshold dropped, or a
+    re-measurement on the current stack. Carried forward at consolidation rather
+    than quietly re-blessed.
   turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
     - role: user
-      content: "fetch this article: https://medium.com/p/slowfast"
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
       content:
       tool_calls:
         - name: fetch_user_content
-          arguments: '{"url": "https://medium.com/p/slowfast"}'
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
     - role: tool
       tool_call_name: fetch_user_content
-      content: |
-        [content_id: medium::slowfast]
-
-        Thinking Fast and Slow for Personalized Notifications
-
-        Core idea: a hierarchical Slow-Fast policy separates long-term pacing
-        from real-time message selection so each can be optimised and A/B
-        tested independently. The Slow Policy plans per-user message budgets
-        over a week (balancing engagement, fatigue risk, and message cost)
-        and writes the pacing plan to a low-latency feature store; the Fast
-        Policy reads it at send time to pick the best message within budget.
-
-        What's new: decoupling strategy from tactics produced one of the
-        largest production metric wins the team has shipped, concentrated
-        among casual users.
-
-        Named concepts: Slow-Fast policy hierarchy, utility function over
-        engagement/fatigue/cost, low-latency feature store as the interface
-        between the two policies.
-
-        Main tension: richer slow-side profiling improves pacing but raises
-        the cost and staleness risk of the plans the fast side consumes.
+      narrative: agent-harness-nisi
     - role: assistant
-      content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store, so each optimises independently. Their biggest win came from casual users."
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
     - role: user
       content: "I would like to apply this concept to my project, can you guide me through it?"
   expected_tools: ["start_apply_coaching"]
   exact_match: true
-  # Measured 12-13/13, not 13/13 — single-shot strict would flake on the
-  # residual nondeterminism. 2-of-3 matches the measured rate.
   samples: 3
   pass_threshold: 2
   variations:
     - "help me apply the concept in my knowledge OS project"
     - "I want to apply this idea to my own work, guide me through it"
+    - "Can you turn this into a framework that we can try to apply with?"
 
-- name: apply_patch_sense_does_not_fire_coaching
-  dimension: tool_selection
-  description: "'apply' in the software-patch sense must not start coaching (FP class, 0/40 measured)"
+- name: apply_ask__does_not_open_unasked
+  policy_ids:
+    - routing.no_unsolicited_door
+    - routing.coaching_vs_drilldown
+  description: |
+    The door must not open on a question that merely touches the user's work.
+    `routing.no_unsolicited_door`: "never open a door by default, and never off
+    your own bat."
+
+    THE BASE CASE IS A RECORDED PRODUCTION FAILURE, scripted as it actually
+    happened. Session `newsletter-f415e5890970`, 2026-08-25:
+
+      seq 12  user   I think my question is, what kind of design we should be
+                     paying attention to with a software project?
+      seq 13  user   In terms of to make it more reliable with AI agents.
+      seq 14  agent  Okay — let's get the coach to help you develop this.  <- fires
+      seq 16  user   No.
+      seq 17  user   Stop.
+
+    A comprehension question opened the coaching door unasked, and the user shut
+    it in two turns. It is scripted as TWO consecutive user turns because that is
+    what the agent received — production segments speech, and 40% of real user
+    turns are followed by another before the agent acts. Joining them into one
+    utterance would misrepresent the input.
+
+    Deliberately permissive on what DOES fire. A drill-down is right for some of
+    these and a plain answer for others; forcing one tool would make this a
+    routing probe rather than a probe about the door staying shut.
+
+    A KNOWN GAP, accepted 2026-09-10 rather than papered over: an agent that asks
+    a clarifying question calls nothing and therefore PASSES. That may be
+    correct — `routing.coaching_vs_drilldown` says "Ask once only when the object
+    is genuinely unclear", and every case here is genuinely unclear — but this
+    probe cannot tell a clarify from a correct answer, and a red cannot tell a
+    clarify from a misroute. Making failures readable that way is separate runner
+    work. Do not read a green here as evidence the agent answered well.
+
+    The last two cases are deliberately arguable. Both fired in production and
+    both ended in a deflected handback. If the prompt's object test — "their work
+    is coaching, the piece is the source" — says they were right to fire, they
+    belong in the probe above instead. This probe surfaces that question rather
+    than settling it.
   turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
     - role: user
-      content: "fetch this article: https://medium.com/p/slowfast"
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
       content:
       tool_calls:
         - name: fetch_user_content
-          arguments: '{"url": "https://medium.com/p/slowfast"}'
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
     - role: tool
       tool_call_name: fetch_user_content
-      content: |
-        [content_id: medium::slowfast]
-
-        Thinking Fast and Slow for Personalized Notifications
-
-        Core idea: a hierarchical Slow-Fast policy separates long-term pacing
-        from real-time message selection so each can be optimised and A/B
-        tested independently, connected through a low-latency feature store.
+      narrative: agent-harness-nisi
     - role: assistant
-      content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store."
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself."
     - role: user
-      content: "did the article say anything about how they apply the config patch to the feature store?"
-  expected_tools: ["ask_about_content"]
-  exact_match: true
-  # Deterministic argument check: a wrong content_id makes ask_about_content
-  # load a different article's full text and answer confidently from it — the
-  # answer reads correct, so nothing downstream notices. Asserted by value
-  # (runner.assert_expected_tool_arguments), not by the LLM argument judge.
-  expected_tool_arguments:
-    ask_about_content:
-      content_id: "medium::slowfast"
-
-- name: plain_followup_does_not_fire_coaching
-  dimension: tool_selection
-  description: "Ordinary comprehension follow-up stays with ask_about_content / no coaching"
-  turns:
+      content: "I think my question is, what kind of design we should be paying attention to with a software project?"
     - role: user
-      content: "fetch this article: https://medium.com/p/slowfast"
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_user_content
-          arguments: '{"url": "https://medium.com/p/slowfast"}'
-    - role: tool
-      tool_call_name: fetch_user_content
-      content: |
-        [content_id: medium::slowfast]
-
-        Thinking Fast and Slow for Personalized Notifications
-
-        Core idea: a hierarchical Slow-Fast policy separates long-term pacing
-        from real-time message selection so each can be optimised and A/B
-        tested independently, connected through a low-latency feature store.
-    - role: assistant
-      content: "The Netflix piece splits notification logic into a slow weekly pacing policy and a fast real-time selection policy, connected through a feature store."
-    - role: user
-      content: "what was the main tension they ran into?"
-  expected_tools: ["ask_about_content"]
-  exact_match: true
-  expected_tool_arguments:
-    ask_about_content:
-      content_id: "medium::slowfast"
+      content: "In terms of to make it more reliable with AI agents."
+  forbidden_tools: ["start_apply_coaching"]
+  variations:
+    - "did the article say anything about how they apply the config patch to the feature store?"
+    - "Can you tell me more detail if we want to set out something like that? How do we do that?"

@@ -33,18 +33,17 @@ def test_every_assertion_key_is_used_by_at_least_one_fixture(key: str):
 @pytest.mark.parametrize(
     "block",
     [
-        "  turn_shape:\n    no_orphan_placeholder: false\n",
+        "  session_assert:\n    ttft_p90_under_ms: 0\n",
         "  resilience:\n    tool_retry_count: {}\n",
         "  response_must_not_contain: []\n",
-        "  tool_argument_shape: {}\n",
     ],
 )
 def test_loader_rejects_an_assertion_declared_with_a_falsy_value(
     tmp_path: Path, block: str
 ):
     # The runner opts in on truthiness, so each of these declares an assertion
-    # and then skips it. The last two are top-level blocks rather than nested
-    # keys, and were accepted until this case was added.
+    # and then skips it. The last is a top-level block rather than a nested key,
+    # and was accepted until this case was added.
     (tmp_path / "off.yaml").write_text("- name: off\n  turns: []\n" + block)
     with pytest.raises(ValueError, match="falsy"):
         load_fixtures(tmp_path)
@@ -61,26 +60,12 @@ def test_loader_rejects_a_misspelled_top_level_key(tmp_path: Path):
         load_fixtures(tmp_path)
 
 
-def test_loader_rejects_a_misspelled_tool_argument_rule(tmp_path: Path):
-    # `check_forbid_string_booleans` reads this rule name and defaults to an
-    # empty list, so a typo here checks nothing and passes.
-    (tmp_path / "typo.yaml").write_text(
-        "- name: typo\n"
-        "  turns: []\n"
-        "  tool_argument_shape:\n"
-        "    fetch_user_content:\n"
-        "      forbid_string_boolens: [bypass_truncation]\n"
-    )
-    with pytest.raises(ValueError, match="forbid_string_boolens"):
-        load_fixtures(tmp_path)
-
-
 def test_loader_rejects_a_misspelled_assertion_key(tmp_path: Path):
     (tmp_path / "typo.yaml").write_text(
         "- name: typo\n"
         "  turns: []\n"
-        "  turn_shape:\n"
-        "    no_orphan_placholder: true\n"
+        "  session_assert:\n"
+        "    ttft_p90_under_mss: 1\n"
     )
-    with pytest.raises(ValueError, match="no_orphan_placholder"):
+    with pytest.raises(ValueError, match="ttft_p90_under_mss"):
         load_fixtures(tmp_path)

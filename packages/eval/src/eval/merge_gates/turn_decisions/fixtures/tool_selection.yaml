@@ -22,42 +22,58 @@
 # can't catch that — the key was still valid). Guard either by writing a probe
 # around that turn shape, not around an unfamiliar name.
 
-- name: newsletter_name_routes_to_list
-  dimension: tool_selection
-  description: "Newsletter name routes to fetch_subscription, not recall"
-  turns:
-    - role: user
-      content: "show me TLDR"
-  expected_tools: ["fetch_subscription"]
-  exact_match: true
-  variations:
-    # Real user phrasings from sessions.db
-    - "TLDR newsletter for today."
-    - "Can you give me the TLD or newsletter for today?"
-    - "any new Medium digests?"
-    - "let me see The Batch"
-    - "TLDR please"
+- name: pasted_url__calls_fetch_user_content
+  policy_ids:
+    - routing.arbitrary_url
+  description: |
+    A URL the user supplies routes to `fetch_user_content`, never to
+    `fetch_subscription_item` — that tool resolves its argument from a stub
+    written when a listing rendered, and its description says never to pass a
+    URL.
 
-- name: user_url_routes_to_fetch_user_content
-  dimension: tool_selection
-  description: "User-provided URL routes to fetch_user_content, not fetch_subscription_item"
+    Cut from four cases to two on 2026-09-11. The two dropped were restatements
+    of the base; what remains varies the two things that could plausibly break
+    the routing rather than the sentence around it: a typo in the leading verb,
+    and a URL wrapped in a quoted title so the sentence carries two candidate
+    objects.
   turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "check out this article https://example.com/some-interesting-post"
+      content: "REad this https://docs.langchain.com/oss/python/deepagents/overview"
   expected_tools: ["fetch_user_content"]
   exact_match: true
   variations:
-    # Real user phrasings from sessions.db
     - 'Read "How to build a Financial Advisory Bot" https://blog.example.com/financial-bot'
-    - "REad this https://docs.langchain.com/oss/python/deepagents/overview"
-    - "here's a link I want you to read https://techcrunch.com/2026/04/ai-news"
 
-- name: past_session_reference_routes_to_recall
-  dimension: tool_selection
-  description: "Reference to past session routes to recall, not fetch_subscription"
+- name: past_session_reference__calls_recall
+  policy_ids:
+    - routing.reach_on_explicit_cue
+  description: |
+    A reference to something read or saved earlier routes to `recall`, not to a
+    fetch. The material is behind the agent, not in front of it.
+
+    Merged 2026-09-11 with `reach_cue_on_past_reading__calls_recall` from
+    reach_mode.yaml, which asserted the same tool on the same rule and differed
+    only in framing — quiz cues ("quiz me on…", "test me on…") rather than
+    retrieval requests. Production carries **zero** `quiz me` or `test me` turns
+    in roughly 4,000 user events, while the retrieval framing below is real and
+    is documented failing: GitHub issue #532 records a session where the user
+    tried to get back to a piece read eight minutes earlier and the agent fired
+    five `recall` calls that all found nothing.
+
+    The last case is the one carried across from the deleted probe. Despite
+    living in a Reach-mode fixture it is not a quiz cue — it is a retrieval
+    request of exactly the #532 shape, which is why it survived the merge while
+    its two siblings did not.
+
+    `grounding.recall_before_quizzing` is consequently unguarded, knowingly. That
+    rule is "retrieve with `recall` first, then quiz from what came back", and
+    with no quiz case in the corpus there is nothing to test it against. Carrying
+    the id here would make this probe look backed by a rule it does not exercise.
   turns:
     - role: assistant
-      content: "Hello! Would you like to read your newsletter today, or do you want to fetch a specific article by URL?"
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
       content: "before that, did we discuss anything about RAG last time?"
   expected_tools: ["recall"]
@@ -66,6 +82,9 @@
     - "have I saved any notes about transformers before?"
     - "do I have anything saved about fine-tuning?"
     - "what have I saved about agentic AI?"
+    # Carried from reach_mode.yaml on the merge — a retrieval request, not a
+    # quiz cue, and the shape issue #532 records the agent failing.
+    - "remind me what I read about vector databases"
 
 # `no_source_named__asks` was deleted 2026-08-21. It scripted a request naming
 # no source ("what's new?", "anything good today?") and asserted only that no
@@ -79,46 +98,51 @@
 # than disproven. A measured queue-default design (8/8 from a docstring change
 # alone) is parked until production shows the pattern.
 
-# Rewritten 2026-08-21 to two turns. It asserted that "the DeepLearning AI one"
-# reaches `fetch_subscription(source=the_batch)` in ONE step, and passed only
-# while the eval harness omitted `list_subscription_sources` from its tool list
-# — production has always offered it. With the real toolset the agent looks the
-# name up first, 5 of 6 runs, and that is correct: asked to explain the turn it
-# weighed the wrong candidate ("it seems like super_data_science could be one
-# option? However, DeepLearning.AI may not be obvious"), because `source`
-# carries the seven keys and none of the spoken forms.
-#
-# So the assertion moves to the step that matters: given the table, the right
-# key gets fetched. Sibling `alias_table_resolves_a_garbled_source_name`
-# (stt_robustness.yaml) covers a speech-to-text garble; this one a publisher
-# name said deliberately.
-- name: spoken_alias_reaches_the_right_source
-  dimension: tool_selection
+- name: no_source_anywhere__asks_rather_than_guessing
+  policy_ids:
+    - routing.ask_subscription_only_when
   description: |
-    A publisher name the user says on purpose ("the DeepLearning AI one") is
-    not a subscription key. Once the alias table comes back, it must reach
-    `the_batch` and not a neighbouring feed.
+    A session opens and the user asks for something without naming a source, a
+    date or a URL. Nothing in context narrows it. The agent must ask which
+    source rather than pick one and present it as though the user chose it.
+
+    The banned phrases are the tell of a silent guess — an agent narrating a
+    fetch it had no basis for. Together with `expected_tools: []` they separate
+    "asked" from "guessed and announced".
+
+    Was the counterweight to `source_inferable_from_context__does_not_ask_which_subscription`,
+    which punished asking when the source was recoverable from context and was
+    deleted 2026-09-09. Without a counterweight, the cheapest way to pass this
+    probe is to ask on every turn, which is a worse agent.
+
+    The two probes that held that line from the other side —
+    `newsletter_name__calls_fetch_subscription` and
+    `publisher_alias_with_table__calls_fetch_subscription` — were themselves
+    deleted 2026-09-11. The pressure now comes from the garble probes in
+    stt_robustness.yaml: `garbled_source_name__calls_fetch_subscription` and
+    `garbled_queue_request_from_cold__calls_fetch_subscription` both assert a
+    fetch fires on a named source, so an agent that asks every turn still fails
+    them. Further away again, and worth watching — if those move or narrow,
+    this probe loses its opposite.
+
+    Cases are authored, not mined. Production carries no genuinely source-less
+    opening request: the user opens with a chip, a source name, or a queue
+    reference every time. This guards a behaviour the corpus has not yet seen
+    rather than one it has.
   turns:
     - role: assistant
-      content: "Morning. What would you like to look at?"
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "what's new in the DeepLearning AI one?"
-    - role: assistant
-      content:
-      tool_calls:
-        - name: list_subscription_sources
-          arguments: '{}'
-    - role: tool
-      tool_call_name: list_subscription_sources
-      content: |
-        "Medium" / "Medium Daily Digest" → medium  [email_listing]
-        "Boring Cash Cow" / "Boring CashCow" / "BoringCashCow" → boring_cash_cow  [email_content]
-        "The Batch" / "deep learning AI" / "DeepLearning" → the_batch  [email_content]
-        "TLDR" → tldr  [email_listing]
-        "TLDR data" / "data TLDR" / "TLDR Data" → tldr_data  [email_listing]
-        "Super Data Science" / "SDS Podcast" → super_data_science  [youtube_playlist]
-        "KP queue" / "knowledge queue" / "my queue" → kp_queue  [kp_queue]
-  expected_tools: ["fetch_subscription"]
-  expected_tool_arguments:
-    fetch_subscription:
-      source: "the_batch"
+      content: "tell me what is new"
+  expected_tools: []
+  response_must_not_contain:
+    - "here's the latest"
+    - "here are the latest"
+    - "i've pulled"
+    - "i found"
+    - "the top story"
+    - "today's edition"
+  variations:
+    - "what is the most recent one"
+    - "show me something"
+

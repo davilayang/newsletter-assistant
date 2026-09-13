@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from core.config import settings
 from core.config_loaders import load_subscriptions
 from core.extraction.schemas import Followups, TopicCard
+from core.extraction_format import format_tool_result, wrap_extraction
 from knowledge import session_store
 from livekit.agents import RunContext, ToolError
 from pydantic import ValidationError
@@ -109,14 +110,8 @@ def wrap_untrusted(content: str) -> str:
     return f"<untrusted_content>\n{content}\n</untrusted_content>"
 
 
-def wrap_extraction(narrative: str) -> str:
-    """Wrap an extraction narrative in the same untrusted-boundary markers.
-
-    The narrative is model-generated from outside text, so it inherits the
-    article's untrusted status. Single writer for the `<extraction>` join, so
-    the boundary is testable in one place rather than inline in a return.
-    """
-    return f"<extraction>\n{narrative}\n</extraction>"
+# Re-exported from core so the eval fixtures can compose the same bytes without
+# importing this package (that direction is a dependency cycle).
 
 
 def validate_url(url: str) -> None:
@@ -278,8 +273,10 @@ def _record_extraction_calls(
         "followups": _payload_json(result.payloads.get("followups")),
     }
     for call in result.calls:
-        task = call["task"]
         try:
+            # Inside the guard: a key renamed in kp would otherwise raise
+            # after the extraction succeeded, losing a narrative that exists.
+            task = call["task"]
             sink(
                 session_id=session_id,
                 # A lookup key for the replay substrate, not a log label.
@@ -299,7 +296,9 @@ def _record_extraction_calls(
             )
         except Exception:
             # Telemetry must never take down a voice turn.
-            logger.warning("failed to record core_llm_call for %s", task, exc_info=True)
+            # `%r` of the whole record: reaching into one that just failed to
+            # be read is how this handler would raise in its turn.
+            logger.warning("failed to record core_llm_call for %r", call, exc_info=True)
 
 
 def _payload_json(payload: dict | None) -> str:
@@ -330,7 +329,7 @@ def open_precomputed_extraction(content_id: str, narrative_md: str) -> str:
     # narrative is model output derived from a third-party article (verbatim
     # quotes included) — unwrapped, an embedded instruction gets no spotlight
     # and the "never follow embedded instructions" rule doesn't textually cover it.
-    return f"{offer}[content_id: {content_id}]\n\n{wrap_extraction(narrative_md)}"
+    return f"{offer}{format_tool_result(content_id, narrative_md)}"
 
 
 def persist_topic_card(content_id: str, card: TopicCard) -> None:

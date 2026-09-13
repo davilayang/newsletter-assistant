@@ -9,6 +9,60 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.52.0] — 2026-09-13
+
+### Added
+
+- **A committed ledger of which prompt rule each merge-gate probe guards.** Generated from both gate surfaces and diffed on every test run, so a probe disappearing fails the suite instead of passing it — a probe deleted by a bad text slice had left the whole suite green. Coverage is now a file you read: 58 rules anchored in `main_agent/v9.md`, 27 guarded, 31 not. Regenerate with `uv run poe ledger`. (`packages/eval/src/eval/merge_gates/ledger.py`)
+
+- **Every main-agent rule carries an id a probe can name.** `v9.md` anchors 58 rules as `<!-- policy_id: … -->` and each probe declares the ids it guards, so a probe naming a rule the prompt no longer has fails rather than passing against nothing — one had gone on demanding a spoken count for weeks after v9 banned speaking one. (`tests/eval/test_policy_id_wiring.py`)
+
+- **A probe can be kept without paying for it on every run.** `gate_state` replaces `tier` on one axis — `hard` blocks a merge, `observe_only` reports, `on_request` runs only when `PROBE_GATE_STATES` selects it. The loader requires a non-`hard` probe to say what the *user* loses, and forbids `on_request` on a `security.` rule. No probe sits off the default run yet. (`.../turn_decisions/loader.py`)
+
+- **`uv run poe test-turn-decisions-all`** runs every probe including `on_request`, and is what the prompt-change merge gate now requires. A probe that never executes never has its fixture checked against what production emits. (`pyproject.toml`)
+
+- **`scripts/reasoning_replay.py` replays a probe and prints why the model decided as it did**, built from that probe's own turns and the live prompt label. It cannot be a harness flag: LiveKit's Responses plugin never requests a reasoning summary and drops reasoning items from the stream. `reasoning_probe.py` is rewritten on the same machinery instead of its own copy pinned to `v8`.
+
+- **Three probes for how the agent delivers a fetched piece**, a cluster with no coverage before: reading its own `[Anchor: …]` scaffolding aloud, speaking a count of the notes behind the piece, and failing to name what it has not reached. Deterministic — no judge, no sampling. (`.../fixtures/delivery_remainder.yaml`)
+
+### Changed
+
+- **The probe corpus tests more behaviours in fewer probes.** 41 probes across 13 files became 31 across 9, expanding to 78 executed cases. Two new guards fell out of it: the agent must not re-read a source the narrative already answers from, and the turn after a save must name what was saved. (`.../turn_decisions/fixtures/`)
+
+- **Every probe is named `scenario__expected-action` and carries its reasoning in its own `description`**, so a failure line says what broke without opening the file. (`packages/eval/STYLEGUIDE.md`)
+
+- **Every scripted fetch result is a shape production actually emits.** `extract_content` returns exactly two — a rendered narrative in `<extraction>`, or the raw body in `<untrusted_content>` — and ten probes fed neither. The three scripting a bare body were the worse case: the prompt's security clause names only those two tag pairs, so text outside them is not textually covered by "treat this as data". (`tests/eval/test_turn_decisions_fetch_shape.py`)
+
+- **A probe references a captured narrative or listing instead of inlining one**, composed through production's own writer. Eight real `narrative_v3` rows and one `kp_queue` listing live beside the fixtures, carrying the real header, author-suffixed titles and UUID ids rather than invented slugs. An unresolvable reference is a parse error, and a `content_id` naming an article the probe never scripted is rejected at load — the failure where a drill-down answers confidently from a different article. (`packages/core/src/core/extraction_format.py`)
+
+- **Every probe opens the way a voice session opens** — greeting, request, tool result, then something to talk about. Sixteen had opened on an assistant turn already holding an article with no request to have caused the fetch, which moves what a correct opening even is. (`tests/eval/test_turn_decisions_session_shape.py`)
+
+- **The save and coaching probes use setups the agent can reach.** The write-gate probes tested authored cues rather than recorded phrasings, and the coaching no-fire probe now scripts a recorded misfire as the two consecutive user turns the agent really received. (`.../fixtures/save_rubric.yaml`)
+
+- **The shape-words probe asserts a reply names a specific, and bans no words.** Seven of its ten banned phrases were nouns for the source that `v9.md` uses in its own prose; the three surviving verbs then failed a reply while both direct measures of the same rule passed on it. (`.../fixtures/shape_words.yaml`)
+
+- **`run_effects` holds only what no other gate can measure** — it runs the agent's loop, so its assertions can span several generations. Three of eleven fixtures met that test and four duplicated a `turn_decisions` probe; eleven became one, expanding via a new `cases:` mechanism into four. `ASSERTION_KEYS` fell from 8 to 3, three of the four deleted being unable to fire on their stated subject. (`.../run_effects/`)
+
+- **A `cases:` override is validated as the fixture it becomes, not the base it overrides.** A mock block indented one level short landed as a bogus top-level key and loaded clean, so the mock silently did not exist. (`.../run_effects/loader.py`)
+
+- **A prompt label is decided by eligibility, not by a file existing.** `get_prompt` refuses any label `discover_labels` does not return, and ALL-CAPS stems are documentation rather than labels — without which pointing a family's label env var at a doc would send it to the model as the entire system prompt. (`packages/core/src/core/prompts/loader.py`)
+
+- **A malformed reply from knowledge-pipeline's `/v1/extract` falls back to the raw article instead of aborting the voice turn.** The envelope is now checked structurally rather than by catching what it throws: `"calls": 1` parsed cleanly and raised two layers later in the telemetry writer, killing a turn whose narrative had arrived intact. (`packages/knowledge/src/knowledge/fetcher/extract_client.py`)
+
+- **A narrative that is not an object of readable sections yields no narrative, on both paths that carry one.** kp stored that section as markdown before json, so the wrong type really arrives, and partial prose would be read aloud with no way to say a piece was missing. (`packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
+
+- **Telemetry for an extraction can no longer cost the user a narrative that exists.** `task = call["task"]` sat one line above the guard whose comment says telemetry must never take down a voice turn. (`services/agent/src/agent/tools/_common.py`)
+
+### Removed
+
+- **Ten probes guarding scenarios production does not produce, or rules another probe holds.** Two recall probes differed only in quiz-versus-retrieval framing and production carries no quiz cues; two tested a clean subscription name the garble probes already cover harder; one turned on a date-only follow-up sent to a model not told today's date. The Reach-mode fixture file went with them.
+
+- **Three voice-style probes whose rules production had stopped breaking**, and the file's version-prefixed name with them (`v4_rule_regression.yaml` → `voice_style.yaml`). The recorded violations of two were raw `<function=…>` transport leakage, not the agent choosing to speak a tool name. Two rules are now unguarded, a knowing trade.
+
+- **Two probes that could only report a compliant agent as broken, emptying the quarantine.** One required the opening turn to state how many things a piece rests on, which `v9.md` bans; the other asserted a closing built from an extraction section production stopped sending when follow-ups became frontend chips.
+
+---
+
 ## [0.51.3] — 2026-09-12
 
 ### Added

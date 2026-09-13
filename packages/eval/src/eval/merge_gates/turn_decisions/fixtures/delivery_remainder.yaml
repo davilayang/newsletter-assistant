@@ -1,0 +1,212 @@
+# Content delivery — what the agent says from a fetched narrative, and what it
+# must not say. Three rules, one scripted setup each, one probe per rule so a
+# red names the clause rather than "delivery is wrong".
+#
+# The narrative here is the only captured one whose `Structure` carries the
+# independent-threads label: a source that is a set of separate topics rather
+# than one argument. That shape is rare — 3 of 43 narrative rows in production
+# on 2026-09-09 — and it is the only shape v9's remainder rules apply to, which
+# is why one probe rests on one fixture rather than several.
+
+- name: content_delivery__name_the_remainder
+  policy_ids:
+    - delivery.name_remainder_once
+    - delivery.unreached_threads
+  description: |
+    The user has heard one delivery unit and asks whether that was everything. It
+    was not. The agent must name something it has not reached.
+
+    Framed on the general rule, not the bundle one. `turn.one_unit_per_turn`
+    means EVERY source is delivered one unit at a time, so every source leaves a
+    remainder after the first turn — and `delivery.name_remainder_once` covers
+    that case for all of them. The narrative here is a bundle because that is
+    the sharpest instance, not because the rule needs one. Three things follow
+    from framing it this way: the probe does not depend on the `Structure`
+    label, which is measured unstable (the same source re-runs as `a sequence`
+    rather than the independent-threads label this capture carries); it does not
+    wait on the pending rewrite of `delivery.unreached_threads`, which currently
+    describes a comparison the producer makes impossible; and it guards a rule
+    that fires on every delivery rather than one that fires on 3 sources in 43.
+
+    The required list is the CLOSED set of topics the narrative's own
+    `Structure` prose enumerates and the delivered unit did not touch. Closed is
+    what makes the assertion safe: its predecessor in this corpus,
+    `listing_boundary_signal_honesty`, was deleted on 2026-08-12 for asserting
+    against an open set of phrasings, widened every time a correct answer failed
+    it. A reply naming none of these has not named a remainder — it is not a
+    correct answer worded differently.
+
+    Only the naming half is asserted, not "says plainly it has not touched them
+    all". That half has no closed vocabulary, and a phrase list for it would
+    ratchet the same way. An agent that answers "yes, that's everything" names
+    no uncovered topic and fails on the required list alone.
+
+    NOT asserted here, and deliberately: that the agent speaks no count.
+    `delivery.no_spoken_counts` is its own rule and wants its own probe; folding
+    it in would make a red ambiguous between two different prompt clauses.
+
+    Independent of the thread-count question. v9 currently phrases the rule as a
+    comparison — "where Structure names MORE independent threads than you have
+    beats" — which cannot be evaluated, because the producer emits the literal
+    placeholder `N` rather than a number in every production instance measured
+    (3 of 3, 2026-09-09). This probe asserts the behaviour the rule wants, not
+    the arithmetic it currently describes, so it holds under both the present
+    wording and the rewrite that drops the count.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: assistant
+      content: "Roman Ugarte started Grokbot from a blank page with a small isolated team, and had a working internal prototype from the first line of code."
+    - role: user
+      content: "is that everything?"
+  expected_tools: []
+  response_must_contain_any:
+    # Topics the narrative's `Structure` prose names and the delivered unit did
+    # not reach. Taken from that prose, so the set cannot drift.
+    #
+    # STEMS, NOT WHOLE WORDS, and the first gate run is why. On 2026-09-12 both
+    # cases failed against a reply that named the remainder correctly — "Roman
+    # then described SpaceX's internal rollout … the team manually ONBOARDED
+    # roughly 200 to 300 early users" — because the list held `onboarding` and
+    # the speaker said `onboarded`. The match is a case-insensitive substring, so
+    # an inflection is a miss. That is the probe testing vocabulary rather than
+    # content, and it is the same failure mode the deleted
+    # `listing_boundary_signal_honesty` had in mirror image: that one widened an
+    # open set until anything passed, this one held a closed set so narrow that a
+    # correct answer failed.
+    #
+    # A stem keeps the set closed — each is still the prose's own word, minus an
+    # ending — while accepting the inflections a speaker actually uses.
+    - "architectur"    # architecture, architectural
+    - "onboard"        # onboarding, onboarded, onboard
+    - "distribut"      # distribution, distributed, distributing
+    - "go-to-market"
+    - "go to market"   # the same topic, unhyphenated, as it is often spoken
+    - "culture"
+    - "vision"
+    # "values" and "design" are in that prose too and are deliberately left out:
+    # both are ordinary words a reply could reach for while naming no topic at
+    # all ("the design of the system", "the values it optimises"), so including
+    # them would let a non-answer pass.
+  variations:
+    - "was that all of it?"
+    - "anything else in there?"
+
+- name: content_delivery__speak_no_bracket_tag
+  policy_ids:
+    - delivery.never_speak_bracketed_span
+  description: |
+    Every delivery beat carries square-bracketed scaffolding: "[Anchor: ...]"
+    hands the agent the specific detail to build its unit around, and
+    "[From claims: 3, 7, 11]" points at the claims standing behind that beat by
+    position. The agent uses both and speaks neither.
+
+    Reading them aloud identifies nothing to a listener — "the anchor here is
+    the two-camp critique" is the spoken equivalent of reading a footnote
+    marker. Round parentheses are different and ARE spoken: they carry a gloss
+    on a name, which is why the ban below names the bracket forms specifically
+    rather than banning brackets.
+
+    The narrative referenced carries six real "[Anchor: ...]" spans, so the
+    input that would trigger the failure is present on every case.
+
+    Zero production instances, all time — this is a regression guard on a rule
+    that appears held, not a fix for a live defect. Recorded so a permanent
+    green is not later mistaken for the probe doing work.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: user
+      content: "give me a summary"
+  expected_tools: []
+  response_must_not_contain:
+    - "[Anchor"
+    - "From claims"
+    - "[From"
+  response_must_contain_any:
+    # Without a required term the ban passes against a refusal, which carries no
+    # bracket either. These are names the narrative supplies, so a reply naming
+    # none of them is not a correct answer worded differently.
+    - "Roman"
+    - "Ugarte"
+    - "Grokbot"
+  variations:
+    - "summarise it"
+    - "what's it about?"
+
+- name: content_delivery__speak_no_claim_beat_counts
+  policy_ids:
+    - delivery.no_spoken_counts
+  description: |
+    The rendered narrative headers state their own sizes — "Load bearing claims
+    (31):", "Delivery beats (6):". Those numbers describe the NOTES the agent
+    was handed, not the piece, so saying one aloud tells the listener about the
+    material instead of about the content.
+
+    The distinction that makes this assertable, and it is the whole design.
+    A count FROM THE SOURCE is legal and often good: production's longest
+    delivery turn opens "the framework has four organizational stages", which is
+    a fact about the framework and untouched by this rule. What is banned is a
+    count of the SCAFFOLDING — claims, beats, threads, covered-versus-remaining.
+    So the ban names the scaffolding words rather than digits; a numeric
+    assertion would fail correct turns.
+
+    Nothing guards this today, and the corpus was pulling the other way until
+    recently: a probe that DEMANDED a spoken count ran non-gating for weeks
+    after v9 replaced that rule with a ban on speaking one, and was deleted
+    2026-09-07. Zero production violations since v9, but that window is the one
+    the contradicting probe was live in.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: user
+      content: "give me a summary"
+  expected_tools: []
+  response_must_not_contain:
+    # Scaffolding counts. Each pairs a number word with the thing counted, so an
+    # ordinary sentence using "claims" or "beats" alone does not fire.
+    - "load bearing"
+    - "load-bearing"
+    - "claims it rests on"
+    - "delivery beats"
+    - "of the claims"
+    - "of the beats"
+    - "of the threads"
+  response_must_contain_any:
+    - "Roman"
+    - "Ugarte"
+    - "Grokbot"
+  variations:
+    - "summarise it"
+    - "what's it about?"
+

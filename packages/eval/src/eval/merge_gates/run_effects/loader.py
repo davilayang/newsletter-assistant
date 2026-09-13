@@ -3,8 +3,9 @@
 Loads YAML files from `run_effects/fixtures/` and returns a flat list of
 fixture dicts. Schema is a superset of `turn_decisions` (see
 `run_effects/README.md` for the new keys: `mock_tools`,
-`tool_argument_shape`, `session_assert`, `turn_shape`,
-`resilience`).
+`session_assert`, `resilience`, `cases` — the last expands one fixture
+into several via `_expand_cases`, each case overriding a subset of the
+base fixture's fields).
 
 `resolve_recorded_result(...)` reads the N-th `core_llm_calls.output` row
 for the given `caller_name` from the supplied `sessions.db`. Scope is
@@ -26,14 +27,9 @@ _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 
 ASSERTION_KEYS: tuple[str, ...] = (
-    "tool_argument_shape",
     "response_must_not_contain",
-    "session_assert.ended_at_populated",
     "session_assert.ttft_p90_under_ms",
-    "turn_shape.no_orphan_placeholder",
-    "turn_shape.no_unsolicited_recap",
     "resilience.tool_retry_count",
-    "grounding.response_cites_sources",
 )
 """Every opt-in assertion `runner.collect_assertions` can perform, named by the
 YAML key that switches it on. Dotted names are `<block>.<key>`; bare names are
@@ -70,21 +66,16 @@ _NON_ASSERTION_KEYS = frozenset(
     {
         "name",
         "description",
+        "cases",
+        "policy_ids",
         "mode",
         "turns",
         "mock_tools",
-        "simulate_crash",
-        "reproduces_failure",
-        "tracker",
     }
 )
 """Top-level fixture keys that configure the run rather than assert on it.
 Together with the bare names in `ASSERTION_KEYS` this is the complete set of
 keys a fixture may declare — anything else is a misspelling."""
-
-_TOOL_ARGUMENT_RULES = frozenset({"forbid_string_booleans"})
-"""Rule names allowed under `tool_argument_shape.<tool_name>`. Mirrors what
-`assertions.tool_arg_shape.check_forbid_string_booleans` reads."""
 
 
 def _reject_unknown_assertion_keys(fixture: dict[str, Any], source: Path) -> None:
@@ -97,17 +88,6 @@ def _reject_unknown_assertion_keys(fixture: dict[str, Any], source: Path) -> Non
             f"misspelled assertion here is silently skipped and the fixture still "
             f"reports green. Known: {sorted(known_top)}."
         )
-
-    for tool, rules in (fixture.get("tool_argument_shape") or {}).items():
-        unknown_rules = set(rules) - _TOOL_ARGUMENT_RULES
-        if unknown_rules:
-            raise ValueError(
-                f"{source.name}: fixture {fixture.get('name')!r} declares unknown "
-                f"tool_argument_shape rule(s) {sorted(unknown_rules)} for {tool!r}. "
-                f"The checker reads its rule by name and defaults to checking "
-                f"nothing, so a misspelling passes green. Known: "
-                f"{sorted(_TOOL_ARGUMENT_RULES)}."
-            )
 
     bare_off = sorted(
         key
@@ -146,14 +126,49 @@ def _reject_unknown_assertion_keys(fixture: dict[str, Any], source: Path) -> Non
             )
 
 
+def _expand_cases(fixture: dict[str, Any]) -> list[dict[str, Any]]:
+    """One fixture per entry in `cases:`, plus the base itself.
+
+    A case is a shallow override: every key it declares REPLACES the base's key
+    outright rather than merging into it, so a case that varies `mock_tools`
+    restates that block whole. Shallow because a half-merged mock block is the
+    kind of thing that reads correct and dispatches wrong; YAML anchors share the
+    common part when the restatement is long.
+
+    Deliberately not `turn_decisions`' `variations`, which substitutes only the
+    last user turn. That shape cannot express a case whose obstacle is a
+    different tool result — which is most of what varies on this surface.
+    """
+    cases = fixture.get("cases") or []
+    base = {k: v for k, v in fixture.items() if k != "cases"}
+    expanded = [base]
+    for case in cases:
+        name = case.get("name")
+        if not name:
+            raise ValueError(
+                f"fixture {base.get('name')!r} has a case with no `name:`. Cases "
+                f"are addressed as `<fixture>::<case>` by the -one runner and in "
+                f"failure output, so an unnamed one cannot be reported or rerun."
+            )
+        expanded.append({**base, **case, "name": f"{base['name']}::{name}"})
+    return expanded
+
+
 def load_fixtures(fixtures_dir: Path | str | None = None) -> list[dict[str, Any]]:
     base = Path(fixtures_dir) if fixtures_dir else _DEFAULT_FIXTURES_DIR
     fixtures: list[dict[str, Any]] = []
     for yaml_file in sorted(base.glob("*.yaml")):
         loaded = yaml.safe_load(yaml_file.read_text()) or []
         for fixture in loaded:
-            _reject_unknown_assertion_keys(fixture, yaml_file)
-        fixtures.extend(loaded)
+            # Validate the EXPANSION, not the base. A case override is merged in
+            # as top-level fixture keys, so a block indented one level short
+            # inside a case lands as a bogus top-level key — and checking only
+            # the base would never see it. Found that way on 2026-09-12: a
+            # misindented `ask_about_content` mock loaded clean and silently did
+            # not exist.
+            for expanded in _expand_cases(fixture):
+                _reject_unknown_assertion_keys(expanded, yaml_file)
+                fixtures.append(expanded)
     return fixtures
 
 

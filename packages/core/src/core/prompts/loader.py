@@ -92,18 +92,32 @@ def get_prompt(family: str, label: str) -> str:
     meta-label, so the simpler design is "no cache."
     """
     resolved = _resolve_label(family, label)
-    path = _PROMPTS_DIR / family / f"{resolved}.md"
-    if not path.exists():
+    # Not `path.exists()`: any file in the family directory would then be
+    # loadable by name, so a doc filed beside the prompts could be sent to the
+    # model as the whole system prompt.
+    if resolved not in discover_labels(family):
+        path = _PROMPTS_DIR / family / f"{resolved}.md"
         raise KeyError(
             f"unknown prompt: family={family!r} label={resolved!r} "
-            f"(no file at {path})"
+            f"({'not a label — see discover_labels' if path.exists() else f'no file at {path}'})"
         )
-    return strip_design_notes(path.read_text(encoding="utf-8"))
+    return strip_design_notes(
+        (_PROMPTS_DIR / family / f"{resolved}.md").read_text(encoding="utf-8")
+    )
 
 
 def discover_labels(family: str) -> tuple[str, ...]:
-    """All real `<label>.md` files in this family, sorted lexicographically."""
-    return tuple(sorted(p.stem for p in (_PROMPTS_DIR / family).glob("*.md")))
+    """All real `<label>.md` files in this family, sorted lexicographically.
+
+    ALL-CAPS stems are documentation (`README`, `WORKBOOK`), not labels, and
+    `get_prompt` refuses anything absent here. Version labels (`v9`,
+    `v4-no-policy`, `coach_v1`) are never ALL-CAPS, so the two cannot collide.
+    """
+    return tuple(
+        sorted(
+            p.stem for p in (_PROMPTS_DIR / family).glob("*.md") if not p.stem.isupper()
+        )
+    )
 
 
 PROMPT_LABELS: dict[str, tuple[str, ...]] = {

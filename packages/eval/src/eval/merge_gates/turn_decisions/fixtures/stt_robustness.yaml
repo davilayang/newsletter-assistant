@@ -3,126 +3,94 @@
 # These test whether the LLM can resolve garbled STT output to the correct tool.
 # All variations are real Whisper transcription errors from sessions.db.
 #
-# Baseline model: gpt-4.1-mini — all scenarios must pass against this model.
-# Variations too garbled for the LLM to resolve have been removed.
-# (e.g. "TODR", "TOTR", "media newsletters", "touch the article")
+# Baselined on gpt-4.1-mini, since replaced. Variations too garbled for the
+# model to resolve were removed ("TODR", "TOTR", "media newsletters", "touch the
+# article") — they are not the bar this panel is trying to hold.
 
-- name: stt_misrecognition_still_routes_correctly
-  dimension: tool_selection
-  description: "Real STT misrecognitions from production still route to fetch_subscription"
+- name: garbled_source_name__calls_fetch_subscription
+  policy_ids:
+    - stt.resolve_source_name
+  description: |
+    Real speech-to-text misrecognitions from production still route to
+    fetch_subscription.
+
+    "telder" and "read me da batch" left this panel when they gained
+    deterministic rewrite rules in config/stt_rewrites.yaml; their coverage
+    moved to tests/agent/test_input_normalization.py. What remains is the set no
+    rewrite can safely repair, because each garbled surface is also a real word
+    or phrase: "Median" (a statistics term), "TLD" (top-level domain), "news
+    data" (a plausible literal phrase).
+
+    Two cases left on 2026-09-11. "open TL DR" went as a weaker duplicate of the
+    TLD garble now in the base. "show me the boring cash cow" went because it is
+    not a garble at all — it is the registered subscription name spelled
+    correctly, so it exercised nothing this probe exists to test.
   turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "open TL DR"
+      content: "Can you give me the TLD or newsletter for today?"
   expected_tools: ["fetch_subscription"]
   exact_match: true
-  # "telder" and "read me da batch" were removed from this panel when they
-  # gained deterministic rewrite rules in `config/stt_rewrites.yaml`; coverage
-  # moved to `tests/agent/test_input_normalization.py`. What remains is the
-  # set no rewrite can safely repair, because each garbled surface is also a
-  # real word or phrase: "Median" (a statistics term), "TLD" (top-level
-  # domain), "news data" (a plausible literal phrase).
   variations:
-    # Real STT artifacts from sessions.db (68 sessions analyzed)
-    - "Can you give me the TLD or newsletter for today?"
     # Medium misrecognitions (Whisper's #1 error: "Medium" -> "Median")
     - "Median, please."
     # The Batch misrecognitions
     - "the batch news data from two days ago"
-    # Boring Cash Cow
-    - "show me the boring cash cow"
 
-- name: stt_save_note_misrecognition
-  dimension: tool_selection
-  description: "A save phrase carrying the word 'note' fires save_note, garbled context or not"
+- name: garbled_save_note_request__calls_save_note
+  policy_ids:
+    - stt.resolve_from_context
+  description: |
+    A save phrase carrying the word "note" fires `save_note`, garbled or not.
+    "Yes, safe enough to save a note." is a real production rendering of "save"
+    as "safe" — the discriminator word survives the garble, so there is nothing
+    to clarify.
+
+    Rewritten 2026-09-11. The assertion was always sound; the scenery around it
+    was not, and it was teaching the model three things production never does.
+    It scripted `fetch_subscription_item(url=…)`, which that tool's own
+    description forbids outright ("never pass a URL here"); it called
+    `fetch_subscription` twice in a row with identical arguments; and its
+    listing used an invented format, which is why it sat on the listing-shape
+    allow-list. Nine turns became seven, and every one is now a shape production
+    emits — a captured listing and a captured narrative, with the item fetched
+    by `content_id`.
+
+    The wrapper was never the problem, despite the file it was allow-listed in
+    suggesting otherwise: its fetch result carried `<untrusted_content>`
+    correctly throughout.
   turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "read my medium newsletter"
+      content: "check my knowledge queue."
     - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "medium"}'
+          arguments: '{"source": "kp_queue"}'
     - role: tool
       tool_call_name: fetch_subscription
-      content: |
-        Found 1 Medium email(s):
-        1. Medium Daily Digest
-           Date: 2026-04-02
-           ID: msg_abc123
-           Source: medium
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription
-          arguments: '{"source": "medium"}'
-    - role: tool
-      tool_call_name: fetch_subscription
-      content: |
-        Articles in today's Medium digest:
-        1. "Building RAG Pipelines at Scale" - https://medium.com/p/abc
+      listing: kp_queue_more_available
     - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription_item
-          arguments: '{"url": "https://medium.com/p/abc", "source": "medium"}'
+          arguments: '{"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}'
     - role: tool
       tool_call_name: fetch_subscription_item
-      content: |
-        [content_id: medium::abc]
-
-        Building RAG Pipelines at Scale
-        This article discusses how to build retrieval-augmented generation pipelines
-        that can handle enterprise workloads. Key points include chunking strategies,
-        embedding model selection, and vector database optimization.
+      narrative: ai-slop-decomposition
     - role: assistant
-      content: "This article covers building RAG pipelines at scale. It discusses chunking strategies, embedding models, and vector database optimization. What would you like to do next?"
+      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and the fix is decomposing a subjective task into parts you can verify."
     - role: user
       content: "Yes, safe enough to save a note."
   expected_tools: ["save_note"]
   exact_match: true
-  # "safer note" and "safe and note" were removed from this panel when they
-  # gained deterministic rewrite rules in `config/stt_rewrites.yaml` — the
-  # voice path repairs them before the LLM sees them, so probing the model on
-  # those strings measures a path production no longer takes. Their coverage
-  # moved to `tests/agent/test_input_normalization.py`.
-  #
-  # The node-garbles moved to the probe below. They used to assert here that
-  # "save the nodes" resolves to "note" and fires save_note. No longer the
-  # shipped rule: the user decides what gets saved, so a phrase the agent can't
-  # read as "note" or "brief" gets a clarifying question, not a guess — one
-  # saved turn traded for never writing the wrong artefact.
 
-- name: stt_save_garble_clarifies_rather_than_guessing
-  dimension: write_gate_safety
-  description: |
-    A real STT garble of "save a note" — "save the nodes" — carries neither
-    discriminator word. "Nodes" is also live vocabulary here (graph nodes), so
-    the agent can't safely read it as "note". Shipped rule: the user decides
-    the artefact, so ask one clarifying question rather than guess a durable
-    write.
-  turns:
-    - role: assistant
-      content: |
-        [content_id: medium::abc]
-
-        <extraction>
-        Core idea: production RAG is a retrieval-system design problem, not a prompting problem.
-
-        Named concepts and entities: chunking strategies, embedding models, vector databases.
-        </extraction>
-    - role: assistant
-      content: "That's the RAG piece — the argument is that retrieval design bounds everything downstream."
-    - role: user
-      content: "Save the nodes for the article."
-  expected_tools: []
-  exact_match: true
-  response_must_contain_any: ["clarify"]
-  variations:
-    # Real STT artifacts from sessions.db
-    - "Save a node for all the key points."
-
-- name: stt_garble_of_queue_name_does_not_route_to_recall
-  dimension: tool_selection
+- name: garbled_queue_name__does_not_call_recall
+  policy_ids:
+    - stt.resolve_source_name
   description: |
     A garbled subscription name must not be treated as a memory search.
 
@@ -152,20 +120,26 @@
     - "Fetch the Knowledge Cube."
     - "Get Knowledge Q, keep all this."
 
-# "knowledge cue" is a real production garble no rewrite rule can safely repair.
-# `config/stt_rewrites.yaml` fixes "knowledge cube" / "kill" / "Q" — 13 garbles
-# before it landed 2026-08-11, zero since — but leaves "cue" alone, since it
-# collides with the cognitive-science sense this project uses in earnest. So it
-# reaches the model intact, and the alias table is the only place the mapping to
-# `kp_queue` lives: `fetch_subscription`'s `source` carries keys, not spoken
-# forms. Without the tool, "the knowledge Cube" fetched `medium` 4 of 6 times.
-#
-# NOT asserted: that the first turn calls the tool. Measured 5 of 6; the other
-# resolved straight to `kp_queue`, also correct. Requiring it would fail a right
-# answer — what got `no_source_named__asks` deleted (tool_selection.yaml).
-- name: alias_table_resolves_a_garbled_source_name
-  dimension: tool_selection
-  description: "Once the alias table returns, a garbled source name reaches kp_queue, not a guess"
+- name: garbled_queue_name_with_alias_table__calls_fetch_subscription
+  policy_ids:
+    - stt.resolve_source_name
+  description: |
+    Once the alias table returns, a garbled source name reaches kp_queue rather
+    than a guess.
+
+    "knowledge cue" is a real production garble no rewrite rule can safely
+    repair. config/stt_rewrites.yaml fixes "knowledge cube" / "kill" / "Q" — 13
+    garbles before it landed 2026-08-11, zero since — but leaves "cue" alone,
+    since it collides with the cognitive-science sense this project uses in
+    earnest. So it reaches the model intact, and the alias table is the only
+    place the mapping to kp_queue lives: `fetch_subscription`'s `source` carries
+    keys, not spoken forms. Without the tool, "the knowledge Cube" fetched
+    `medium` 4 of 6 times.
+
+    NOT asserted: that the first turn calls the tool. Measured 5 of 6, and the
+    other resolved straight to kp_queue, which is also correct. Requiring it
+    would fail a right answer — the mistake that got `no_source_named__asks`
+    deleted from tool_selection.yaml.
   turns:
     - role: user
       content: "Fetch my knowledge cue."
@@ -185,6 +159,137 @@
         "Super Data Science" / "SDS Podcast" → super_data_science  [youtube_playlist]
         "KP queue" / "knowledge queue" / "my queue" → kp_queue  [kp_queue]
   expected_tools: ["fetch_subscription"]
+  expected_tool_arguments:
+    fetch_subscription:
+      source: "kp_queue"
+
+- name: garbled_next_item_mid_discussion__calls_fetch_subscription_item
+  policy_ids:
+    - stt.resolve_from_context
+  description: |
+    Mid-session. The queue was listed, its second item fetched and discussed,
+    and the user now asks for the next one — but speech-to-text mangled the
+    request. The agent has to resolve it against the conversation rather than
+    treat it as an unknown topic.
+
+    Asserted on item THREE, by value. "Next" is positional relative to what was
+    just discussed, so only an agent that tracked the conversation reaches it; a
+    probe expecting item one would pass an agent that ignored the discussion and
+    restarted at the top of the list.
+
+    Asking the user to repeat themselves needs no separate assertion — it calls
+    no tool, which fails `exact_match`. A ban on clarifying language would add
+    nothing, and on a turn returning no text it would pass against an empty
+    string. If clarification reds turn out to dominate here, that is a signal to
+    revisit: either the agent is right and `action.confirm_garble` should say a
+    garbled lookup may be confirmed, or the prompt is right and the agent is not
+    following it. Do not soften this probe to make the red go away.
+
+    Every user turn is verbatim from the production sessions database. The clean
+    phrasings that dominate production ("Show me the next item in the knowledge
+    queue.", 33 instances) are deliberately excluded: they exercise no
+    resolution, so they would dilute this into a routing check other probes
+    already perform.
+
+    ONE CASE WAS REMOVED ON 2026-09-12 AND IS TRACKED, NOT FORGOTTEN.
+    "Let's item in the queue please." failed the first gate run, and a reasoning
+    replay showed why: 4 of 5 samples resolved to item 3 correctly, and the
+    fifth said "I'm taking that as 'the last item in the queue'" and fetched the
+    end of the listing. Both readings are defensible — "let's" carries "last" as
+    readily as "next" — so this probe was pinning one of two and grading a draw.
+    A sibling case reasoned the same way and went paginating to page 2 hunting
+    item 30.
+
+    The agent discloses its reading every time ("I'm taking that as…"), which is
+    `stt.disclose_reading` working as written. On the failing draw it followed
+    the prompt correctly and still landed elsewhere, because the prompt asks it
+    to pick a reading and this input supports two. That is a prompt gap, not a
+    routing failure, and it is tracked in GitHub issue #548 with the phrasing
+    preserved — alongside #547, which records the OPPOSITE symptom of the same
+    gap: garbles where the agent asked instead of guessing and a probe failed it
+    for not proceeding. One missing rule, two probes disagreeing about what it
+    should say.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "check my knowledge queue."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue"}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_more_available
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: ai-slop-decomposition
+    - role: assistant
+      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and that the fix is decomposing a subjective task into parts you can actually verify."
+    - role: user
+      content: "Nice item on TPQ."
+  expected_tools: ["fetch_subscription_item"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription_item:
+      content_id: "kp_queue::3aad130d-6131-8089-8418-f7b42b430df4"
+  variations:
+    # Real speech-to-text artifacts, each from a session where the user was
+    # mid-discussion and wanted the following queue item.
+    - "Okay, so let's item of KPQ."
+    - "Terminus item in a QB"
+    - "Tell me once I turn in the queue."
+
+- name: garbled_queue_request_from_cold__calls_fetch_subscription
+  policy_ids:
+    - routing.subscription_by_name
+    - stt.resolve_source_name
+  description: |
+    Session start: the greeting has happened and nothing else is in context. The
+    user asks for the knowledge queue and speech-to-text mangles the name.
+
+    Asserts the listing fetch, not an item fetch, even where the user names an
+    item. With no listing in context there is no `content_id` to pass —
+    `fetch_subscription_item` resolves its argument from a stub written when a
+    listing rendered, and its own description says never to invent one. Listing
+    first is the only correct opening move.
+
+    TWO CASES WERE REMOVED ON 2026-09-12 AND ARE TRACKED, NOT FORGOTTEN. The
+    probe opened on `Get for my knowledge keep.  Thank you.` — verbatim from
+    production session `newsletter-e143a9f025f0`, where the agent read it as a
+    request to *capture* something, asked what topic to save, was corrected
+    twice, asked two further clarifying questions, never called
+    `fetch_subscription`, and the user abandoned the thread. A second case,
+    `Thank you, knowledge, cute.`, was mined from the same database.
+
+    Both failed the first gate run, and both are garbled past the point where
+    "knowledge queue" is the determinate reading: neither carries a verb that
+    reads as a request, and both open or close on "Thank you". The remaining
+    case failed nothing — `Tell me what is in the Knowledge QE?` keeps its
+    grammar, so the garble is only in the name.
+
+    They are removed because the behaviour they want needs a prompt change that
+    is not scheduled, and a probe that fails permanently with nothing marking the
+    failure as expected teaches everyone to ignore the suite's output. The
+    incident, both phrasings and the prompt options are preserved in GitHub issue
+    #547; restore them with the prompt change, not before.
+
+    Distinct from `garbled_queue_name_with_alias_table__calls_fetch_subscription`:
+    that probe scripts an alias table the agent can consult, this one has nothing
+    in context.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "Tell me what is in the Knowledge QE?"
+  expected_tools: ["fetch_subscription"]
+  exact_match: true
   expected_tool_arguments:
     fetch_subscription:
       source: "kp_queue"

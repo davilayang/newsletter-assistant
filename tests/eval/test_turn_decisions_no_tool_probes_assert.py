@@ -2,7 +2,7 @@
 
 `expected_tools: []` alone passes on silence and on any toolless non-answer.
 Five probes were in that state until 2026-08-21. A ban list counts:
-`post_summary_no_auto_save` is ban-only on purpose, its correct reply often
+`post_summary_ack__calls_nothing` is ban-only on purpose, its correct reply often
 just "You're welcome."
 """
 import pytest

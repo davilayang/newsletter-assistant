@@ -250,22 +250,26 @@ def _narrative_text(output: str | None, schema_name: str | None) -> str:
             "kp_queue_cache: narrative claims %s but is not json — %s", schema_name, exc
         )
         return ""
-    if not isinstance(sections, dict):
-        logger.warning(
-            "kp_queue_cache: narrative json is a %s, expected an object",
-            type(sections).__name__,
-        )
-        return ""
     return render_narrative_sections(sections)
 
 
-def render_narrative_sections(sections: dict[str, Any]) -> str:
+def render_narrative_sections(sections: object) -> str:
     """The headed prose for one narrative's sections, or "" if any is unreadable.
 
     Shared by both ways a narrative reaches this repo — read back from kp's
     queue.db, or returned live by the extraction service. Returns "" rather than
     partial prose: the agent would read a gap without being able to say so.
+
+    Takes `object` because neither caller can promise a dict — one reads a
+    sqlite value, the other an unvalidated HTTP body. kp stored this section as
+    markdown before json, so the wrong type really arrives.
     """
+    if not isinstance(sections, dict):
+        logger.warning(
+            "narrative is a %s, expected an object of sections",
+            type(sections).__name__,
+        )
+        return ""
     off_contract = [k for k, v in sections.items() if not _is_renderable(v)]
     if off_contract:
         logger.warning(

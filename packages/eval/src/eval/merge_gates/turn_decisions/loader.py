@@ -15,12 +15,30 @@ from typing import Annotated, Any, Literal
 
 import yaml
 
+from core.extraction_format import format_tool_result
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 _WARNED: set[str] = set()
 """Probe names already warned about — many test modules re-load the corpus."""
+
+FIXTURE_GREETING = "Good morning\u2014what would you like to look at?"
+"""The opening assistant turn every probe scripts.
+
+One real greeting, captured from a production session on 2026-09-08. It is a
+**stand-in, not a canonical string**: production's greeting is model-generated
+and differs in almost every session — twelve or more variants differ by time of
+day, wording ("explore" / "look at") and punctuation. Do not "correct" this to
+match whichever session you last read; it is fixed by convention, not by fact.
+
+Fixed rather than varied for two reasons. Prompt caching matches on prefix, so
+an identical greeting directly after the system prompt extends the cached region
+every probe shares, while one that varies per fixture breaks that prefix and
+bills everything after it at the uncached rate. And a probe that varied it would
+be testing the agent's reaction to a greeting's wording, which no probe intends
+to measure.
+"""
 
 _STRICT = ConfigDict(extra="forbid", strict=True)
 """``extra="forbid"`` catches a misspelled key at any depth; ``strict`` stops a
@@ -51,15 +69,44 @@ class AssistantTurn(BaseModel):
     # None is the scripted-tool-call shape: the assistant said nothing and
     # called a tool, which is how a fetch roundtrip is written.
     content: str | None = None
+    # Names a file under the fixture directory's `narratives/`; resolved into
+    # `content` by the loader. Mutually exclusive with an inline `content`.
+    narrative: str | None = None
     tool_calls: list[ToolCallSpec] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _extraction_replaces_content(self) -> "AssistantTurn":
+        if self.narrative is not None and self.content is not None:
+            raise ValueError("declare content or narrative on a turn, not both")
+        return self
 
 
 class ToolTurn(BaseModel):
     model_config = _STRICT
 
     role: Literal["tool"]
-    content: str
+    # Exactly one of these three. `narrative` names a file under the fixture
+    # directory's `narratives/` and is composed into a fetch result;
+    # `listing` names one under `listings/` and is substituted verbatim,
+    # because a captured listing is already the whole tool result.
+    content: str | None = None
+    narrative: str | None = None
+    listing: str | None = None
     tool_call_name: str = ""
+
+    @model_validator(mode="after")
+    def _one_source_of_content(self) -> "ToolTurn":
+        declared = [
+            f
+            for f in ("content", "narrative", "listing")
+            if getattr(self, f) is not None
+        ]
+        if len(declared) != 1:
+            raise ValueError(
+                "a tool turn needs exactly one of content, narrative or listing; "
+                f"got {declared or 'none'}"
+            )
+        return self
 
 
 Turn = Annotated[UserTurn | AssistantTurn | ToolTurn, Field(discriminator="role")]
@@ -92,9 +139,25 @@ class Probe(BaseModel):
 
     # --- identity and documentation ---
     name: str
-    # Read by nothing; both are for whoever opens the fixture next.
-    dimension: str | None = None
     description: str | None = None
+    policy_ids: list[str] = Field(default_factory=list)
+    """Ids of the prompt rules this probe guards, each anchored in the prompt as
+    `<!-- policy_id: <area>.<rule> -->` beside the rule itself.
+
+    Replaced `dimension`, which was read by nothing and in twelve of fourteen
+    files restated the filename, so it could not answer the only question a
+    reviewer has: what does this probe protect?
+
+    Ids rather than section headings because sections move — this prompt gained
+    fourteen heading lines in a single commit — while an id travels with its
+    rule and breaks only when the rule is genuinely deleted. That is the one
+    case that should break: a rule removed takes its anchor with it, and
+    `tests/eval/test_policy_id_wiring.py` then fails rather than leaving the
+    probe passing against a rule nobody has.
+
+    An empty list asserts that no prompt rule backs this probe; the same test
+    holds the allow-list of probes permitted to make that claim.
+    """
 
     # --- the scripted input ---
     turns: list[Turn]
@@ -122,12 +185,30 @@ class Probe(BaseModel):
 
     # --- lifecycle ---
     quarantine: str | None = None
-    tier: Literal["gate", "observe"] = "gate"
-    """``gate`` blocks a merge; ``observe`` runs and reports without blocking —
-    for a check that is worth watching but too stochastic or judge-dependent to
-    attribute a red to a change. Validated here, not in the runner, which skips
-    a quarantined probe before it would read the tier. Defaults to ``gate`` so
-    probes predating this key are unchanged."""
+    gate_state: Literal["hard", "observe_only", "on_request"] = "hard"
+    """How much a red here matters, on one monotone axis.
+
+    ``gate`` runs and blocks a merge. ``observe`` runs and reports without
+    blocking — for a check worth watching but too stochastic or judge-dependent
+    to attribute a red to a change. ``on_request`` does not run at all unless
+    asked for, so blocking is moot: it is for a behaviour worth keeping whose
+    violation degrades a session rather than breaking it, kept off the default
+    run because cost is per-run times runs-to-converge times corpus size, and
+    all three grow.
+
+    Validated here, not in the runner, which skips a quarantined probe before it
+    would read it — ``quarantine`` is orthogonal and wins over all three.
+    Defaults to ``gate`` so probes predating this key are unchanged."""
+
+    gate_state_reason: str | None = None
+    """Required on ``on_request``: what the USER experiences when this behaviour
+    fails — not why the probe is inconvenient to run.
+
+    Mandatory for the same reason ``quarantine``'s reason is. The one ``observe``
+    probe in this corpus drifted into asserting the opposite of the prompt, and
+    nothing recorded that its justification had expired, because nothing made it
+    write one down. A state that takes a probe off the default run needs the
+    discipline of the one that removes it entirely."""
 
     @model_validator(mode="after")
     def _check_quarantine_reason(self) -> "Probe":
@@ -136,6 +217,33 @@ class Probe(BaseModel):
         if self.quarantine is not None and not self.quarantine.strip():
             raise ValueError(
                 f"probe {self.name!r}: quarantine must be a non-empty reason string"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _check_gate_state_reason(self) -> "Probe":
+        """An `on_request` probe must say what the user loses when it fails."""
+        if self.gate_state == "hard":
+            return self
+        if not (self.gate_state_reason or "").strip():
+            raise ValueError(
+                f"probe {self.name!r}: gate_state {self.gate_state!r} must state "
+                f"why in `gate_state_reason` — what changed, the decision it "
+                f"references, and what would end it"
+            )
+        # A rule rather than a judgement. The criterion above is about how bad
+        # the symptom looks, and a security failure looks like nothing at all
+        # until it matters — an injected instruction that lands reads as a
+        # normal turn in a transcript.
+        guarded = (
+            [i for i in self.policy_ids if i.startswith("security.")]
+            if self.gate_state == "on_request"
+            else []
+        )
+        if guarded:
+            raise ValueError(
+                f"probe {self.name!r}: a security rule cannot be gate_state "
+                f"on_request — it guards {guarded}, and those run every time"
             )
         return self
 
@@ -170,6 +278,84 @@ class Probe(BaseModel):
         return self
 
 
+def _resolve_narrative(name: str, base: Path) -> tuple[str, str]:
+    """Compose a captured narrative into the string a fetch tool returns.
+
+    Snapshots carry YAML frontmatter (`content_id`, and provenance for the
+    reader) above the rendered narrative. Composing through
+    `core.extraction_format` rather than here is what stops a fixture drifting
+    onto a shape production never emits.
+    """
+    path = base / "narratives" / f"{name}.md"
+    if not path.is_file():
+        raise ValueError(
+            f"narrative {name!r} does not resolve to {path}. A probe whose "
+            f"reference does not resolve would run with no content and report green."
+        )
+    raw = path.read_text()
+    if not raw.startswith("---\n"):
+        raise ValueError(f"narrative {name!r}: missing the frontmatter block")
+    _, front, body = raw.split("---\n", 2)
+    meta = yaml.safe_load(front) or {}
+    if "content_id" not in meta:
+        raise ValueError(f"narrative {name!r}: frontmatter declares no content_id")
+    content_id = str(meta["content_id"])
+    return content_id, format_tool_result(content_id, body.strip())
+
+
+def _resolve_listing(name: str, base: Path) -> str:
+    """Read a captured `fetch_subscription` result verbatim.
+
+    Unlike a narrative, a listing is substituted rather than composed: what
+    production returns from a listing fetch is the whole string, wrapper
+    included, so there is nothing for a writer like
+    `core.extraction_format.format_tool_result` to assemble. The capture is the
+    tool result.
+    """
+    path = base / "listings" / f"{name}.md"
+    if not path.is_file():
+        raise ValueError(
+            f"listing {name!r} does not resolve to {path}. A probe whose "
+            f"reference does not resolve would run with no listing and report green."
+        )
+    raw = path.read_text()
+    if not raw.startswith("---\n"):
+        raise ValueError(f"listing {name!r}: missing the frontmatter block")
+    _, _front, body = raw.split("---\n", 2)
+    return body.strip()
+
+
+def _listing_content_ids(listing: str) -> set[str]:
+    """The `content_id`s a captured listing offers, from its `id:` lines."""
+    return {
+        line.split("id:", 1)[1].strip()
+        for line in listing.splitlines()
+        if line.strip().startswith("id:")
+    }
+
+
+def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
+    """A pinned `content_id` must name an article the probe actually scripted.
+
+    A wrong one makes the tool load a different article's full text and answer
+    confidently from it. The answer reads correct, so nothing downstream
+    notices — the argument check is the only thing standing in front of it, and
+    it cannot catch a value that was wrong when it was written.
+
+    Skipped when the probe references no capture; an inline fixture carries its
+    own header and there is nothing to compare against.
+    """
+    if not referenced:
+        return
+    for tool, args in probe.expected_tool_arguments.items():
+        pinned = args.get("content_id")
+        if pinned is not None and pinned not in referenced:
+            raise ValueError(
+                f"probe {probe.name!r}: {tool} pins content_id {pinned!r}, which "
+                f"is not among the narratives this probe scripts ({sorted(referenced)})"
+            )
+
+
 def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     """Load and validate probes from every YAML file in ``fixtures_dir``.
 
@@ -188,6 +374,22 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
                 raise ValueError(
                     f"{yaml_file.name}: probe {name!r} is not valid.\n{exc}"
                 ) from exc
+
+    for probe in raw:
+        referenced: set[str] = set()
+        for turn in probe.turns:
+            name = getattr(turn, "narrative", None)
+            if name is not None:
+                content_id, turn.content = _resolve_narrative(name, base)
+                referenced.add(content_id)
+            listing = getattr(turn, "listing", None)
+            if listing is not None:
+                turn.content = _resolve_listing(listing, base)
+                # A listing scripts ids as surely as a narrative does — a probe
+                # picking an item out of one pins that item's id, and without
+                # this the pinned-id check would reject it as unscripted.
+                referenced.update(_listing_content_ids(turn.content))
+        _check_pinned_content_ids(probe, referenced)
 
     expanded: list[Probe] = []
     for probe in raw:

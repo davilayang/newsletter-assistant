@@ -14,7 +14,7 @@ for the closed 5-role vocabulary each category owns exactly one of.
 |---|---|---|---|---|
 | `eval.ab_tests`          | decision-race | Offline, on demand | Candidate-vs-candidate comparisons (today: `extraction` — sub-agent extraction-prompt A/B) | [`src/eval/ab_tests/extraction/README.md`](src/eval/ab_tests/extraction/README.md) |
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md) |
-| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (multi-turn tool arg shape + tool result content + turn shape), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
+| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (assertions spanning several of the agent's own generations — call counts, did-it-continue, did-it-stop), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
@@ -52,7 +52,7 @@ uv run poe test-turn-decisions-one stt                                        # 
 
 # run_effects — pre-merge harness (replay-mode fixtures need no API key)
 uv run poe test-run-effects                                            # all fixtures
-uv run poe test-run-effects-one truncation_clean_retry                 # filter by name
+uv run poe test-run-effects-one queue_item_request                     # filter by name
 
 # answer_faithfulness — regression floor for the shipped ask_about_content answer shape
 uv run poe test-answer-faithfulness
@@ -116,8 +116,8 @@ from eval.merge_gates.turn_decisions import load_probes, run_turn_decisions_test
 from eval.merge_gates.run_effects.loader import load_fixtures, fixture_ids, resolve_recorded_result
 from eval.merge_gates.run_effects.runner import run_fixture, collect_assertions, check_expectations, RunResult
 from eval.merge_gates.run_effects.assertions.content import CapturedToolCall, check_tool_result_non_empty
-from eval.merge_gates.run_effects.assertions.db_writes import check_ended_at_populated
-from eval.merge_gates.run_effects.assertions.tool_arg_shape import check_forbid_string_booleans
+from eval.merge_gates.run_effects.assertions.latency import check_ttft_p90_under_ms
+from eval.merge_gates.run_effects.assertions.resilience import check_tool_retry_count
 from eval.merge_gates.answer_faithfulness.runner import check_regression
 
 # grader_validation internals — import directly
@@ -162,10 +162,11 @@ packages/eval/
 │   │       ├── fixtures/verifier_golden.yaml
 │   │       └── schema.py, runner.py, lexical_baseline.py, README.md
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
+│   │   ├── ledger.py, ledger.yaml     ← generated probe-to-rule ledger, spans both surfaces below (turn_decisions/ + run_effects/)
 │   │   ├── run_effects/             ← full-agent harness
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML fixtures (9 positive + 1 selftest__ + 1 bug__)
-│   │   │   ├── assertions/            ← content / tool_arg_shape / db_writes (session lifecycle) / turn_shape / latency / resilience / grounding
+│   │   │   ├── fixtures/              ← 1 YAML file (queue_item_request.yaml), 4 cases via its `cases:` list (none `selftest__`/`bug__` currently)
+│   │   │   ├── assertions/            ← content.py, latency.py, resilience.py (tool_arg_shape.py, turn_shape.py, db_writes.py and grounding.py were deleted 2026-09-12 when the corpus was cut to what only this surface can measure — that coverage moved to unit tests on the tool path, or was dropped; see run_effects/README.md)
 │   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
 │   │   ├── answer_faithfulness/       ← shipped answer-shape floor
 │   │   │   ├── README.md
@@ -173,7 +174,7 @@ packages/eval/
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
 │   │   ├── turn_decisions/                 ← LLM-direct probes
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML probes (13 files)
+│   │   │   ├── fixtures/              ← YAML probes (9 files)
 │   │   │   └── helpers.py, loader.py, runner.py
 │   ├── session_replays/               ← forensics: replay substrate
 │   │   ├── README.md

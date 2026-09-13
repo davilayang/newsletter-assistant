@@ -552,3 +552,37 @@ async def test_a_raising_sink_does_not_break_the_turn(
         )
 
     assert "<extraction>" in result
+
+
+@pytest.mark.asyncio
+async def test_a_calls_record_missing_its_task_does_not_break_the_turn(
+    raw_db: Path, monkeypatch
+) -> None:
+    """The same protection as a raising sink, for the record being read.
+
+    `calls[]` is knowledge-pipeline's side of a cross-repo shape this repo reads
+    untyped. A key renamed there arrives here as a `KeyError` raised *after* the
+    extraction has already succeeded and been paid for — so the user would lose
+    a narrative that exists, to a telemetry write.
+    """
+    from agent.tools import _common as common_mod
+    from core.llm import state as llm_state
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+    # A sink and a session id are what make the recording loop run at all;
+    # without both it returns before reading any record.
+    monkeypatch.setattr(llm_state, "_core_llm_call_sink", lambda **kwargs: None)
+    monkeypatch.setattr(llm_state, "_session_id_provider", lambda: "s_badcall")
+
+    result_with_bad_call = _service_result(
+        topic_card=_topic_card(), followups=_followups()
+    )
+    result_with_bad_call.calls = [{"model": "gpt-5"}]  # no "task"
+
+    with _patch_service(result_with_bad_call):
+        result = await common_mod.extract_content(
+            content="x" * 3000, content_id="c_badcall", caller="test"
+        )
+
+    assert "<extraction>" in result
