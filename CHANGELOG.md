@@ -9,6 +9,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.52.1] — 2026-09-13
+
+### Changed
+
+- **Prompt versioning is documented once, in the place every family reads.** `packages/core/src/core/prompts/README.md` now carries the draft-versus-frozen rule, why an urgent fix still opens a new label rather than patching the frozen one, and two limits on what freezing buys — a frozen label pins this file's prose and not the schema, model, or calling code behind it (`ask_about_content`'s `v2` and `base_v1` still name a `claims` field the schema renamed to `statements`), and nothing checks that a frozen file has not been edited in place.
+
+- **`main_agent/WORKBOOK.md` keeps only what is specific to that family** — which evals run at each step — and gains a coverage pass before freezing that diffs the draft against its parent, so a clause invented mid-draft gets an explicit guarded-or-not verdict instead of reaching production unchecked.
+
+- **Freezing a prompt version now retargets the two files that name the old one.** `packages/eval/src/eval/merge_gates/ledger.py` and `tests/eval/test_policy_id_wiring.py` both hardcode a path to `main_agent/v9.md`; moving the label default without updating them leaves both green while reporting on a retired prompt.
+
+- **Fixed the workbook's own worked example**, which minted an anchor as `policy-id: delivery.no-spoken-counts` — a hyphenated key and id that `ledger.py`'s `policy_id: ([a-z_.]+)` parser cannot match, so the anchor would be invisible to the ledger it exists to feed.
+
+- **The prompts README now lists every `extraction` label that exists.** It named only the three-call trio, omitting `v0_legacy.md` and `v1.md`–`v5.md` — the retired single-call line, which is the generation `packages/eval/src/eval/ab_tests/extraction/` actually A/Bs today.
+
+- **The prompts README no longer restates each prompt version's history, and no longer names which label is live.** The families list carried 45 lines of `v4`–`v9` changelog plus a "(production default)" marker — a second copy of what each label's own design-notes header says and of what `packages/core/src/core/config.py` decides, so both went stale on every release. Each family bullet now gives what it is, who consumes it, and its `Settings` field; the per-version rationale and its measurements stay in the label file they describe.
+
+---
+
 ## [0.52.0] — 2026-09-13
 
 ### Added

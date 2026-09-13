@@ -1,7 +1,13 @@
 # Working on the main-agent prompt
 
-The loop for changing what the voice agent is told, and which evals run at each
-step. Read this before editing anything in this directory.
+Which evals run at each step of changing what the voice agent is told. Read this
+before editing anything in this directory.
+
+The versioning discipline itself — draft versus frozen, why a frozen file is
+never edited, what freezing does and does not buy — is generic and lives in
+[`../README.md`](../README.md) under *Versioning a prompt*. This file is only
+what `main_agent` adds on top of it, which is the part nothing else in the repo
+has: a probe corpus that has to move with the prompt.
 
 The rule the whole document exists to hold: **a prompt version and the probes
 that guard it change together, or one of them starts lying.**
@@ -20,25 +26,6 @@ was gateable even once the count clause was fixed.
 
 ---
 
-## Two states, and the suffix that marks them
-
-| file | state | may be edited |
-|---|---|---|
-| `v10_draft.md` | **draft** — being written, never the production label | freely |
-| `v10.md` | **frozen** — shipped, an ablation baseline, a rollback target | **no** |
-
-The `_draft` suffix is the whole mechanism. A file carrying it is mutable by
-definition; a file without it is frozen by definition. There is no registry to
-consult and nothing to keep in sync.
-
-**Why frozen has to mean frozen.** A rollback target that moves is not a rollback
-target. An A/B arm that moves does not measure what it claims. An eval result
-attributed to a label that moves cannot be reproduced. `v9` shipped on
-2026-08-24 and was then edited on 2026-09-02 and 2026-09-05 — three different
-prompts, one name, and every result recorded against "v9" ambiguous between them.
-
----
-
 ## The loop
 
 ### 0 · Open a draft
@@ -51,7 +38,7 @@ Update the design-notes header (above the `\n---\n`) to say what this version is
 for and how it differs from its parent. That header is stripped before the model
 sees the file; it is for whoever reads the file next.
 
-### 1 · Review the frozen version first — not the draft
+### 1 · Audit the frozen version first — not the draft
 
 Walk the **current** prompt clause by clause against the probe corpus, and
 produce a decision per clause: a probe to build, a probe to drop, a probe to
@@ -64,11 +51,16 @@ you have not audited, and inherit every wrong verdict in it.
 
 Two directions, and skipping either leaves a hole:
 
-- **prompt → suite** finds clauses nothing tests.
+- **prompt → suite** finds clauses nothing tests. Start from the rules anchored
+  in the file (below) — but read the whole prompt, because an anchor's captured
+  text runs to the *next* anchor and can swallow several behaviours, and
+  unanchored prose exists.
 - **suite → prompt** finds probes guarding rules the prompt no longer has. A
   clause-by-clause read cannot find these: the clause is gone, so there is
   nothing left to walk to. This is the direction that catches the failure at the
-  top of this document.
+  top of this document, and it is not covered by the ledger — that file is
+  rendered by iterating the prompt's *current* rules, so a probe naming an id
+  the prompt dropped produces no row at all. Walk the fixtures' `policy_ids`.
 
 ### 2 · Fix the lying probes before you draft
 
@@ -106,7 +98,7 @@ the judgement the merge gate otherwise asks a reviewer to make by eye.
 
 Run on demand rather than per-commit: two labels is two full LLM-judged passes.
 
-### 5 · Build the new probes against the draft
+### 5 · Build the probes step 1 asked for
 
 Work the BUILD verdicts from step 1. **The probe and the clause it guards land in
 the same change.** This is the inversion of the failure at the top of this
@@ -130,7 +122,20 @@ matter at this step:
   behaviour away, and without the stack recorded there is no way to tell a live
   classification from a stale one.
 
-### 6 · Freeze — one change, and the only merge-blocking gate
+### 6 · Audit the draft against its parent
+
+Step 1 audited the prompt you started from, so its verdicts only cover
+behaviours that already existed. A clause invented at step 3 has no verdict at
+all, and would otherwise reach production unguarded without anyone deciding
+that.
+
+Diff the draft against its parent. For every clause the draft **adds or
+rewrites**, either name the probe that would redden if the agent violated it, or
+record it as knowingly unguarded. Rewrites matter as much as additions: a rule
+edited in place keeps its anchor, so nothing downstream registers that what the
+id names has changed.
+
+### 7 · Freeze — one change, and the only merge-blocking gate
 
 ```bash
 git mv v10_draft.md v10.md
@@ -139,44 +144,55 @@ git mv v10_draft.md v10.md
 In the same change:
 
 1. Mint the policy anchors (below).
-2. Flip `MAIN_AGENT_PROMPT_LABEL`'s default in `packages/core/src/core/config.py`.
-3. Run the full gate and do not merge on a red your change caused:
+2. Flip the default of `main_agent_prompt_label` in
+   `packages/core/src/core/config.py`.
+3. **Retarget the two places that name the prompt file directly.**
+   `packages/eval/src/eval/merge_gates/ledger.py` (`_PROMPT`) and
+   `tests/eval/test_policy_id_wiring.py` (`_V9`) each build a path to
+   `main_agent/v9.md`. Flipping the config default does not move either: left
+   alone, the ledger keeps rendering the *old* version's rules and the wiring
+   test keeps checking the old version's ids, both green, both describing a
+   prompt no longer in production. Then regenerate:
 
-```bash
-uv run poe test-turn-decisions-all      # NOT test-turn-decisions
-uv run poe test-run-effects
-```
+   ```bash
+   uv run poe ledger
+   ```
 
-The `-all` matters. A plain `test-turn-decisions` skips every probe at
-`gate_state: on_request` — behaviours kept off the default run because they degrade a
-session rather than break it, and because cost is per-run times runs-to-converge
-times corpus size. Freezing a version is the one moment they must all run: the
-rules they guard have just changed, and a probe that never executes never has
-its fixture checked against what production actually emits.
+4. Run the full gate and do not merge on a red your change caused:
 
-4. Add a `CHANGELOG.md` entry leading with what changed for the user.
+   ```bash
+   uv run poe test-turn-decisions-all      # NOT test-turn-decisions
+   uv run poe test-run-effects
+   ```
 
-### 7 · Frozen is frozen
+   The `-all` matters. A plain `test-turn-decisions` skips every probe at
+   `gate_state: on_request` — behaviours kept off the default run because they
+   degrade a session rather than break it, and because cost is per-run times
+   runs-to-converge times corpus size. Freezing a version is the one moment they
+   must all run: the rules they guard have just changed, and a probe that never
+   executes never has its fixture checked against what production actually emits.
 
-Any later change opens `v11_draft.md`. Including a one-line fix. Including an
-urgent one — see below.
+5. Add a `CHANGELOG.md` entry leading with what changed for the user.
 
 ---
 
 ## Policy anchors
 
-Minted at step 6, one per rule, as a comment immediately above the rule:
+Minted at step 7, one per rule, as a comment immediately above the rule:
 
 ```md
-<!-- policy-id: delivery.no-spoken-counts -->
+<!-- policy_id: delivery.no_spoken_counts -->
 - **Never speak a count of what the piece contains.** …
 ```
+
+`policy_id`, underscore — `ledger.py`'s parser matches `policy_id: ([a-z_.]+)`,
+so a hyphen anywhere in the key or the id mints an anchor nothing can see.
 
 A probe then names the rules it guards rather than the section they sit in:
 
 ```yaml
 policy_ids:
-  - delivery.no-spoken-counts
+  - delivery.no_spoken_counts
 ```
 
 **Why an ID and not a section heading.** Section names change — this prompt's
@@ -194,11 +210,19 @@ the behaviour, never the section — `delivery.`, `turn.`, `routing.`,
 error: it means one behaviour is stated twice in the prompt. None do today —
 `v9.md` carries 58 anchors and 58 distinct IDs.
 
-**The hole to know about.** Deleting a rule is caught; *rewriting* one in place
-while it keeps its anchor is not — the ID then silently names a different rule.
-The mitigation is a habit, not a check: quote the rule text in the probe's
+**Two holes to know about.**
+
+Deleting a rule is caught; *rewriting* one in place while it keeps its anchor is
+not — the ID then silently names a different rule. Step 6 is the mitigation for a
+draft; for a frozen file the habit is to quote the rule text in the probe's
 description, so a reviewer reading a prompt diff can see the quote has gone
 stale.
+
+And an anchor marks where a rule *starts*, never where it ends: the ledger
+captures text from one anchor to the next, so a rule followed by unanchored prose
+absorbs it — `grounding.no_web_access_claim` currently carries an entire section
+heading and three tool descriptions in its captured text. Anchors are an
+inventory of rule identities, not a segmentation of behaviours. Read the prompt.
 
 ---
 
@@ -207,34 +231,25 @@ stale.
 | a change touching | rule |
 |---|---|
 | a frozen `<label>.md` | **rejected**, unless the diff is the rename that created it |
-| a `*_draft.md` | sweep is advisory; never blocking |
+| a `*_draft.md`, while iterating locally | sweep is advisory; never blocking |
+| a pull request that lands a draft file | `CLAUDE.md`'s prompt-change gate applies — it covers `main_agent/*`, draft files included |
 | the freeze | full suite, merge-blocking |
 
----
-
-## The urgent-fix case
-
-Production is misbehaving and the fix is one line. The rule says you cannot edit
-the live file.
-
-**You do not edit it.** The fix is a new frozen version, drafted and shipped in
-an hour: open the draft, make the one change, sweep both labels, freeze. Steps 1
-and 5 are skipped under an incident; step 4 is not, because a one-line prompt fix
-is exactly the kind of change that quietly breaks something else.
-
-There is deliberately no fast path that writes to a frozen file. A rule with an
-exception for urgency has an exception every time it matters.
+The middle two are not in tension: the two-label sweep at step 4 is an iteration
+tool you run when it is worth the cost, and nothing blocks on it. What blocks is
+merging, and a PR carrying a new file under `main_agent/` is a prompt-change PR
+like any other.
 
 ---
 
-## What this does not solve
+## Under an incident
 
-Probes pin a **label**, not a content revision — the eval harness loads whatever
-`get_prompt("main_agent", label)` returns at run time. Freezing is meant to make
-the label sufficient by making label and content one-to-one, and **nothing
-currently enforces it**: a frozen file can be edited in place and every probe
-keeps passing, now against different text. Freezing is a convention held by
-whoever is doing it, not a check. Closing that needs a committed
-label-to-content-hash manifest and a test that fails when a listed label's file
-moves; until it exists, read a green gate as evidence about the prompt as it
-stands today, not as evidence the prompt has not changed.
+Production is misbehaving and the fix is one line. `../README.md` has the rule —
+you do not edit the frozen file, you ship the next one — and for `main_agent`
+that compresses to: open the draft, make the one change, **sweep both labels**,
+freeze.
+
+Steps 1 and 5 are the ones that go: they audit a corpus against the prompt you
+are not changing, and that work keeps. Step 4 does not go. A one-line prompt fix
+is exactly the kind of change that quietly breaks something else, and the sweep
+is the only thing that would tell you.
