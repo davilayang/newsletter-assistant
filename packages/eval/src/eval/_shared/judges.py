@@ -11,7 +11,14 @@ from typing import Any
 
 from core.judges import JudgeSpec, resolve_judge
 
-__all__ = ["JudgeSpec", "resolve_judge", "judge_yes_no"]
+__all__ = ["JudgeSpec", "JudgeDidNotAnswer", "resolve_judge", "judge_yes_no"]
+
+
+class JudgeDidNotAnswer(RuntimeError):
+    """The call produced no verdict — distinct from a verdict of "no".
+
+    Reading an empty reply as "no" records a call that never answered as the
+    answer, and every `expected: "no"` rubric then passes on it."""
 
 
 _SYSTEM = (
@@ -26,6 +33,13 @@ def _first_word_is_yes(text: str) -> bool:
     rather than scanning the whole reply, so surrounding prose cannot flip it."""
     words = text.strip().lower().replace(".", " ").replace(",", " ").split()
     return bool(words) and words[0].startswith("y")
+
+
+def _verdict(text: str, *, model: str, detail: str) -> bool:
+    """The judge's one-word answer, or a refusal to invent one."""
+    if not text.strip():
+        raise JudgeDidNotAnswer(f"{model} returned no verdict ({detail})")
+    return _first_word_is_yes(text)
 
 
 def _prompt(question: str, response_text: str) -> str:
@@ -71,7 +85,12 @@ async def _judge_openai(
         temperature=0,
         **model_quirk_kwargs(spec.model),
     )
-    return _first_word_is_yes(resp.choices[0].message.content or "")
+    choice = resp.choices[0]
+    return _verdict(
+        choice.message.content or "",
+        model=spec.model,
+        detail=f"finish_reason={getattr(choice, 'finish_reason', None)!r}",
+    )
 
 
 async def _judge_anthropic(
@@ -88,10 +107,17 @@ async def _judge_anthropic(
         system=_SYSTEM,
         messages=[{"role": "user", "content": _prompt(question, response_text)}],
     )
-    # Two shapes to survive. A reasoning judge (claude-sonnet-5) emits a
-    # thinking block before its answer, so content[0] is not the text. And a
-    # judge may emit a preamble text block before the verdict one — so take the
-    # LAST text block, and read its first word: a substring scan for "yes"
-    # would invert the verdict on a preamble like "whether the answer is yes".
+    # Three shapes to survive, all seen on claude-sonnet-5. A thinking block
+    # means content[0] is not the text; a preamble block before the verdict one
+    # means a substring scan for "yes" would invert the answer — so take the
+    # LAST text block and read its first word. And the whole max_tokens budget
+    # can go on thinking, leaving no text block at all.
     blocks = [b.text for b in resp.content if getattr(b, "text", None)]
-    return _first_word_is_yes(blocks[-1] if blocks else "")
+    return _verdict(
+        blocks[-1] if blocks else "",
+        model=spec.model,
+        detail=(
+            f"stop_reason={getattr(resp, 'stop_reason', None)!r}, "
+            f"blocks={[getattr(b, 'type', '?') for b in resp.content]}"
+        ),
+    )

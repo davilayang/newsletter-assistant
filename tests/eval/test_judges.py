@@ -3,7 +3,7 @@ independence guard so a judge can never be the model it is grading."""
 
 import pytest
 
-from eval._shared.judges import resolve_judge
+from eval._shared.judges import JudgeSpec, resolve_judge
 
 
 def test_resolve_judge_returns_the_model_declared_for_the_role(monkeypatch):
@@ -42,7 +42,7 @@ def test_ab_tests_declares_two_families_so_a_verdict_can_be_cross_checked(monkey
 class _FakeOpenAIClient:
     """Stands in for the network boundary. Records the model it was asked for."""
 
-    def __init__(self, answer: str):
+    def __init__(self, answer: str | None):
         self._answer = answer
         self.seen_model: str | None = None
         self.chat = self
@@ -82,7 +82,7 @@ async def test_judge_yes_no_reads_a_yes_from_an_openai_shaped_judge(monkeypatch)
 class _FakeAnthropicClient:
     """Anthropic's message shape differs from OpenAI's — this pins the dispatch."""
 
-    def __init__(self, answer: str):
+    def __init__(self, answer: str | None):
         self._answer = answer
         self.seen_model: str | None = None
         self.messages = self
@@ -232,3 +232,58 @@ async def test_verdict_comes_from_the_last_answer_token_not_a_preamble(monkeypat
         "merge_gates", "q?", "reply", client=_FakePreambleAnthropicClient("no")
     )
     assert got is False
+
+
+class _FakeTruncatedAnthropicClient(_FakeAnthropicClient):
+    """The whole token budget goes on the thinking block, so the reply carries
+    no text block at all — measured on claude-sonnet-5, 2026-09-13."""
+
+    async def create(self, *, model, max_tokens, system, messages):
+        self.seen_model = model
+
+        class _Thinking:
+            type = "thinking"
+            signature = "abc"
+
+        class _R:
+            content = [_Thinking()]
+            stop_reason = "max_tokens"
+
+        return _R()
+
+
+@pytest.mark.asyncio
+async def test_a_judge_that_never_answered_raises_rather_than_voting_no(monkeypatch):
+    """No text block is no verdict. Returning False records a call that never
+    answered as the answer "no" — and on an `expected: "no"` rubric that greens
+    the gate silently."""
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    from eval._shared.judges import JudgeDidNotAnswer, judge_yes_no
+
+    with pytest.raises(JudgeDidNotAnswer, match="max_tokens"):
+        await judge_yes_no(
+            "merge_gates", "q?", "reply", client=_FakeTruncatedAnthropicClient("")
+        )
+
+
+@pytest.mark.asyncio
+async def test_an_openai_judge_that_returned_no_content_raises(monkeypatch):
+    """`content: None` lands on the same silent False the Anthropic path did —
+    reachable via a content filter, a server-side length cap, or a reasoning
+    model that returned only reasoning.
+
+    The judge is declared here rather than resolved from config/models.yaml: no
+    role name is load-bearing for provider dispatch, so binding this to whichever
+    role happens to be `provider: openai` today would make it fail on a config
+    edit that changes nothing about the behaviour under test."""
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="declared-by-this-test", provider="openai"),
+    )
+    with pytest.raises(judges_mod.JudgeDidNotAnswer, match="finish_reason"):
+        await judges_mod.judge_yes_no(
+            "any-role", "q?", "reply", client=_FakeOpenAIClient(None)
+        )
