@@ -1,9 +1,10 @@
 # `eval.merge_gates` — the pre-merge regression floors
 
 **Role — regression-floor.** Each subdirectory scores **one shipped subject
-against a committed baseline**. No candidate arms, no registry: a race between
-competing configs belongs in `ab_tests/`, and scoring that reports without
-blocking belongs in `session_scores/`.
+against a committed baseline**. No candidate arms, no registry: scoring that
+reports without blocking belongs in `session_scores/`, and a race between
+competing configs has no category here at all — that work happens by hand in
+the workbench notebooks.
 
 A change that turns one of these red is merge-blocking. Everything here exists
 to stop a regression reaching production, so a red result is a decision to

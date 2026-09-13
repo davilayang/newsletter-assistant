@@ -19,12 +19,6 @@ from core.config_loaders import load_models
 
 PROVIDERS = frozenset({"openai", "anthropic"})
 
-# Roles whose whole point is comparing two judge families against each other.
-# A single global override applied to both would collapse the comparison to one
-# family without changing any declaration — silently answering the question the
-# pair exists to ask.
-_OVERRIDE_EXEMPT = ("ab_tests.",)
-
 
 @dataclass(frozen=True)
 class JudgeSpec:
@@ -51,13 +45,13 @@ def subject_models() -> set[str]:
 def resolve_judge(role: str) -> JudgeSpec:
     """Return the judge declared for `role` (e.g. "merge_gates").
 
-    Nested roles are addressed with a dot: "ab_tests.primary".
+    A dotted role walks nested declarations ("family.arm"); every role is flat
+    today.
 
     `EVAL_JUDGE_MODEL` overrides the declared model for ad-hoc local runs, with
     `EVAL_JUDGE_PROVIDER` alongside it when the override crosses providers —
     changing the model without the provider would dispatch an OpenAI model
-    through the Anthropic SDK. The override does not apply to the `ab_tests`
-    pair (see `_OVERRIDE_EXEMPT`).
+    through the Anthropic SDK.
 
     It is deliberately NOT `EVAL_MODEL`: that variable doubles as the "eval
     credentials are present" flag the pytest shims check, and is normally set to
@@ -82,11 +76,10 @@ def resolve_judge(role: str) -> JudgeSpec:
         )
 
     model, provider = node["model"], node["provider"]
-    if not role.startswith(_OVERRIDE_EXEMPT):
-        override = os.getenv("EVAL_JUDGE_MODEL")
-        if override:
-            model = override
-            provider = os.getenv("EVAL_JUDGE_PROVIDER") or provider
+    override = os.getenv("EVAL_JUDGE_MODEL")
+    if override:
+        model = override
+        provider = os.getenv("EVAL_JUDGE_PROVIDER") or provider
 
     if provider not in PROVIDERS:
         raise ValueError(

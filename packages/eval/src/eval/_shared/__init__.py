@@ -1,1 +1,1 @@
-"""Cross-category eval substrate: gold/source loaders shared by ab_tests, grader_validation, merge_gates. Not an eval surface."""
+"""Cross-category eval substrate: gold/source loaders shared by grader_validation and merge_gates. Not an eval surface."""

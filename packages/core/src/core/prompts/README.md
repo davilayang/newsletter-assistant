@@ -311,8 +311,8 @@ Supporting types also in `assembly.py`:
 `core/` is the only shared package per CLAUDE.md's dependency rule —
 `mcp/`, `agent/`, `knowledge/` never import from each other. The prompt
 families have consumers outside `services/agent/`: `main_agent` is read
-by `packages/eval/`'s merge gates today, and by the queued
-`ab_tests/main_agent/` suite when it ships. The composer
+by `packages/eval/`'s merge gates today, and by the workbench notebooks that
+A/B it by hand. The composer
 functions are similarly shared: the production agent and `eval.session_replays`
 both need them. Living in `core/` lets all callers in
 `services/agent/`, `packages/eval/`, and future scripts reach the same

@@ -38,7 +38,7 @@ too; that coverage lives in unit tests on the tool path.
 | "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path (`run_effects` mocks tool bodies at the tool boundary, so no agent DB write happens during a fixture) |
 | "Sub-agent extraction fallback must complete in <Xs" | `run_effects` |
 | "Forensic replay of one production turn through prompt variants" | `session_replays` |
-| "Aggregate prompt A/B with judge scoring" | `ab_tests` |
+| "Aggregate prompt A/B with judge scoring" | **No category** — offline A/B has no package in this repo; that work happens by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`), eyeball-pass only |
 | "Score a completed voice session after it ends" | `session_scores` |
 
 ## Probe inventory
@@ -489,7 +489,7 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
    - Single-turn tool selection or response text → `merge_gates/turn_decisions/fixtures/`
    - Multi-turn flow whose assertion cannot be evaluated from a single generation — a tool-retry count across hops, a latency budget across hops → `merge_gates/run_effects/fixtures/` (name the fixture for the scenario; expand alternate cases via its `cases:` list rather than a new file)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
-   - Offline prompt A/B with judge scoring → a new suite under `ab_tests/`; the category has no member today (its extraction race was deleted with the prompts it raced), so the first one also picks the fixture layout
+   - Offline prompt A/B with judge scoring → no category exists for this; it is done by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`). Building a package for it is a design decision, not a fixture drop
 
    Each surface has its own README with the YAML schema. The fixture is the test; nothing else needs editing.
 

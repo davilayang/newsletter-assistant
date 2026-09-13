@@ -33,12 +33,6 @@ def test_unknown_role_names_itself(monkeypatch):
         resolve_judge("nope")
 
 
-def test_ab_tests_declares_two_families_so_a_verdict_can_be_cross_checked(monkeypatch):
-    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
-    assert resolve_judge("ab_tests.primary").provider == "openai"
-    assert resolve_judge("ab_tests.secondary").provider == "anthropic"
-
-
 class _FakeOpenAIClient:
     """Stands in for the network boundary. Records the model it was asked for."""
 
@@ -68,15 +62,21 @@ class _FakeOpenAIClient:
 
 @pytest.mark.asyncio
 async def test_judge_yes_no_reads_a_yes_from_an_openai_shaped_judge(monkeypatch):
-    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
-    from eval._shared.judges import judge_yes_no
+    """Provider dispatch, not any particular role: the judge is declared here so
+    the test survives whichever roles `config/models.yaml` happens to hold."""
+    from eval._shared import judges as judges_mod
 
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="declared-by-this-test", provider="openai"),
+    )
     client = _FakeOpenAIClient("yes")
-    got = await judge_yes_no(
-        "ab_tests.primary", "does it name a person?", "Karpathy said X", client=client
+    got = await judges_mod.judge_yes_no(
+        "any-role", "does it name a person?", "Karpathy said X", client=client
     )
     assert got is True
-    assert client.seen_model == "gpt-4.1"
+    assert client.seen_model == "declared-by-this-test"
 
 
 class _FakeAnthropicClient:
@@ -190,14 +190,6 @@ def test_malformed_declaration_names_the_role(monkeypatch):
     )
     with pytest.raises(ValueError, match="merge_gates"):
         resolve_judge("merge_gates")
-
-
-def test_override_does_not_silently_collapse_the_ab_test_pair(monkeypatch):
-    """EVAL_JUDGE_MODEL is global. Applying it to both ab_tests judges would
-    turn a deliberate two-family cross-check into one family, invisibly."""
-    monkeypatch.setenv("EVAL_JUDGE_MODEL", "claude-haiku-4-5")
-    assert resolve_judge("ab_tests.primary").model == "gpt-4.1"
-    assert resolve_judge("ab_tests.secondary").model == "claude-sonnet-4-6"
 
 
 class _FakePreambleAnthropicClient(_FakeAnthropicClient):
