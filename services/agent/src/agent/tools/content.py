@@ -216,7 +216,11 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
     if override is not None:
         if override.topic_card is not None:
             await loop.run_in_executor(
-                None, persist_topic_card, cached.content_id, override.topic_card
+                None,
+                persist_topic_card,
+                cached.content_id,
+                override.topic_card,
+                override.topic_card_label,
             )
         if override.followups is not None:
             spawn_publish_followups(

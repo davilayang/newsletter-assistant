@@ -8,7 +8,6 @@ import logging
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
 
-from core.config import settings
 from core.config_loaders import load_subscriptions
 from core.extraction.schemas import Followups, TopicCard
 from core.extraction_format import format_tool_result, wrap_extraction
@@ -214,8 +213,16 @@ async def extract_content(
         except ValidationError:
             logger.warning("%s: topic_card failed validation", caller, exc_info=True)
         else:
+            label = next(
+                (
+                    c.get("prompt_label")
+                    for c in result.calls
+                    if c.get("task") == "topic_card"
+                ),
+                None,
+            )
             await asyncio.get_running_loop().run_in_executor(
-                None, persist_topic_card, content_id, card
+                None, persist_topic_card, content_id, card, label or ""
             )
     else:
         logger.warning(
@@ -332,8 +339,15 @@ def open_precomputed_extraction(content_id: str, narrative_md: str) -> str:
     return f"{offer}{format_tool_result(content_id, narrative_md)}"
 
 
-def persist_topic_card(content_id: str, card: TopicCard) -> None:
+def persist_topic_card(
+    content_id: str, card: TopicCard, generator_version: str
+) -> None:
     """Persist a TopicCard to corpus.topic_attrs. Fail-soft on DB errors.
+
+    `generator_version` is the prompt label knowledge-pipeline reports having
+    run, which every caller reads off kp's own reply. This repo does not run
+    the Topic Card prompt, so a locally-configured label would record
+    provenance sourced from a place that no longer knows the answer.
 
     Field-name remap at the boundary: pydantic's `extracted_title` becomes
     `title` in topic_attrs to preserve parity with v4 consumers
@@ -352,7 +366,7 @@ def persist_topic_card(content_id: str, card: TopicCard) -> None:
         corpus.apply_topic_diff(
             content_id,
             card_dict,
-            generator_version=settings.extraction_topic_card_prompt_label,
+            generator_version=generator_version,
             db_path=corpus.DB_PATH,
         )
     except Exception:
