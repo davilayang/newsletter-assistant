@@ -6,7 +6,7 @@ Evaluation harness for the voice-AI knowledge assistant. **This README is the cr
 
 ## Categories
 
-Five workflow categories, one router each. Category names are derived from
+Four workflow categories, one router each. Category names are derived from
 what the category *does*, not from what it scores — see [`STYLEGUIDE.md`](STYLEGUIDE.md)
 for the closed 5-role vocabulary, four of which a category owns.
 

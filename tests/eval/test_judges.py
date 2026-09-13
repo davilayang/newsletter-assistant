@@ -246,9 +246,7 @@ class _FakeTruncatedAnthropicClient(_FakeAnthropicClient):
 
 @pytest.mark.asyncio
 async def test_a_judge_that_never_answered_raises_rather_than_voting_no(monkeypatch):
-    """No text block is no verdict. Returning False records a call that never
-    answered as the answer "no" — and on an `expected: "no"` rubric that greens
-    the gate silently."""
+    """No text block is no verdict."""
     monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
     from eval._shared.judges import JudgeDidNotAnswer, judge_yes_no
 
@@ -262,12 +260,7 @@ async def test_a_judge_that_never_answered_raises_rather_than_voting_no(monkeypa
 async def test_an_openai_judge_that_returned_no_content_raises(monkeypatch):
     """`content: None` lands on the same silent False the Anthropic path did —
     reachable via a content filter, a server-side length cap, or a reasoning
-    model that returned only reasoning.
-
-    The judge is declared here rather than resolved from config/models.yaml: no
-    role name is load-bearing for provider dispatch, so binding this to whichever
-    role happens to be `provider: openai` today would make it fail on a config
-    edit that changes nothing about the behaviour under test."""
+    model that returned only reasoning."""
     from eval._shared import judges as judges_mod
 
     monkeypatch.setattr(
