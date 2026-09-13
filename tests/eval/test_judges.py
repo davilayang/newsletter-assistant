@@ -42,7 +42,7 @@ def test_ab_tests_declares_two_families_so_a_verdict_can_be_cross_checked(monkey
 class _FakeOpenAIClient:
     """Stands in for the network boundary. Records the model it was asked for."""
 
-    def __init__(self, answer: str):
+    def __init__(self, answer: str | None):
         self._answer = answer
         self.seen_model: str | None = None
         self.chat = self
@@ -82,7 +82,7 @@ async def test_judge_yes_no_reads_a_yes_from_an_openai_shaped_judge(monkeypatch)
 class _FakeAnthropicClient:
     """Anthropic's message shape differs from OpenAI's — this pins the dispatch."""
 
-    def __init__(self, answer: str):
+    def __init__(self, answer: str | None):
         self._answer = answer
         self.seen_model: str | None = None
         self.messages = self
