@@ -205,29 +205,65 @@ from being loaded and sent to the model as its entire system prompt; the
 `KeyError` names whether the label has no file at all or is a file that
 `discover_labels` filtered out.
 
-## Adding a new version
+## Versioning a prompt
+
+Two states, and the suffix is the whole mechanism:
+
+| file | state | may be edited |
+|---|---|---|
+| `v10_draft.md` | **draft** — being written, never a production label | freely |
+| `v10.md` | **frozen** — shipped, an ablation baseline, a rollback target | **no** |
+
+A file carrying `_draft` is mutable by definition; a file without it is frozen by
+definition. There is no registry to consult and nothing to keep in sync.
 
 1. Draft it as `<label>_draft.md` in the relevant family directory, with a
-   design-notes header naming *what changed* and *why*. The `_draft` suffix
-   marks the file as mutable; edit it as freely as you like.
-2. When it is ready to ship, `git mv` it to `<label>.md` and flip the
-   corresponding `Settings.*_prompt_label` (env or config default).
-3. **A label without `_draft` is frozen. Do not edit it.** Old versions are the
-   ablation baseline and the rollback target for the active label, and neither
-   works if the file moves under them — a rollback target that changes is not
-   one, and a result recorded against a label that changes cannot be
-   reproduced. A further change opens the next draft, including a one-line fix.
+   design-notes header naming *what changed* and *why*.
+2. Run whatever validation that family has, against both the draft and the label
+   it forks (what that means per family is at the end of this section).
+3. Ship it: `git mv` to `<label>.md` and flip the corresponding
+   `Settings.*_prompt_label` (env or config default).
 
-This is not a style preference. `main_agent/v9.md` shipped on 2026-08-24 and was
-then edited on 2026-09-02 and 2026-09-05, so three different prompts have called
-themselves `v9` and every eval result recorded against that name is ambiguous
-between them. One probe still asserts a behaviour a later edit to `v9` banned,
-and passes review because both files still say `v9`.
+**Why frozen has to mean frozen.** A rollback target that moves is not a rollback
+target. An A/B arm that moves does not measure what it claims. A result recorded
+against a label that moves cannot be reproduced. Not a style preference:
+`main_agent/v9.md` shipped on 2026-08-24 and was then edited on 2026-09-02 and
+2026-09-05, so three different prompts have called themselves `v9` and every
+result recorded against that name is ambiguous between them. A probe went on
+asserting a behaviour a later `v9` edit had banned, passed review because both
+files still said `v9`, and was deleted on 2026-09-07 rather than repaired.
 
-**For `main_agent` specifically**, the full loop — when to draft, which evals to
-run at each step, what freezing involves, and how a probe is bound to the rule it
-guards — is [`main_agent/WORKBOOK.md`](main_agent/WORKBOOK.md). Read it before
-editing that family.
+**A further change opens the next draft — including a one-line fix, including an
+urgent one.** There is deliberately no fast path that writes to a frozen file: a
+rule with an exception for urgency has an exception every time it matters. Under
+an incident the loop compresses rather than being skipped — open the draft, make
+the one change, validate, ship.
+
+**Freezing the text does not freeze what surrounds it.** A label pins this file's
+prose, not the schema it fills, the model that runs it, or the code that calls it.
+`ask_about_content`'s `v2` and `base_v1` are unchanged on disk and still name a
+`claims` field the schema has since renamed to `statements` — frozen, and no
+longer describing what they produce. Freezing buys reproducibility of the prompt
+text; everything else about the run has to be recorded separately.
+
+**And no check guarantees frozen-label immutability.** Everything downstream pins
+a *label*, not a content revision — evals load whatever `get_prompt(family,
+label)` returns at run time. Some edits are caught incidentally (`main_agent`
+rules are captured with their own text in
+`packages/eval/src/eval/merge_gates/ledger.yaml`, so editing one reddens that
+file's committed diff), but nothing checks the general case. Closing it needs a
+committed label-to-content-hash manifest and a test that fails when a listed
+label's file moves. Until then, read a green result as evidence about the prompt
+as it stands today, not as evidence the prompt has not changed.
+
+**What "validate" means is per family — and for two families it means nothing
+automated.** `main_agent` has a probe corpus and a full loop (when to draft,
+which evals run at each step, how a probe is bound to the rule it guards) in
+[`main_agent/WORKBOOK.md`](main_agent/WORKBOOK.md); read it before editing that
+family. `extraction` has an offline A/B harness, `ask_about_content` has
+faithfulness baselines. `articulation` and `session_summary` have no eval surface
+at all, so validating a draft there is a human read and nothing else — worth
+knowing before trusting a label change in either.
 
 ## Adding a new family
 

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Prompt versioning is documented once, where it applies to every family.** `packages/core/src/core/prompts/README.md` now carries the draft-versus-frozen rule, why an urgent fix still opens a new label, and the two limits — a frozen label pins prose but not the schema, model, or calling code (`ask_about_content`'s `v2` still names a `claims` field the schema renamed to `statements`), and no check guarantees a frozen file has not been edited. `main_agent/WORKBOOK.md` keeps only what is specific to that family: which evals run at each step. It also gains a draft-versus-parent coverage pass before freezing (a clause invented while drafting previously reached production with no verdict on whether anything guarded it) and an explicit step to retarget `ledger.py` and `tests/eval/test_policy_id_wiring.py`, which name `main_agent/v9.md` directly and would otherwise keep reporting on a retired prompt. Fixes a worked example that wrote `policy-id` with a hyphen, which `ledger.py`'s `policy_id: ([a-z_.]+)` parser cannot see.
+
 ---
 
 ## [0.52.0] — 2026-09-13
