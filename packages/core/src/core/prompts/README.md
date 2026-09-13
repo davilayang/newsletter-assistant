@@ -143,6 +143,12 @@ One file per labelled version: `<label>.md` (e.g. `v1.md`, `v4.md`). The
 label is whatever string appears in the relevant `Settings.*_prompt_label`
 field (see `packages/core/src/core/config.py`).
 
+Documentation may sit in a family directory, provided its filename is
+ALL-CAPS (`WORKBOOK.md`, `README.md`). `discover_labels` skips those, so they
+never become selectable labels — without that rule, setting a family's label
+env var to a document's name would send the document to the model as the whole
+system prompt. Version labels are never ALL-CAPS, so the two never collide.
+
 A markdown design-notes header at the top of the file documents *why* this
 version exists. Everything above the first `\n---\n` separator is metadata
 and is stripped by the loader before the prompt reaches the LLM.

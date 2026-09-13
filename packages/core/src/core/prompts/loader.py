@@ -102,8 +102,20 @@ def get_prompt(family: str, label: str) -> str:
 
 
 def discover_labels(family: str) -> tuple[str, ...]:
-    """All real `<label>.md` files in this family, sorted lexicographically."""
-    return tuple(sorted(p.stem for p in (_PROMPTS_DIR / family).glob("*.md")))
+    """All real `<label>.md` files in this family, sorted lexicographically.
+
+    ALL-CAPS stems are skipped: they are this repo's convention for
+    documentation (`README`, `WORKBOOK`, `STYLEGUIDE`), and a doc filed beside
+    the prompts would otherwise become selectable — setting the family's label
+    env var to it would send that document to the model as the whole system
+    prompt. Version labels (`v9`, `v4-no-policy`, `coach_v1`) are never
+    ALL-CAPS.
+    """
+    return tuple(
+        sorted(
+            p.stem for p in (_PROMPTS_DIR / family).glob("*.md") if not p.stem.isupper()
+        )
+    )
 
 
 PROMPT_LABELS: dict[str, tuple[str, ...]] = {

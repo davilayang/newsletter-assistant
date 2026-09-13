@@ -8,6 +8,7 @@ from core.prompts import (
     get_prompt,
     strip_design_notes,
 )
+from core.prompts.loader import _PROMPTS_DIR as PROMPTS_DIR
 
 
 def test_v4_extraction_prompt_contains_topic_card_section() -> None:
@@ -190,3 +191,21 @@ def test_strip_design_notes_removes_a_comment_spanning_lines() -> None:
     assert "earn their place" not in body
     assert "Speak in units." in body
     assert "Name the source." in body
+
+
+def test_an_all_caps_doc_in_a_family_directory_is_not_a_prompt_label() -> None:
+    """`main_agent/WORKBOOK.md` is a how-to for prompt authors, not a prompt.
+
+    Labels are discovered by globbing `<family>/*.md`, so any documentation
+    filed beside the prompts becomes selectable — and
+    `MAIN_AGENT_PROMPT_LABEL=WORKBOOK` would send that document to the model as
+    the agent's entire system prompt. ALL-CAPS stems are the repo's convention
+    for documentation (`README`, `STYLEGUIDE`, `CHANGELOG`); version labels
+    (`v9`, `v4-no-policy`, `coach_v1`) never are.
+    """
+    assert (PROMPTS_DIR / "main_agent" / "WORKBOOK.md").exists(), (
+        "the file this guard is about has moved; keep the guard and point it at "
+        "whatever documentation now sits in a family directory, or drop both"
+    )
+    assert "WORKBOOK" not in discover_labels("main_agent")
+    assert "WORKBOOK" not in PROMPT_LABELS["main_agent"]
