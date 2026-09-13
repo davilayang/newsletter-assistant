@@ -232,3 +232,35 @@ async def test_verdict_comes_from_the_last_answer_token_not_a_preamble(monkeypat
         "merge_gates", "q?", "reply", client=_FakePreambleAnthropicClient("no")
     )
     assert got is False
+
+
+class _FakeTruncatedAnthropicClient(_FakeAnthropicClient):
+    """The whole token budget goes on the thinking block, so the reply carries
+    no text block at all — measured on claude-sonnet-5, 2026-09-13."""
+
+    async def create(self, *, model, max_tokens, system, messages):
+        self.seen_model = model
+
+        class _Thinking:
+            type = "thinking"
+            signature = "abc"
+
+        class _R:
+            content = [_Thinking()]
+            stop_reason = "max_tokens"
+
+        return _R()
+
+
+@pytest.mark.asyncio
+async def test_a_judge_that_never_answered_raises_rather_than_voting_no(monkeypatch):
+    """No text block is no verdict. Returning False records a call that never
+    answered as the answer "no" — and on an `expected: "no"` rubric that greens
+    the gate silently."""
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    from eval._shared.judges import JudgeDidNotAnswer, judge_yes_no
+
+    with pytest.raises(JudgeDidNotAnswer, match="max_tokens"):
+        await judge_yes_no(
+            "merge_gates", "q?", "reply", client=_FakeTruncatedAnthropicClient("")
+        )

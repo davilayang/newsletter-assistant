@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **A merge-gate rubric whose judge never answered now fails loudly instead of passing.** `eval._shared.judges` read an empty reply as the verdict `"no"` — so a judge call that produced no answer at all was recorded as an answer, and every probe rubric declaring `expected: "no"` passed on it silently. Measured 2026-09-13: on a genuinely hard case `claude-sonnet-5` spends the whole 8-token budget on a thinking block and returns `stop_reason=max_tokens` with no text block, which `drill_down`'s fabricated-quote rubric (`expected: "no"`) then scored as green. Both provider paths now route their reply through one guard that raises `JudgeDidNotAnswer`, naming the model and the `stop_reason`/`finish_reason` so the cause is readable from the traceback. The OpenAI path is guarded too: it sets no `max_tokens` and cannot truncate the same way, but an empty or `None` completion reaches the same silent `False`. Judge token budgets are unchanged — raising them did not prevent the truncation (64 tokens went the same way), so that is a separate question. (`packages/eval/src/eval/_shared/judges.py`)
+
 ---
 
 ## [0.52.3] — 2026-09-13
