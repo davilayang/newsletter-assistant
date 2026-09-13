@@ -669,3 +669,31 @@ async def test_followups_never_enter_the_agents_tool_result(
     assert "follow-up" not in result.lower()
     # It was not simply dropped — the chip publisher received it.
     assert published == [[marker] * 4]
+
+
+@pytest.mark.asyncio
+async def test_a_missing_prompt_label_warns_and_still_persists_the_card(
+    raw_db: Path, monkeypatch, caplog
+) -> None:
+    """kp declares `prompt_label` NOT NULL, so its absence means the wire shape
+    moved. The card is still worth persisting — but an empty `generator_version`
+    reads as provenance, so it must not pass silently.
+    """
+    from agent.tools import _common as common_mod
+    from knowledge import store
+    from knowledge.store import get_topic_card, get_topic_card_generator_version
+
+    monkeypatch.setattr(store, "DB_PATH", raw_db)
+
+    result = _service_result(topic_card=_topic_card(), followups=_followups())
+    for call in result.calls:
+        call.pop("prompt_label", None)
+
+    with caplog.at_level("WARNING"), _patch_service(result):
+        await common_mod.extract_content(
+            content="x" * 3000, content_id="c_nolabel", caller="test"
+        )
+
+    assert get_topic_card("c_nolabel", db_path=raw_db)["title"] == "Article about X"
+    assert get_topic_card_generator_version("c_nolabel", db_path=raw_db) == ""
+    assert "no prompt_label" in caplog.text

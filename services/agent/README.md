@@ -66,13 +66,10 @@ services/agent/
 │   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted); the `<extraction>` boundary join (`wrap_extraction`, `format_tool_result`) lives in `core.extraction_format` and is imported here, not defined here
 │   └── evaluators/
 │       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
-│       (all versioned prompt families — `main_agent`, `extraction`,
-│        `session_summary`, `articulation`, `ask_about_content` — live in `packages/core/src/core/prompts/`
+│       (all versioned prompt families — `main_agent`, `session_summary`,
+│        `articulation`, `ask_about_content` — live in `packages/core/src/core/prompts/`
 │        and are loaded via `core.prompts.get_prompt(family, label)`. Active labels:
 │        `MAIN_AGENT_PROMPT_LABEL` (default `v9`),
-│        `EXTRACTION_NARRATIVE_PROMPT_LABEL` (default `narrative_v1`),
-│        `EXTRACTION_TOPIC_CARD_PROMPT_LABEL` (default `topic_card_v1`),
-│        `EXTRACTION_FOLLOWUPS_PROMPT_LABEL` (default `followups_v1`),
 │        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`),
 │        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`),
 │        `ASK_ABOUT_CONTENT_PROMPT_LABEL` (default `v3`).)

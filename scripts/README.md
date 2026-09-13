@@ -87,5 +87,4 @@ freeze the assistant turn look healthier than production.
 | `medium_login.py` | Medium login helper for scraping experiments |
 | `test_scrape_camoufox.py` | Scraping test with Camoufox |
 | `test_scrape_playwright.py` | Scraping test with Playwright |
-| `smoke_test_sub_agent.py` | Manual smoke test for sub-agent LLM chain |
 | `extract_shadcn_theme.py` | Extract shadcn theme tokens |

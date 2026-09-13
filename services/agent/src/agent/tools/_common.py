@@ -221,6 +221,15 @@ async def extract_content(
                 ),
                 None,
             )
+            if not label:
+                # kp declares prompt_label NOT NULL, so an absent one means the
+                # wire shape moved. Persist with an empty stamp rather than
+                # losing the card, but say so — a silent "" reads as provenance.
+                logger.warning(
+                    "%s: no prompt_label on kp's topic_card call; "
+                    "persisting generator_version as empty",
+                    caller,
+                )
             await asyncio.get_running_loop().run_in_executor(
                 None, persist_topic_card, content_id, card, label or ""
             )

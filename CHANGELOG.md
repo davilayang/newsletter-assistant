@@ -15,6 +15,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
   `ab_tests/` keeps its package and its two judge roles in `config/models.yaml` but now has **no member suite**; the next A/B to need the category also picks its fixture layout.
 
+- **`scripts/smoke_test_sub_agent.py`**, a one-off manual smoke test for PR #272. It was already broken before this change — it imports `agent.sub_agent`, a module deleted when the sub-agent call path was reworked — and it also loaded `extraction/v3`, so the prompt deletion would have been its second cause of failure. Removed with its `scripts/README.md` row.
+
 - **Four tests of `strip_design_notes` were rescued, not deleted, on the way out.** They were misfiled in the extraction A/B harness's test module and misnamed `def teststrip_...` — no underscore, so they read as extraction tests while actually covering the prompt loader's separator handling, which still ships. pytest's default `python_functions = test*` matches the `test` prefix either way, so nothing flagged it. Renamed and moved to `tests/core/test_prompts.py`, whose existing `strip_design_notes` coverage was only the HTML-comment half.
 
 ### Fixed
