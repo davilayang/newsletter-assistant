@@ -3,7 +3,7 @@ independence guard so a judge can never be the model it is grading."""
 
 import pytest
 
-from eval._shared.judges import resolve_judge
+from eval._shared.judges import JudgeSpec, resolve_judge
 
 
 def test_resolve_judge_returns_the_model_declared_for_the_role(monkeypatch):
@@ -263,4 +263,27 @@ async def test_a_judge_that_never_answered_raises_rather_than_voting_no(monkeypa
     with pytest.raises(JudgeDidNotAnswer, match="max_tokens"):
         await judge_yes_no(
             "merge_gates", "q?", "reply", client=_FakeTruncatedAnthropicClient("")
+        )
+
+
+@pytest.mark.asyncio
+async def test_an_openai_judge_that_returned_no_content_raises(monkeypatch):
+    """`content: None` lands on the same silent False the Anthropic path did —
+    reachable via a content filter, a server-side length cap, or a reasoning
+    model that returned only reasoning.
+
+    The judge is declared here rather than resolved from config/models.yaml: no
+    role name is load-bearing for provider dispatch, so binding this to whichever
+    role happens to be `provider: openai` today would make it fail on a config
+    edit that changes nothing about the behaviour under test."""
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="declared-by-this-test", provider="openai"),
+    )
+    with pytest.raises(judges_mod.JudgeDidNotAnswer, match="finish_reason"):
+        await judges_mod.judge_yes_no(
+            "any-role", "q?", "reply", client=_FakeOpenAIClient(None)
         )
