@@ -121,7 +121,7 @@ matter at this step:
   less stable)?
 - **`Characterise.`** for a probe built to answer whether a clause earns its
   place. Run it, remove the clause, re-run: still green means the clause carried
-  nothing. Set `tier: observe` — a red is the experiment's result, not a
+  nothing. Set `gate_state: observe_only` — a red is the experiment's result, not a
   regression. When the answer arrives the probe does not get deleted; it becomes
   a `Floor.` probe (the behaviour is free, so guard that it stays free) or a
   `Pressure.` probe (the clause was load-bearing, so guard it).
@@ -139,10 +139,8 @@ git mv v10_draft.md v10.md
 In the same change:
 
 1. Mint the policy anchors (below).
-2. Record the file's hash so a later edit to a frozen label fails a check rather
-   than passing silently.
-3. Flip `MAIN_AGENT_PROMPT_LABEL`'s default in `packages/core/src/core/config.py`.
-4. Run the full gate and do not merge on a red your change caused:
+2. Flip `MAIN_AGENT_PROMPT_LABEL`'s default in `packages/core/src/core/config.py`.
+3. Run the full gate and do not merge on a red your change caused:
 
 ```bash
 uv run poe test-turn-decisions-all      # NOT test-turn-decisions
@@ -150,13 +148,13 @@ uv run poe test-run-effects
 ```
 
 The `-all` matters. A plain `test-turn-decisions` skips every probe at
-`tier: on_request` — behaviours kept off the default run because they degrade a
+`gate_state: on_request` — behaviours kept off the default run because they degrade a
 session rather than break it, and because cost is per-run times runs-to-converge
 times corpus size. Freezing a version is the one moment they must all run: the
 rules they guard have just changed, and a probe that never executes never has
 its fixture checked against what production actually emits.
 
-5. Add a `CHANGELOG.md` entry leading with what changed for the user.
+4. Add a `CHANGELOG.md` entry leading with what changed for the user.
 
 ### 7 · Frozen is frozen
 
@@ -193,8 +191,8 @@ the behaviour, never the section — `delivery.`, `turn.`, `routing.`,
 `security.`, `personalisation.`.
 
 **The same ID may appear at two anchors**, and that is informative rather than an
-error: it means one behaviour is stated twice in the prompt. Three such pairs
-exist today.
+error: it means one behaviour is stated twice in the prompt. None do today —
+`v9.md` carries 58 anchors and 58 distinct IDs.
 
 **The hole to know about.** Deleting a rule is caught; *rewriting* one in place
 while it keeps its anchor is not — the ID then silently names a different rule.
@@ -232,7 +230,11 @@ exception for urgency has an exception every time it matters.
 ## What this does not solve
 
 Probes pin a **label**, not a content revision — the eval harness loads whatever
-`get_prompt("main_agent", label)` returns at run time. Freezing is what makes the
-label sufficient, because it makes label and content one-to-one. **The hash check
-at step 6 is what holds that**, so it is not bookkeeping; it is the thing the
-scheme rests on.
+`get_prompt("main_agent", label)` returns at run time. Freezing is meant to make
+the label sufficient by making label and content one-to-one, and **nothing
+currently enforces it**: a frozen file can be edited in place and every probe
+keeps passing, now against different text. Freezing is a convention held by
+whoever is doing it, not a check. Closing that needs a committed
+label-to-content-hash manifest and a test that fails when a listed label's file
+moves; until it exists, read a green gate as evidence about the prompt as it
+stands today, not as evidence the prompt has not changed.
