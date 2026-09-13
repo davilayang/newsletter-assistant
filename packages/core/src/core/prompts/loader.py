@@ -1,23 +1,14 @@
 """Loader for the versioned prompt families that ship inside this package.
 
 Each subdirectory under `core/prompts/` is a prompt *family* (`main_agent`,
-`extraction`, `session_summary`, `articulation`, `ask_about_content`). Files inside a family are
-labelled markdown — `v1.md`, `v2.md`, etc. The active label per family is
+`session_summary`, `articulation`, `ask_about_content`). Files inside a family
+are labelled markdown — `v1.md`, `v2.md`, etc. The active label per family is
 selected via Settings:
 
     - main_agent:       Settings.main_agent_prompt_label                (env MAIN_AGENT_PROMPT_LABEL)
-    - extraction:       Settings.extraction_narrative_prompt_label      (env EXTRACTION_NARRATIVE_PROMPT_LABEL)
     - session_summary:  Settings.session_summary_prompt_label           (env SESSION_SUMMARY_PROMPT_LABEL)
     - articulation:     Settings.articulation_coach_prompt_label        (env ARTICULATION_COACH_PROMPT_LABEL)
     - ask_about_content: Settings.ask_about_content_prompt_label         (env ASK_ABOUT_CONTENT_PROMPT_LABEL)
-
-The "extraction" family contains three labelled prompt sets (narrative,
-topic_card, followups — see `prompts/extraction/`). The "current" meta-label
-above resolves to the *narrative* setting only, since narrative is the
-load-bearing tool-result of the three-call shape. Callers that need the
-topic-card or followups label resolve those Settings fields themselves
-(`settings.extraction_topic_card_prompt_label`,
-`settings.extraction_followups_prompt_label`).
 
 Two kinds of author-facing text are stripped by `get_prompt()` before the
 prompt reaches the LLM: the markdown design-notes header at the top of each
@@ -45,7 +36,6 @@ _HTML_COMMENT: Final[re.Pattern[str]] = re.compile(r"<!--.*?-->", re.DOTALL)
 _SETTINGS_FIELD_FOR_FAMILY: Final[Mapping[str, str]] = MappingProxyType(
     {
         "main_agent": "main_agent_prompt_label",
-        "extraction": "extraction_narrative_prompt_label",
         "session_summary": "session_summary_prompt_label",
         "articulation": "articulation_coach_prompt_label",
         "ask_about_content": "ask_about_content_prompt_label",

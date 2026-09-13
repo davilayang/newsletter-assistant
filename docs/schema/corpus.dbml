@@ -92,7 +92,7 @@ Table topic_attrs {
   attribute TEXT [not null]
   value TEXT [not null]
   generated_at TIMESTAMP [not null]
-  generator_version TEXT [not null]
+  generator_version TEXT [not null, note: 'the extraction prompt label knowledge-pipeline reports having run (e.g. topic_card_v1), read off its reply — see `agent.tools._common.persist_topic_card`. Not a label this repo configures: NA stopped running the Topic Card prompt when extraction moved to kp']
   valid_from TIMESTAMP [not null]
   valid_to TIMESTAMP
 
@@ -103,8 +103,11 @@ Table topic_attrs {
   Note: '''
     knowledge/schema/corpus.sql (topic_attrs block) — Topic Card (front-door Phase 2, v0.26.0).
     Long-format EAV mirror of profile_attrs shape, keyed on content_id instead
-    of user_subject. Sub-agent extraction writes here as part of content fetch
-    — see `agent.tools._common.extract_content`.
+    of user_subject. Written on content fetch by
+    `agent.tools._common.persist_topic_card`, reached from two callers: the
+    `/v1/extract` service path (`extract_content`) and the `kp_queue_cache`
+    path, which serves knowledge-pipeline's precomputed card without an
+    extraction call of its own.
   '''
 }
 

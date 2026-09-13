@@ -597,7 +597,7 @@ display_columns(
 #
 # - **Multi-emission turns.** Production at fetch turns emits TWO assistant rows (pre-tool preamble + post-tool summary). This notebook predicts only the NEXT row after the target user turn — for TURN_INDEX = 0 that's the short preamble. The juicy post-tool prose is two rows further. Either set TURN_INDEX to a content-grounded turn or extend the compare cell to walk multiple consecutive assistant rows.
 # - **Tool result reconstruction (legacy sessions only).** For sessions persisted before `_MIGRATE_TURNS_V2`, the `tool` content is rebuilt from `corpus.db` (cleaned markdown + Topic Card), NOT the literal sub-agent extracted markdown the main agent saw at session time. Differences:
-#   - Sub-agent extraction prompts may have changed since the session (v4 → v5).
+#   - The extraction prompt may have changed since the session. This is now a bigger gap than a label bump: extraction moved to knowledge-pipeline's service, which owns and versions its own prompts, and NA's historical extraction prompts were deleted.
 #   - Topic Card may have been re-extracted (`topic_attrs.valid_to IS NOT NULL` rows skipped).
 #   - The literal markdown structure (Core idea / What's new / Likely follow-up questions / etc) is not reproduced — only the cleaned content + Topic Card key/values.
 #   Post-migration sessions read the original tool return verbatim from the `events`+`tool_calls` reconstruction; no fallback warning fires.

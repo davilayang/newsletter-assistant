@@ -122,9 +122,11 @@ scorers that used to sit here but were never posted. Their concerns are
 owned by the harness that actually runs them — one home per concern, no
 unit-test-only modules:
 
-- **extraction section-header quality** → `ab_tests/extraction/scorers.py`
-  (its own regex table — the runtime `extraction_quality.py` copy was a
-  lossy duplicate).
+- **extraction section-header quality** → gone with its subject. It moved
+  to `ab_tests/extraction/scorers.py` (whose regex table was the original;
+  the runtime `extraction_quality.py` copy was a lossy duplicate), and that
+  harness was deleted once extraction moved to knowledge-pipeline's service.
+  Nothing in this repo grades extraction output today.
 - **tool-arg shape + workflow / turn ordering** → deleted outright.
   `run_effects/assertions/tool_arg_shape.py`, `turn_shape.py` and
   `db_writes.py` briefly held this after the split, but each check was found

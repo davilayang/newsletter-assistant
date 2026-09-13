@@ -126,34 +126,6 @@ class Settings(BaseSettings):
     # Frontend
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
-    extraction_narrative_prompt_label: str = Field(
-        default="narrative_v1",
-        description=(
-            "Picks which file in `packages/core/src/core/prompts/extraction/` "
-            "the narrative call of the three-call extraction loads. The "
-            "narrative call produces the markdown sections returned to the "
-            "voice agent as the tool result."
-        ),
-    )
-    extraction_topic_card_prompt_label: str = Field(
-        default="topic_card_v1",
-        description=(
-            "Picks which file in `packages/core/src/core/prompts/extraction/` "
-            "the Topic Card call of the three-call extraction loads. The "
-            "Topic Card call produces a `TopicCard` pydantic instance via "
-            "structured output (`core.llm.call_structured`); persisted to "
-            "`corpus.topic_attrs`."
-        ),
-    )
-    extraction_followups_prompt_label: str = Field(
-        default="followups_v1",
-        description=(
-            "Picks which file in `packages/core/src/core/prompts/extraction/` "
-            "the follow-up questions call of the three-call extraction loads. "
-            "Produces a `Followups` pydantic instance (4–6 questions) via "
-            "structured output; published as chip suggestions to the frontend."
-        ),
-    )
     main_agent_prompt_label: str = Field(
         default="v9",
         description=(
