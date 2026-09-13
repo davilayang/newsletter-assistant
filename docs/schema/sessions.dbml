@@ -163,7 +163,7 @@ Table policy_log {
   next_move_type TEXT [not null]
   topic_content_id TEXT [note: 'CROSS-DB → corpus.contents.content_id (no FK)']
   profile_attr_count INTEGER [not null]
-  topic_prompt_label TEXT [note: 'snapshot of the extraction prompt label (e.g. v4, v5) that produced the Topic Card injected this turn — captured at turn time so downstream analytics survive subsequent re-extractions; nullable']
+  topic_prompt_label TEXT [note: 'snapshot of the extraction prompt label (e.g. topic_card_v1) that produced the Topic Card injected this turn — captured at turn time so downstream analytics survive subsequent re-extractions; nullable. The label now names a knowledge-pipeline prompt: this repo stopped running extraction itself, and the historical NA labels (v4, v5) were deleted with the family']
   timestamp TEXT [not null]
 
   Indexes {
@@ -204,7 +204,7 @@ Table core_llm_calls {
   content TEXT [not null, note: 'content payload (leading HumanMessage); duplicates corpus.contents.content_md for extract/ask callers but kept inline for single-table replay reads']
   output TEXT [not null, note: 'LLMCallResult.text — raw textual response']
   schema_name TEXT [note: 'pydantic schema name for call_structured (e.g. ProfileCard); NULL for plain call()']
-  prompt_label TEXT [note: 'active prompt-family label at call time (e.g. v4 for extraction); NULL until forwarded via extra_observation_metadata']
+  prompt_label TEXT [note: 'active prompt-family label at call time (e.g. v9 for main_agent); NULL until forwarded via extra_observation_metadata']
   model_label TEXT [not null]
   is_fallback INTEGER [not null, default: 0]
   duration_ms REAL

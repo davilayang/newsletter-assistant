@@ -21,6 +21,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Fixed
 
+- **Stale documentation found by a sweep, unrelated to the deletions above.** `CLAUDE.md`'s prompt-change merge gate cited "the open `follow_up_uses_extraction_not_refetch` gap parked in `main_agent/v7.md`" as the reason the eval baseline is not green. That probe was **deleted** on 2026-09-11 (it is listed in `turn_decisions/README.md`'s removed-probes table, for rewarding the agent for *not* reading a source that is present), and `v7.md` parks nothing. Replaced with what is actually known: `turn_decisions` reports roughly one spurious red per full run even on an unchanged baseline (issue #504), and the comparison that matters is against the merge base.
+
 - **`topic_attrs.generator_version` now records the prompt label knowledge-pipeline actually ran**, instead of a label this repo configures but never executes. Since extraction moved to kp's `POST /v1/extract`, NA has not run the Topic Card prompt — kp does, and reports its label in the reply (`calls[].prompt_label` on the service path, `extraction_calls.prompt_label` on the `kp_queue_cache` path). All three callers of `persist_topic_card` were stamping `settings.extraction_topic_card_prompt_label` regardless, so every row written since the cutover carried provenance sourced from a component that no longer knows the answer. Harmless so far only because both sides happen to say `topic_card_v1`; it diverges the moment kp bumps the prompt. `generator_version` is now a required argument, so no caller can fall back to a local default. (`services/agent/src/agent/tools/_common.py`, `content.py`, `subscriptions.py`, `packages/knowledge/src/knowledge/fetcher/kp_queue.py`)
 
 ### Changed
