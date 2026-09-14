@@ -101,9 +101,81 @@ def pytest_configure(config):
 # that edge would be a cycle). The test layer may import both, so it registers
 # the factory here — one place, at collection time.
 from agent.model_factory import build_llm_for  # noqa: E402
+from eval._shared import run_context  # noqa: E402
 from eval._shared.prod_llm import register_llm_provider  # noqa: E402
 
 register_llm_provider(build_llm_for)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _eval_run_tracing():
+    """Export merge-gate runs to Langfuse, one session per run.
+
+    Wired here for the same reason `register_llm_provider` above is: the eval
+    package must not import `agent`, but the test layer may import both.
+
+    `EVAL_RUN_ID` is set by the `test-turn-decisions*` / `test-run-effects` poe
+    tasks and doubles as the Langfuse session id, so one task invocation is one
+    session. Without it — or without LANGFUSE_* keys — this is a silent no-op,
+    which is what keeps `poe check` and a credential-less clone unaffected.
+
+    Two process-global hazards this fixture owns. `set_tracer_provider` is
+    effectively one-shot, so this must be the FIRST installation in the pytest
+    process; and the provider is never shut down before the session ends, or
+    later tests in the same interpreter would lose tracing silently.
+    """
+    from agent import tracing
+
+    run_id = os.getenv("EVAL_RUN_ID", "").strip()
+    if run_id:
+        tracing.init_for_eval(
+            run_id,
+            os.getenv("LANGFUSE_TRACING_ENVIRONMENT", run_context.DEFAULT_ENVIRONMENT),
+            trace_name_provider=run_context.current_trace_name,
+        )
+        run_context.register_score_sink(tracing.post_eval_score)
+    yield
+    if run_id:
+        tracing.force_flush()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """One Langfuse trace per merge-gate probe, scored `gate_pass` 1/0.
+
+    The root span surrounds the whole call phase, not just the `llm.chat()`
+    construction: contextvars propagate across awaits, so the auto-instrumented
+    LLM span nests under this one — but only if the span is still open while
+    the response stream is consumed.
+
+    Best-effort, like everything else here. `probe_trace` swallows its own
+    failures, and this wrapper re-raises the test's outcome untouched.
+    """
+    if not (item.get_closest_marker("eval") or item.get_closest_marker("run_effects")):
+        return (yield)
+    with run_context.probe_trace(item.name) as probe:
+        try:
+            return (yield)
+        except BaseException as exc:
+            probe.record((type(exc), exc, exc.__traceback__))
+            raise
+
+
+# `optionalhook` because pytest-json-report only declares this hookspec when it
+# is loaded; plain `poe check` runs without it and would abort collection.
+@pytest.hookimpl(optionalhook=True)
+def pytest_json_modifyreport(json_report):
+    """Stamp the run's identity into `results/<run_id>.json`.
+
+    The report and the Langfuse session share one `run_id`, so a trace found
+    months later leads back to the file that says which probe failed and why.
+    The block also records the commit, the branch, whether the tree was dirty,
+    and the model `config/models.yaml` actually resolved — none of which the
+    old `eval_<model>_<timestamp>.json` filename carried.
+    """
+    run_id = os.getenv("EVAL_RUN_ID", "").strip()
+    if run_id:
+        json_report["run"] = run_context.run_block(run_id)
 
 
 @pytest.fixture(autouse=True)

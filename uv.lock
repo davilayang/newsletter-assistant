@@ -2971,6 +2971,7 @@ dependencies = [
     { name = "livekit-agents" },
     { name = "newsletter-knowledge" },
     { name = "openai" },
+    { name = "opentelemetry-sdk" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
@@ -2981,6 +2982,7 @@ requires-dist = [
     { name = "livekit-agents", specifier = ">=1.0" },
     { name = "newsletter-knowledge", editable = "packages/knowledge" },
     { name = "openai", specifier = ">=2.0" },
+    { name = "opentelemetry-sdk", specifier = ">=1.20" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pyyaml", specifier = ">=6" },
 ]

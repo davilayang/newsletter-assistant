@@ -7,6 +7,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Merge-gate runs now trace to Langfuse, so what a gate costs and what the model actually said survive the pytest exit.** The 2026-09-12 full gate run burned 5m07s of live model time across 81 probes and left no cost record anywhere — LiveKit had already instrumented every `llm.chat()` as an OTel span, but with no tracer provider registered in the eval process they went to the no-op default and vanished. One poe-task invocation is now one Langfuse session, one probe is one trace carrying the probe name, resolved model, tokens and cost, and each trace gets a `gate_pass` score of 1 or 0 so the pass rate is chartable across runs without reading pytest output. Everything is best-effort: a missing key, a wrong key, or a dead exporter leaves the gate's pass/fail exactly as the assertions decided it. Gate runs go to their own `eval-local` Langfuse environment, not `development`, so gate cost stays separable from local agent poking. (issue #543; `agent.tracing.init_for_eval`, `eval._shared.run_context`, `tests/agent/conftest.py`)
+
+- **Every gate run now has one `run_id` joining its three records.** `<surface>_<short-sha>[-dirty]_<UTC compact>`, e.g. `turn_decisions_47da442d-dirty_20260914T1438Z` — it is the Langfuse session id, it names the JSON report, and it is what a Notion "Eval Runs" row quotes to get back to both. Nothing joined them before: the report was `results/eval_<model>_<timestamp>.json`, carrying neither commit nor branch. The report also gains a `run` block (sha, branch, dirty, prompt label, resolved model, environment). `-dirty` comes from `git status --porcelain`, not `git diff --quiet` — the latter exits 0 on staged-only and on untracked changes, and would have called the 2026-09-12 run clean when three uncommitted docs were in the tree. Set `EVAL_RUN_ID` yourself to put both halves of the gate in one session. (`packages/eval/src/eval/_shared/run_context.py`, `pyproject.toml`)
+
+### Changed
+
+- **The model no longer appears in the eval report filename.** It came from `EVAL_MODEL`, which gates whether a suite runs at all and does not pick a model — the model that answers comes from `config/models.yaml`. They agreed by coincidence; the report's `run` block now records what was actually resolved.
+
+- **`agent.tracing.init()`'s OTel setup is extracted into `_configure_otel`**, shared with `init_for_eval` so the two paths cannot drift on provider construction, export filtering, release or environment. Production behaviour is unchanged. `_SessionIdSpanProcessor` now takes its session id and trace name from injected providers, defaulting to production's: eval needs its own because the processor stamps `langfuse.trace.name` on *every* span (production's Langfuse trace is assembled from children, not from a root span), so a reused provider would label every probe trace `voice_session`.
+
 ---
 
 ## [0.52.4] — 2026-09-13

@@ -220,7 +220,14 @@ env = { EVAL_GATE_REQUIRED = "1" }
 help = "Regression floor for the ask_about_content answer shape — asserts the deterministic axes (cite-leak, index-correctness) vs baseline.json; the full acceptable gate needs the hand-run jury pass (see the package README). Needs .env.eval."
 
 [tool.poe.tasks.test-run-effects]
-cmd = "pytest tests/agent/test_run_effects.py -v -m run_effects"
+# No JSON report on this surface, but it still mints a run_id: it is the
+# Langfuse session id, and an EVAL_RUN_ID already exported by a wrapper wins,
+# so a wrapper running both gate halves lands them in one session.
+shell = """
+  export EVAL_RUN_ID=$(python -m eval._shared.run_context run_effects)
+  echo "run_id: $EVAL_RUN_ID"
+  pytest tests/agent/test_run_effects.py -v -m run_effects
+"""
 envfile = ".env.eval"
 # Asked-for by name: missing credentials must fail, not skip to a green.
 env = { EVAL_GATE_REQUIRED = "1" }
@@ -239,11 +246,15 @@ help = "Run a single run_effects fixture by name (e.g. uv run poe test-run-effec
   required = true
 
 [tool.poe.tasks.test-turn-decisions]
+# `run_id` names both the JSON report and the Langfuse session, so one id joins
+# "what did this run cost" to "which probe failed". The model is deliberately
+# NOT in the filename: it used to come from EVAL_MODEL, which gates whether the
+# suite runs and does not pick a model — the model that answers comes from
+# config/models.yaml and is recorded in the report's `run` block instead.
 shell = """
-  model="${EVAL_MODEL:-unknown}"
-  safe_model=$(echo "$model" | tr ':/' '-')
-  ts=$(date +%Y-%m-%dT%H-%M-%S)
-  outfile="results/eval_${safe_model}_${ts}.json"
+  run_id=$(python -m eval._shared.run_context turn_decisions)
+  export EVAL_RUN_ID="$run_id"
+  outfile="results/${run_id}.json"
   mkdir -p results
   # -rxX lists xfailed/xpassed probes with their reasons in the summary. A
   # `tier: observe` probe that fails reports as an xfail, and without this it
@@ -251,23 +262,24 @@ shell = """
   # indistinguishable from a passing one.
   pytest -v -rxX -m eval --json-report --json-report-file="$outfile"
   echo ""
-  echo "Results saved to $outfile"
+  echo "Results saved to $outfile (run_id: $run_id)"
 """
 envfile = ".env.eval"
 # Asked-for by name: missing credentials must fail, not skip to a green.
 env = { EVAL_GATE_REQUIRED = "1" }
-help = "Run LLM-probe evals, save results to results/eval_<model>_<timestamp>.json"
+help = "Run LLM-probe evals, save results to results/<run_id>.json and trace to Langfuse"
 
 [tool.poe.tasks.test-turn-decisions-all]
+# Its own surface name, so a full run and a routine one are distinguishable at
+# a glance — the same distinction the old `eval_all_` filename prefix carried.
 shell = """
-  model="${EVAL_MODEL:-unknown}"
-  safe_model=$(echo "$model" | tr ':/' '-')
-  ts=$(date +%Y-%m-%dT%H-%M-%S)
-  outfile="results/eval_all_${safe_model}_${ts}.json"
+  run_id=$(python -m eval._shared.run_context turn_decisions_all)
+  export EVAL_RUN_ID="$run_id"
+  outfile="results/${run_id}.json"
   mkdir -p results
   pytest -v -rxXs -m eval --json-report --json-report-file="$outfile"
   echo ""
-  echo "Results saved to $outfile"
+  echo "Results saved to $outfile (run_id: $run_id)"
 """
 envfile = ".env.eval"
 # `-rxXs` adds skip reasons to the xfail/xpass listing: an on_request probe that
@@ -276,7 +288,13 @@ env = { EVAL_GATE_REQUIRED = "1", PROBE_GATE_STATES = "hard,observe_only,on_requ
 help = "Run EVERY probe including tier: on_request — required before freezing a prompt version, and on any PR touching a prompt"
 
 [tool.poe.tasks.test-turn-decisions-one]
-cmd = "pytest tests/agent/test_turn_decisions.py -v -m eval -k ${name}"
+# Mints a run_id like its siblings: this is the task used to iterate on a
+# single probe, so it is the one whose traces are most worth having.
+shell = """
+  export EVAL_RUN_ID=$(python -m eval._shared.run_context turn_decisions_one)
+  echo "run_id: $EVAL_RUN_ID"
+  pytest tests/agent/test_turn_decisions.py -v -m eval -k "$name"
+"""
 envfile = ".env.eval"
 # Asked-for by name: missing credentials must fail, not skip to a green.
 env = { EVAL_GATE_REQUIRED = "1" }

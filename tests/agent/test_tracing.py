@@ -1242,3 +1242,120 @@ class TestSttMetrics:
         traces = _get_batch_calls(_setup_tracing)
         assert traces[0]["metadata"]["transcription_delay_ms"] == 600
         assert "transcription_delay_ms" not in (traces[-1]["metadata"] or {})
+
+
+# ---------------------------------------------------------------------------
+# Eval-run tracing — `init_for_eval` is the merge gates' entry point into the
+# same OTel/Langfuse plumbing production uses, minus the `core.llm` session
+# sinks (an eval run has no session and swaps DB_PATH per fixture). See
+# `eval._shared.run_context` for the eval-side half.
+# ---------------------------------------------------------------------------
+
+
+class TestInitForEval:
+    def test_noop_without_langfuse_keys(self, monkeypatch):
+        """Same silent no-op as production's `init()` — a gate run on a
+        machine with no Langfuse credentials must still pass."""
+        monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+        monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+        monkeypatch.setattr(tracing, "_trace_provider", None)
+
+        tracing.init_for_eval("turn_decisions_abc123_20260914T1000Z", "eval-local")
+
+        assert tracing._trace_provider is None
+
+    def test_installs_a_provider_and_stamps_the_eval_environment(self, monkeypatch):
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+        monkeypatch.setattr(tracing, "_trace_provider", None)
+        monkeypatch.setattr(tracing, "_langfuse_client", None)
+
+        with patch("langfuse.Langfuse") as mock_langfuse, patch(
+            "livekit.agents.telemetry.set_tracer_provider"
+        ) as mock_lk_set, patch(
+            "opentelemetry.trace.set_tracer_provider"
+        ) as mock_otel_set:
+            tracing.init_for_eval("turn_decisions_abc123_20260914T1000Z", "eval-local")
+
+        assert tracing._trace_provider is not None
+        assert tracing.get_environment() == "eval-local"
+        assert mock_lk_set.called and mock_otel_set.called
+        assert mock_langfuse.call_args.kwargs["environment"] == "eval-local"
+
+    def test_does_not_wire_the_production_core_llm_sinks(self, monkeypatch):
+        """An eval run has no real session and `run_effects` repoints DB_PATH
+        per fixture, so the session_store sinks would write somewhere wrong."""
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+        monkeypatch.setattr(tracing, "_trace_provider", None)
+
+        from core import llm as core_llm
+
+        with patch("langfuse.Langfuse"), patch(
+            "livekit.agents.telemetry.set_tracer_provider"
+        ), patch("opentelemetry.trace.set_tracer_provider"), patch.object(
+            core_llm, "register_core_llm_call_sink"
+        ) as mock_sink:
+            tracing.init_for_eval("turn_decisions_abc123_20260914T1000Z", "eval-local")
+
+        assert not mock_sink.called
+
+
+class TestEvalExportFilter:
+    def test_probe_root_span_survives_the_eval_filter(self):
+        """Production's allow-list drops a probe-named root span (it is neither
+        in `_EXPORT_SPAN_NAMES` nor a `gen_ai` span), so the probe's trace would
+        never ship. The eval filter is what admits it."""
+        probe_span = _span_named("turn_decisions__stt_garble_rewrite")
+        assert tracing._should_export_span(probe_span) is False
+        assert tracing._export_every_span(probe_span) is True
+
+    def test_eval_init_installs_the_eval_filter(self, monkeypatch):
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+        monkeypatch.setattr(tracing, "_trace_provider", None)
+
+        with patch("langfuse.Langfuse") as mock_langfuse, patch(
+            "livekit.agents.telemetry.set_tracer_provider"
+        ), patch("opentelemetry.trace.set_tracer_provider"):
+            tracing.init_for_eval("turn_decisions_abc123_20260914T1000Z", "eval-local")
+
+        assert (
+            mock_langfuse.call_args.kwargs["should_export_span"]
+            is tracing._export_every_span
+        )
+
+
+class TestEvalTraceName:
+    """`_SessionIdSpanProcessor` stamps the trace name on EVERY span, so an eval
+    run that reused production's provider would label every probe trace
+    "voice_session" — the probe name would be invisible in Langfuse."""
+
+    def _stamped(self, processor) -> dict:
+        span = MagicMock()
+        span.is_recording.return_value = True
+        span.instrumentation_scope.name = _LIVEKIT_SCOPE
+        span.context = None
+        attrs: dict = {}
+        span.set_attribute.side_effect = lambda k, v: attrs.__setitem__(k, v)
+        processor.on_start(span)
+        return attrs
+
+    def test_production_default_still_stamps_voice_session(self):
+        attrs = self._stamped(tracing._SessionIdSpanProcessor())
+        assert attrs["langfuse.trace.name"] == "voice_session"
+
+    def test_eval_provider_stamps_the_probe_name_and_run_id(self):
+        processor = tracing._SessionIdSpanProcessor(
+            lambda: "turn_decisions_abc123_20260914T1000Z",
+            lambda: "turn_decisions__stt_garble_rewrite",
+        )
+        attrs = self._stamped(processor)
+        assert attrs["langfuse.trace.name"] == "turn_decisions__stt_garble_rewrite"
+        assert attrs["session.id"] == "turn_decisions_abc123_20260914T1000Z"
+
+    def test_no_trace_name_is_stamped_when_no_probe_is_in_flight(self):
+        """Between probes the eval name provider returns None; stamping a stale
+        or empty name there would mislabel whatever span fires."""
+        processor = tracing._SessionIdSpanProcessor(lambda: "run-1", lambda: None)
+        assert "langfuse.trace.name" not in self._stamped(processor)
