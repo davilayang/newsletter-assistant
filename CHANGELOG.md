@@ -9,6 +9,24 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.53.0] — 2026-09-14
+
+### Added
+
+- **Merge-gate eval runs now trace to Langfuse** — one poe-task invocation is one session, one probe is one trace with model, tokens, cost and a `gate_pass` score of 1/0. The eval process registered no tracer provider before this, so LiveKit's spans went to the OTel no-op default and vanished at pytest exit. Best-effort throughout, in its own `eval-local` environment: a missing key or a dead exporter never changes a gate's verdict. (issue #543; `agent.tracing.init_for_eval`, `eval._shared.run_context`)
+
+- **Every gate run mints one `run_id`** (`<surface>_<short-sha>[-dirty]_<UTC compact>`) that is both the Langfuse session id and the JSON report filename, replacing `results/eval_<model>_<timestamp>.json`. The report gains a `run` block: sha, branch, dirty, prompt label, resolved model, environment. (`packages/eval/src/eval/_shared/run_context.py`)
+
+### Changed
+
+- **The eval report filename no longer names a model.** It came from `EVAL_MODEL`, which only gates whether a suite runs; the answering model comes from `config/models.yaml` and is now recorded in the report's `run` block.
+
+- **Langfuse cost on gate traces is an upper bound, roughly 2x real spend.** LiveKit's span emits no cached-token split, so Langfuse prices cached input at the full rate — on the 2026-09-14 run 68.7% of input (65,484 of 95,258 tokens) was cached. Tracked in issue #562.
+
+- **`agent.tracing.init()`'s OTel setup is shared with the new eval path** via an extracted `_configure_otel`, so the two cannot drift on provider construction, export filtering, release or environment. Production behaviour is unchanged.
+
+---
+
 ## [0.52.4] — 2026-09-13
 
 ### Changed

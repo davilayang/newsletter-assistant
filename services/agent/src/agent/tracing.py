@@ -774,14 +774,33 @@ def _should_export_span(span) -> bool:
     return name in _EXPORT_SPAN_NAMES or "gen_ai" in name
 
 
-def init() -> None:
-    """Configure OpenTelemetry to export LiveKit spans to Langfuse via SDK v4.
+def _export_every_span(span) -> bool:
+    """Export filter for eval runs — admit everything.
 
-    Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL,
-    and LANGFUSE_TRACING_ENVIRONMENT from environment.
-    No-op if keys are not set.
+    Production's `_should_export_span` shapes Langfuse quota against a live
+    voice pipeline (TTS chunks, VAD, fallback adapters). A merge-gate run emits
+    none of those, and it emits a manual root span named for the probe, which
+    production's allow-list would drop outright.
+    ponytail: no allow-list here; add one if eval volume ever costs quota.
+    """
+    return True
 
-    Must be called before the agent session starts (e.g. in prewarm or entrypoint).
+
+def _configure_otel(
+    *,
+    environment: str,
+    session_id_provider,
+    trace_name_provider,
+    export_filter,
+) -> bool:
+    """Build the TracerProvider + Langfuse exporter and install them globally.
+
+    Shared by production `init()` and `init_for_eval()` so the two paths cannot
+    drift on provider construction, export filtering, release, or environment.
+    Returns False (having done nothing) when the Langfuse keys are absent.
+
+    Callers wrap this in their own try/except — a tracing failure must degrade
+    to "tracing disabled", never crash the caller.
     """
     global _trace_provider, _langfuse_client, _environment
 
@@ -791,44 +810,128 @@ def init() -> None:
 
     if not public_key or not secret_key:
         logger.info("Langfuse keys not set — tracing disabled")
-        return
+        return False
 
+    from langfuse import Langfuse
+    from livekit.agents.telemetry import set_tracer_provider
+    from opentelemetry.sdk.trace import TracerProvider
+
+    _environment = environment
+
+    # Set environment as OTel resource attribute — the SDK's environment param
+    # only applies to SDK-created observations, not OTel-ingested LiveKit spans
+    existing = os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "")
+    prefix = f"{existing}," if existing else ""
+    os.environ[
+        "OTEL_RESOURCE_ATTRIBUTES"
+    ] = f"{prefix}langfuse.environment={environment}"
+
+    _trace_provider = TracerProvider()
+    _trace_provider.add_span_processor(
+        _SessionIdSpanProcessor(session_id_provider, trace_name_provider)  # type: ignore[arg-type]
+    )
+
+    _langfuse_client = Langfuse(
+        public_key=public_key,
+        secret_key=secret_key,
+        base_url=host,
+        environment=environment,
+        # SDK observations read release from here; propagate_attributes
+        # `version` fills a different field.
+        release=_app_version,
+        tracer_provider=_trace_provider,
+        should_export_span=export_filter,
+    )
+
+    set_tracer_provider(_trace_provider)
+
+    # Also set as the global OTel TracerProvider so manual tracers
+    # use the same provider.
+    from opentelemetry import trace as otel_trace
+
+    otel_trace.set_tracer_provider(_trace_provider)
+
+    logger.info(
+        "Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, environment
+    )
+    return True
+
+
+def init_for_eval(run_id: str, environment: str, *, trace_name_provider=None) -> None:
+    """Configure tracing for an offline eval run (the merge gates).
+
+    Deliberately narrower than `init()`: provider + exporter only. The
+    `core.llm` session_store sinks production wires are skipped — an eval run
+    has no real session, and `run_effects` repoints DATA_DIR to a tmp DB per
+    fixture, so those sinks would write somewhere meaningless.
+
+    `run_id` becomes the Langfuse session id, grouping one poe-task invocation
+    into one session. `trace_name_provider` is supplied by the eval layer (a
+    callable returning the in-flight probe's name); production's fixed
+    "voice_session" would otherwise be stamped on every span.
+
+    No-op without LANGFUSE_* keys, and best-effort throughout — tracing must
+    never be able to fail a gate.
+    """
     try:
-        from langfuse import Langfuse
-        from livekit.agents.telemetry import set_tracer_provider
-        from opentelemetry.sdk.trace import TracerProvider
-
-        env = os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "development")
-        _environment = env
-
-        # Set environment as OTel resource attribute — the SDK's environment param
-        # only applies to SDK-created observations, not OTel-ingested LiveKit spans
-        existing = os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "")
-        prefix = f"{existing}," if existing else ""
-        os.environ["OTEL_RESOURCE_ATTRIBUTES"] = f"{prefix}langfuse.environment={env}"
-
-        _trace_provider = TracerProvider()
-        _trace_provider.add_span_processor(_SessionIdSpanProcessor())  # type: ignore[arg-type]
-
-        _langfuse_client = Langfuse(
-            public_key=public_key,
-            secret_key=secret_key,
-            base_url=host,
-            environment=env,
-            # SDK observations read release from here; propagate_attributes
-            # `version` fills a different field.
-            release=_app_version,
-            tracer_provider=_trace_provider,
-            should_export_span=_should_export_span,
+        _configure_otel(
+            environment=environment,
+            session_id_provider=lambda: run_id,
+            trace_name_provider=trace_name_provider or (lambda: None),
+            export_filter=_export_every_span,
         )
+    except Exception:
+        logger.warning("Failed to initialize Langfuse eval tracing", exc_info=True)
 
-        set_tracer_provider(_trace_provider)
 
-        # Also set as the global OTel TracerProvider so manual tracers
-        # use the same provider.
-        from opentelemetry import trace as otel_trace
+def post_eval_score(*, trace_id: str, name: str, value: float) -> None:
+    """Post one merge-gate score against an explicit trace id. Best-effort.
 
-        otel_trace.set_tracer_provider(_trace_provider)
+    Flushes first: `force_flush` only drains spans that have already ENDED, so
+    the caller must close the probe's root span before calling this, or the
+    score lands on a trace Langfuse has not ingested yet.
+
+    The trace id is passed in rather than read from `get_trace_id()`, which is
+    process-global and first-wins — every probe's score would attach to the
+    first probe's trace.
+    """
+    if not _langfuse_client or not trace_id:
+        return
+    try:
+        force_flush()
+        # Not the SDK's `create_score`: that posts to the legacy
+        # `/api/public/ingestion`, removed on 2026-11-16. The direct scores API
+        # does not inherit the client's environment, so it is passed explicitly.
+        _langfuse_client.api.scores.create(
+            id=f"{trace_id}-{name}",
+            trace_id=trace_id,
+            name=name,
+            value=value,
+            data_type="NUMERIC",
+            environment=_environment,
+        )
+        _langfuse_client.flush()
+    except Exception:
+        logger.warning("Failed to post eval score %s", name, exc_info=True)
+
+
+def init() -> None:
+    """Configure OpenTelemetry to export LiveKit spans to Langfuse via SDK v4.
+
+    Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL,
+    and LANGFUSE_TRACING_ENVIRONMENT from environment.
+    No-op if keys are not set.
+
+    Must be called before the agent session starts (e.g. in prewarm or entrypoint).
+    """
+    try:
+        if not _configure_otel(
+            environment=os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "development"),
+            session_id_provider=lambda: _session_id,
+            trace_name_provider=lambda: "voice_session",
+            export_filter=_should_export_span,
+        ):
+            return
 
         # Let background regens (profile_processor in a daemon thread)
         # snapshot the triggering turn's trace_id at schedule time. Uses
@@ -849,10 +952,10 @@ def init() -> None:
         # needed here.
         #
         # Why the import is deferred (not module-top):
-        # 1. Optional-dep cluster — every import in this `try` block
+        # 1. Optional-dep cluster — every import reached from this `try` block
         #    (langfuse, livekit.agents.telemetry, opentelemetry, knowledge,
-        #    core.llm) is gated by the LANGFUSE_*-keys early return above.
-        #    Keeping them all deferred means a non-tracing agent doesn't
+        #    core.llm) is gated by `_configure_otel`'s LANGFUSE_*-keys return
+        #    above. Keeping them all deferred means a non-tracing agent doesn't
         #    pay the import cost or need the packages on PYTHONPATH.
         # 2. Defensive boot — the surrounding `except Exception` catches
         #    a broken `core.llm` and degrades to "tracing disabled"
@@ -864,8 +967,6 @@ def init() -> None:
         core_llm.register_session_id_provider(lambda: _session_id)
         core_llm.register_llm_event_sink(session_store.append_llm_event)
         core_llm.register_core_llm_call_sink(session_store.append_core_llm_call)
-
-        logger.info("Langfuse tracing enabled via SDK v4 — host=%s, env=%s", host, env)
     except Exception:
         logger.warning("Failed to initialize Langfuse tracing", exc_info=True)
 
@@ -877,7 +978,16 @@ class _SessionIdSpanProcessor:
     - Capturing the OTel trace_id (used for score posting)
     - Injecting userId (hardcoded for now — Phase 2 adds device name)
     - Injecting session.id on every span (dynamic per session)
+
+    Both the session id and the trace name are supplied by the caller, because
+    the two consumers differ: production groups by voice-session id under one
+    fixed "voice_session" trace name, while an eval run groups by run id and
+    names each trace for the probe in flight. Defaults reproduce production.
     """
+
+    def __init__(self, session_id_provider=None, trace_name_provider=None):
+        self._session_id_provider = session_id_provider or (lambda: _session_id)
+        self._trace_name_provider = trace_name_provider or (lambda: "voice_session")
 
     def on_start(self, span, parent_context=None):
         global _trace_id
@@ -891,11 +1001,13 @@ class _SessionIdSpanProcessor:
             if span.is_recording():
                 span.set_attribute("langfuse.user.id", _USER_ID)
                 span.set_attribute("langfuse.release", _app_version)
-                if _session_id:
-                    span.set_attribute("session.id", _session_id)
-                # On every span, not just the root: the root is itself dropped
-                # by `_should_export_span`, so a name set there never ships.
-                span.set_attribute("langfuse.trace.name", "voice_session")
+                if session_id := self._session_id_provider():
+                    span.set_attribute("session.id", session_id)
+                # On every span, not just the root: in production the root is
+                # itself dropped by `_should_export_span`, so a name set there
+                # never ships.
+                if trace_name := self._trace_name_provider():
+                    span.set_attribute("langfuse.trace.name", trace_name)
             # Any depth, not root-only: `set_session_id` clears this AFTER the
             # pipeline root has started, and that root never starts again.
             scope = getattr(span.instrumentation_scope, "name", "") or ""
