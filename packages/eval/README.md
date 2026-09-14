@@ -25,7 +25,12 @@ the LiveKit `ChatContext` production sends the model; `prod_llm.py`:
 `build_llm` / `run_turn` — drives the LLM object `agent.model_factory` builds
 from `config/models.yaml`, so `turn_decisions` and `run_effects` (LLM mode)
 exercise production's own model/API-surface/kwargs instead of a
-harness-built request). No category-specific logic belongs there.
+harness-built request; `run_context.py`: `make_run_id(surface)` mints the run
+id that joins a gate run's Langfuse session, its `results/<run_id>.json`
+report, and its Notion "Knowledge OS — Eval Runs" row, and `probe_trace(name)`
+opens one OTel root span per probe and posts a `gate_pass` Langfuse score
+against it — best-effort throughout, so a missing Langfuse key never fails a
+gate). No category-specific logic belongs there.
 
 > **Naming note.** `eval.session_replays` (forensic re-run of *recorded production
 > sessions*) is distinct from `run_effects.mode: replay` (YAML-authored
@@ -132,7 +137,8 @@ packages/eval/
 │   │   ├── common.py                  ← load_source, load_golden
 │   │   ├── eval_client.py             ← build_eval_client (LLM-judge / model-mode SDK calls)
 │   │   ├── prod_chat_ctx.py           ← build_chat_ctx — fixture turns → LiveKit ChatContext
-│   │   └── prod_llm.py                ← build_llm, run_turn — drives production's LLM object
+│   │   ├── prod_llm.py                ← build_llm, run_turn — drives production's LLM object
+│   │   └── run_context.py             ← make_run_id, run_block, probe_trace — run id + per-probe Langfuse tracing
 │   ├── grader_validation/             ← grader checked vs hand labels
 │   │   ├── statement_faithfulness/    ← statement-level fabrication gold
 │   │   │   ├── fixtures/screen_gold.jsonl

@@ -1,17 +1,12 @@
 """Run identity and per-probe tracing for merge-gate runs.
 
-Two jobs, one concept — "what identifies and observes this eval run":
+`make_run_id(surface)` mints the one string that joins where a gate run is
+recorded: the Langfuse session id, the `results/<run_id>.json` report, and the
+Notion "Knowledge OS — Eval Runs" row.
 
-**Identity.** `make_run_id(surface)` mints the single string that joins the
-three places a gate run is recorded: the Langfuse session id, the
-`results/<run_id>.json` report, and the Notion "Knowledge OS — Eval Runs" row.
-Before it existed nothing joined them — the JSON filename carried a model name
-and a timestamp but no commit, so a Langfuse session could not be traced back
-to the report that says which probe actually failed.
-
-**Observation.** `probe_trace(name)` opens one OTel root span per probe so the
-LLM spans LiveKit auto-instruments nest under it, and posts a `gate_pass` score
-(1/0) against that span's own trace when the probe ends.
+`probe_trace(name)` opens one OTel root span per probe so the LLM spans LiveKit
+auto-instruments nest under it, and posts a `gate_pass` score (1/0) against
+that span's own trace when the probe ends.
 
 Everything here is best-effort: **tracing must never be able to fail a gate.**
 A missing key, a broken exporter, or a network failure leaves the probe's

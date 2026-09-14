@@ -4,6 +4,15 @@ How Langfuse tracing works in the voice agent — read this before editing `serv
 
 Companion code: [`tracing.py`](../src/agent/tracing.py), [`core/llm/`](../../../packages/core/src/core/llm/), and the event handlers near the bottom of [`agent.py`](../src/agent/agent.py).
 
+## Two entry points, one shared setup
+
+`_configure_otel(...)` builds the TracerProvider + Langfuse exporter and is the only place that does — both entry points call it, so they cannot drift on provider construction, export filtering, release, or environment.
+
+- **`init()`** — production. Reads `LANGFUSE_*` from the environment, groups spans under the live `_session_id`, stamps every span `"voice_session"`, exports only `_EXPORT_SPAN_NAMES` (`_should_export_span`), and additionally wires the `core.llm` injection points (observation sink, session id provider, event/call sinks) and the `profile_processor` trace-id provider — none of which an eval run has a real session or DB to write to.
+- **`init_for_eval(run_id, environment, *, trace_name_provider)`** — the merge gates (`packages/eval/src/eval/_shared/run_context.py`). Provider + exporter only, no `core.llm`/`profile_processor` wiring. Groups spans under `run_id` (one Langfuse session per `poe`-task invocation), names each span for the probe in flight via `trace_name_provider`, and exports every span (`_export_every_span`) rather than the production allow-list, since a merge-gate run emits none of the TTS/VAD/fallback-adapter plumbing that allow-list exists to drop.
+
+Both are best-effort: a missing Langfuse key or a broken exporter degrades to "tracing disabled" and never raises into the caller — for `init_for_eval` that means it must never be able to fail a gate.
+
 ---
 
 ## The two parallel destinations
@@ -12,7 +21,7 @@ Both write to the same Langfuse session (grouped by `session.id` = LiveKit room 
 
 | System | What it covers | Code | Path to Langfuse |
 |---|---|---|---|
-| **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `agent_turn`, `user_turn`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id`. `on_start` skips SDK-created spans (`is_langfuse_span`) — stamping them would rename their traces to `voice_session`. It stamps that name on every LiveKit span, since the true root is dropped by `_should_export_span`, and captures `_trace_id` off the next LiveKit span at any depth (scope prefix `"livekit"`) — the root is gone by the time `set_session_id` clears it | Langfuse SDK v4 registers as an OTel span exporter; `_should_export_span` allow-lists the names worth keeping (`_EXPORT_SPAN_NAMES`) |
+| **OpenTelemetry** | LiveKit-auto-instrumented spans: `agent_session`, `agent_turn`, `user_turn`, `llm_node`, `llm_request` (GENERATION), `function_tool`, `tts_node` | LiveKit Agents framework + `_SessionIdSpanProcessor` injects `session.id` / `user.id`. `on_start` skips SDK-created spans (`is_langfuse_span`) — stamping them would rename their traces to the caller's trace name. It stamps that name (a `session_id_provider` / `trace_name_provider` pair the caller supplies — production defaults to `_session_id` / `"voice_session"`; `init_for_eval` passes the run id and the in-flight probe's name) on every LiveKit span, since the true root is dropped by the export filter, and captures `_trace_id` off the next LiveKit span at any depth (scope prefix `"livekit"`) — the root is gone by the time `set_session_id` clears it | Langfuse SDK v4 registers as an OTel span exporter; the export filter is also caller-supplied — production's `_should_export_span` allow-lists `_EXPORT_SPAN_NAMES`, `init_for_eval` passes `_export_every_span` (admit everything, since a gate run emits none of the plumbing spans that allow-list exists to drop) |
 | **Langfuse SDK (custom)** | Per-turn traces (`session_turn_NNN`) and observations nested under them: `tool:<name>`, `llm:<caller>` | Hand-rolled in `tracing.py` — `emit_turn_trace`, `_turn_root`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation` | The turn's ROOT is opened once via `start_observation(trace_context={"trace_id": …})`, enqueued on the same OTel batch processor as the row above. Children are minted off that root via `root.start_observation(...)`, never their own `trace_context` — the SDK flags anything carrying a trace_id as a trace root, and a turn may have only one. `propagate_attributes` carries only `session_id`, `user_id`, `version`: `trace_name`/`tags` would leak through the OTel context to a LiveKit span opened inside the block and rename `voice_session`. `release` is set on the client. Children find their root by `trace_id` in `_turn_roots` rather than ambient context, since regens attach from a daemon thread after the root has ended |
 
 The reason for two systems: the OTel side gives us LiveKit's pipeline view essentially for free, but it groups everything under ONE parent trace per voice session — not friendly for per-turn analysis. The custom side emits one trace per user-assistant pair, which is what the Langfuse UI's session view organises around.
@@ -381,7 +390,7 @@ Field naming convention: prefix with your subsystem name (e.g. `policy_*`, `topi
 
 ## How to add a new OTel span to the export allow-list
 
-`_EXPORT_SPAN_NAMES` controls which LiveKit-auto-instrumented (or any OTel) spans actually reach Langfuse. The default is restrictive on purpose — TTS / VAD / fallback adapters generate lots of plumbing spans that burn quota.
+`_EXPORT_SPAN_NAMES` controls which LiveKit-auto-instrumented (or any OTel) spans actually reach Langfuse, via production's `_should_export_span`. The default is restrictive on purpose — TTS / VAD / fallback adapters generate lots of plumbing spans that burn quota. This allow-list is production-only: `init_for_eval` installs `_export_every_span` instead, so a new span name never needs adding here to show up in a merge-gate trace.
 
 To export a new name:
 
