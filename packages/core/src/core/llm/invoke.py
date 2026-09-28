@@ -132,10 +132,10 @@ def _emit_telemetry(
 
     Cached-input tokens (langchain's
     `usage_metadata.input_token_details.cache_read`, populated by both
-    OpenAI prefix cache and Anthropic explicit cache_control) ride
-    onto the observation as `cached_tokens` + `cache_hit_pct` so the
-    Langfuse span carries warm-vs-cold signal alongside latency and
-    token counts.
+    OpenAI prefix cache and Anthropic explicit cache_control) reach the
+    observation twice, for two jobs: as the `cached_tokens` argument, which
+    the tracing layer turns into priced usage, and as `cached_tokens` +
+    `cache_hit_pct` in metadata, the warm-vs-cold dashboard signal.
     """
     usage = getattr(raw_message, "usage_metadata", None) or {}
     input_tokens = usage.get("input_tokens")
@@ -203,6 +203,7 @@ def _emit_telemetry(
             model=model_label,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
+            cached_tokens=cached_tokens,
             duration_ms=duration_ms,
             trace_id=trace_id,
             metadata=obs_metadata or None,
