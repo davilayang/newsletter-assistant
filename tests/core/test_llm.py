@@ -619,6 +619,24 @@ async def test_observation_metadata_includes_cached_tokens_and_pct():
 
 
 @pytest.mark.asyncio
+async def test_observation_sink_receives_cached_tokens_as_an_argument():
+    """Metadata is displayed, not priced. The cached count has to reach the
+    sink as its own argument so the tracing layer can put it in the
+    observation's `usage_details`, where Langfuse computes cost from it."""
+    entry = _entry_with_cache_read(cache_read=900, input_tokens=1200)
+    sink_calls: list[dict] = []
+    register_observation_sink(lambda **kwargs: sink_calls.append(kwargs))
+
+    await call(
+        content="x",
+        instruction="y",
+        chain_builder=lambda **_: [entry],
+    )
+
+    assert sink_calls[0]["cached_tokens"] == 900
+
+
+@pytest.mark.asyncio
 async def test_observation_metadata_omits_cache_keys_when_absent():
     """No `input_token_details` from the provider (Ollama, older backends) →
     don't synthesise zero — leave the keys off so dashboards distinguish
