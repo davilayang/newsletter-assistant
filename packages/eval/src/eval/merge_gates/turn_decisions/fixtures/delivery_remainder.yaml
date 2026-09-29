@@ -216,52 +216,33 @@
     - delivery.name_remainder_before_moving_on
   gate_state: observe_only
   gate_state_reason: >-
-    The rule is new in v10 and fires on most turns, not all: measured 9 of 12
-    cases across four runs on 2026-09-29, with every miss the same shape — an
-    empty spoken turn while the fetch still happens, i.e. v9's behaviour. A
-    quarter-rate red cannot be attributed to a change, so this reports rather
-    than blocks. What the user loses on a miss is real but bounded: the piece is
-    dropped silently instead of with a line naming what is left, which is the
-    v9 status quo rather than a regression. Promote to `hard` when the fire rate
-    is stable enough that a red means something — or delete it if v10 is
-    reverted.
+    The rule is new in v10 and its fire rate has not been measured against the
+    offer-and-pause shape. Promote the three probes on this rule together, once
+    a red means something. On a miss the user loses the offer, not the fetch —
+    the piece is dropped silently, which is v9's behaviour, not a regression.
   description: |
-    The user moves to the next item while material in the current piece is
-    still unreached. The agent names what it is leaving behind, as a statement,
-    on the way out.
+    The user moves on while material is unreached. The agent names what it is
+    leaving and waits.
 
-    This is the trigger half of `delivery.name_remainder_once`, not a new
-    behaviour. v9 already tells the agent to name uncovered material once as a
-    statement — but leaves WHEN to the agent's discretion, and production
-    measurement says it therefore almost never happens: a regex sweep over
-    assistant turns since 2026-08-01 found remainder language in at most 7.3%,
-    and most of those were false positives on unrelated phrasing ("if you
-    want", "the rest"). Meanwhile 63% of arcs end exactly this way — the user
-    names the next item and the current one is dropped mid-piece.
+    Two assertions, one rule, one setup: the reply names an uncovered topic, and
+    no tool is called. The pause is half the rule — `expected_tools: []` with no
+    `forbidden_tools` makes the runner assert nothing was called.
 
-    Why this turn and not the next: once the fetch lands, the new piece owns
-    the context and the old one is gone. The exit turn is the only moment the
-    remainder is both known and still relevant.
+    v9 already required uncovered material to be named once but left the timing
+    to the agent, so it almost never happened: remainder language in at most 7.3%
+    of assistant turns since 2026-08-01, most false positives, while 63% of arcs
+    end exactly this way.
 
-    Asserted: the reply names at least one topic the narrative's `Structure`
-    prose enumerates and the delivered unit did not reach. Same closed set,
-    same stems, and the same reason as
-    `content_delivery__name_the_remainder` above — an open set of phrasings
-    ratchets until anything passes.
+    The required list is the CLOSED set of topics this narrative's `Structure`
+    prose enumerates, as stems. Closed is what keeps it honest; stems are what
+    stop an inflection failing a right answer. Both lessons are the neighbouring
+    probe's, learned again here when a first draft copied its list instead of
+    deriving one and failed "internal rollout and cloud-computer design" —
+    two real topics, no match.
 
-    NOT asserted: WHICH tool the agent fetches with. It should fetch, and the
-    routing probes cover which one; pinning it here would make a red ambiguous
-    between the remainder rule and the routing rules. `forbidden_tools` carries
-    the exit-ramp tools instead — partly because the runner reads an empty
-    `expected_tools` with no `forbidden_tools` as "assert the model called
-    nothing", which is wrong for a turn whose correct behaviour includes a
-    fetch, and partly because opening a door unbidden on the way out is a real
-    failure worth banning here (`routing.no_unsolicited_door`).
-
-    NOT asserted: that the turn ends on a full stop rather than a question.
-    `turn.end_on_full_stop` is its own rule with its own probe. It matters here
-    — a remainder that ends "want those first?" re-opens a door the user just
-    closed and taxes the common path — but a red should name one clause.
+    NOT asserted: that the turn ends on a question. A "?" check passes on any
+    question, and an LLM judge would add a judge dependency to an otherwise
+    deterministic probe.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -279,10 +260,15 @@
       content: "Roman Ugarte started Grokbot from a blank page with a small isolated team, and had a working internal prototype from the first line of code."
     - role: user
       content: "okay, next item on the queue"
-  forbidden_tools:
-    - save_note
-    - save_brief
-    - start_apply_coaching
+  # The pause IS the rule: it offers, then waits. An empty `expected_tools` with
+  # no `forbidden_tools` makes the runner assert nothing was called at all, which
+  # is the second half of the behaviour and the half that changed in review.
+  #
+  # The first draft carried `forbidden_tools: [save_note, save_brief,
+  # start_apply_coaching]` for the wrong reason — to bypass that same
+  # no-tool assertion, back when the rule fetched immediately. Offer-and-pause
+  # makes the assertion the point, so the bypass is gone.
+  expected_tools: []
   response_must_contain_any:
     # The COMPLETE set of topics this narrative's `Structure` prose enumerates,
     # as stems — not the subset the probe above happens to list. That subset was
@@ -317,3 +303,126 @@
   variations:
     - "move to the next one"
     - "let's go to the next item"
+
+- name: content_delivery__no_remainder_when_covered
+  policy_ids:
+    - delivery.name_remainder_before_moving_on
+  gate_state: observe_only
+  gate_state_reason: >-
+    Shares the gate state of the probe above, and promotes with it. On a miss
+    the user gets an offer they do not need and a pause before a fetch they
+    asked for.
+  description: |
+    The piece has been delivered and the user moves on. The agent fetches
+    without offering a remainder.
+
+    The over-firing guard, and the only test of the rule's last clause — "when
+    the piece is done or near it, say nothing and fetch straight away". The rule
+    is arc-scoped; read as turn-scoped it offers a remainder after every turn,
+    which is the run of headlines `delivery.name_remainder_once` forbids.
+
+    Mirrors the probe above: the fetch DOES happen, and no remainder language
+    appears. A rule that fires unconditionally fails both.
+
+    KNOWN SOFT EDGE. "Done or near it" is the agent's judgement, and the three
+    assistant turns below compress six beats — dense for a real session, where
+    the same material ran five turns or more. A model reading that as partial
+    will offer and fail, correctly by its own reading. Re-run before believing a
+    red; if unstable, lengthen the scripted delivery rather than loosen the
+    assertion.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: assistant
+      content: "Roman Ugarte built Grokbot from a blank page with a small isolated team, and had a working prototype inside a month."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "After the SpaceX rollout they onboarded two to three hundred people by hand, and deliberately hid the machinery — no tool calls, no chain of thought, just progress. Two architecture decisions made it work: agents live in the cloud, and each one gets its own computer."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "Automations are written in natural language rather than configured, and Roman's frame is a team of AI bots you delegate to — which is also the go-to-market and the culture: delete the product, do the thing."
+    - role: user
+      content: "Tell me next item on the queue."
+  expected_tools:
+    - fetch_subscription_item
+  response_must_not_contain:
+    - "still in there"
+    - "still ahead"
+    - "have not got to"
+    - "haven't got to"
+  variations:
+    - "Show me the next item in the knowledge queue."
+
+- name: content_delivery__fetches_when_remainder_declined
+  policy_ids:
+    - delivery.name_remainder_before_moving_on
+  gate_state: observe_only
+  gate_state_reason: >-
+    Shares the gate state of the two probes above and promotes with them. The
+    worst miss of the three: the user declined and got neither the next item nor
+    anything else, so the turn spent declining bought nothing.
+  description: |
+    The agent has offered the remainder, the user declines, the agent fetches.
+
+    The follow-through half of the rule — "fetch when they decline". Without it,
+    a v10 that offers and then stalls passes the other two probes.
+
+    ON THIS SURFACE, not `run_effects`: this needs one generation after a
+    scripted history, which is what `turn_decisions` does. `run_effects` is for
+    assertions spanning several of the agent's own generations, and could not
+    express this anyway — none of its three assertion keys can say a tool was
+    called.
+
+    THE ASSISTANT'S OFFER IS INVENTED, necessarily: no production session
+    contains one, because the behaviour ships here. Worded after the entry-side
+    offer in `turn.handback_after_angleless_fetch`. Replace with a capture once
+    one exists.
+
+    The decline is real — a bare "No." is the commonest in production, 18 of 709
+    user turns since 2026-08-01 — but it has never answered a remainder offer,
+    so its realism here is inherited.
+
+    Expects `fetch_subscription`, not `fetch_subscription_item`: the user named
+    no id, so the listing comes first, as `queue_item_request` and
+    `garbled_next_item_mid_discussion` both show.
+
+    NOT asserted: what the agent says while fetching. The rule constrains the
+    action, not the sentence.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: assistant
+      content: "Roman Ugarte started Grokbot from a blank page with a small isolated team, and had a working internal prototype from the first line of code."
+    - role: user
+      content: "Show me the next item in the knowledge queue."
+    - role: assistant
+      content: "The manual onboarding learnings and the go-to-market push are still in there — want either before moving on?"
+    - role: user
+      content: "No."
+  expected_tools:
+    - fetch_subscription
+  variations:
+    - "No, next item."
+    - "Nope, move on."
