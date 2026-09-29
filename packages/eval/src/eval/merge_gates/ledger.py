@@ -11,8 +11,9 @@ here and an addition there: two diffs that must be read together to see nothing
 was lost.
 
 Lives at `merge_gates/` rather than inside `turn_decisions/` because both gates
-feed it. `main_agent/v9.md` is the only prompt carrying `policy_id` anchors
-today, so it is the only ledger; a second anchored family gets its own file, and
+feed it. `main_agent/v10.md` — the current default — is the only prompt carrying
+`policy_id` anchors today, so it is the only ledger; this path tracks the default
+label rather than a frozen one, so a label bump moves it; a second anchored family gets its own file, and
 GitHub issue #536 moves both under a per-subject directory.
 
 Answers one question nothing else in this package can: **is every rule that had
@@ -48,7 +49,7 @@ from eval.merge_gates.turn_decisions.loader import _DEFAULT_FIXTURES_DIR
 LEDGER_PATH = Path(__file__).resolve().parent / "ledger.yaml"
 
 _PROMPT = (
-    Path(__file__).resolve().parents[4] / "core/src/core/prompts/main_agent/v9.md"
+    Path(__file__).resolve().parents[4] / "core/src/core/prompts/main_agent/v10.md"
 ).resolve()
 
 _ANCHOR = re.compile(r"policy_id: ([a-z_.]+) -->(.*?)(?=<!--|$)", re.S)

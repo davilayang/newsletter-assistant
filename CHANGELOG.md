@@ -7,6 +7,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **The agent now names what it is leaving behind when you move on.** `main_agent` `v10` (new default) adds one trigger: when the user asks for other content while the piece in hand is only part-delivered, the agent says what is being left in one short statement — at most two threads, named by what they say — and then fetches. It is a handover, not an offer: it ends on a full stop and asks nothing, because the user has already chosen to move on, and a question there would make them choose twice. (`packages/core/src/core/prompts/main_agent/v10.md`, policy `delivery.name_remainder_before_moving_on`)
+
+- **A merge-gate probe for that trigger** — `content_delivery__remainder_on_exit` asserts the reply names a topic the narrative's own `Structure` prose enumerates and the delivered unit did not reach, against the same closed stem set the neighbouring remainder probe uses. Red on `v9` (which returns an empty spoken turn and just fetches), green on `v10`. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/delivery_remainder.yaml`)
+
+### Changed
+
+- **`MAIN_AGENT_PROMPT_LABEL` default moves `v9` → `v10`.** `v9` already required uncovered material to be named once, but left the timing to the agent and it almost never fired: remainder language appeared in at most 7.3% of assistant turns measured since 2026-08-01, most of those false positives on unrelated phrasing ("if you want", "the rest"), while 63% of content arcs end with the user naming the next item mid-piece. `v10` inherits `v9`'s delivery-unit contract and therefore still requires `reasoning_effort: high` on the primary backend. `v9` stays on disk as the A/B arm.
+
 ---
 
 ## [0.53.0] — 2026-09-14

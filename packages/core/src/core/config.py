@@ -127,16 +127,21 @@ class Settings(BaseSettings):
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
     main_agent_prompt_label: str = Field(
-        default="v9",
+        default="v10",
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
-            "requires process restart. Default moved v8 -> v9: v9 drops v8's "
-            "mandated end-of-turn closer and replaces its spoken-length budget "
-            "with a delivery-unit contract — one idea plus at most one "
-            "specific, then stop, with the rest queued rather than cut. "
-            "REQUIRES `reasoning_effort: high` in config/models.yaml; at low "
-            "effort these rules measure worse than the baseline. Set v8 to A/B."
+            "requires process restart. Default moved v9 -> v10: v10 adds one "
+            "trigger — when the user moves to other content and the piece in "
+            "hand is part-delivered, the agent names what it is leaving in one "
+            "short statement, then fetches. v9 already told it to name "
+            "uncovered material once, but left the timing to its discretion "
+            "and it almost never fired (remainder language in at most 7.3% of "
+            "assistant turns since 2026-08-01, most of those false positives) "
+            "while 63% of arcs end exactly that way. v10 keeps v9's "
+            "delivery-unit contract, so it REQUIRES `reasoning_effort: high` "
+            "in config/models.yaml just as v9 does; at low effort these rules "
+            "measure worse than the baseline. Set v9 to A/B."
         ),
     )
     session_summary_prompt_label: str = Field(

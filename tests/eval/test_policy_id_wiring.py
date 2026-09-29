@@ -21,18 +21,20 @@ from pathlib import Path
 
 from eval.merge_gates.turn_decisions.loader import load_probes
 
-_V9 = (
+# Tracks the DEFAULT prompt label, not a frozen one: a probe guards the rules the
+# agent actually runs, so a label bump moves this path with it.
+_PROMPT = (
     Path(__file__).resolve().parents[1]
-    / "../packages/core/src/core/prompts/main_agent/v9.md"
+    / "../packages/core/src/core/prompts/main_agent/v10.md"
 ).resolve()
 
 
 def _anchored_ids() -> set[str]:
-    return set(re.findall(r"policy_id:\s*([a-z_.]+)", _V9.read_text()))
+    return set(re.findall(r"policy_id:\s*([a-z_.]+)", _PROMPT.read_text()))
 
 
 def test_prompt_carries_policy_anchors():
-    assert _anchored_ids(), f"{_V9} carries no policy_id anchors"
+    assert _anchored_ids(), f"{_PROMPT} carries no policy_id anchors"
 
 
 def test_every_policy_id_resolves_to_an_anchor_in_the_prompt():

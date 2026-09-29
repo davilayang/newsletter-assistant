@@ -4,7 +4,7 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 58 rules anchored in main_agent/v9.md · 27 guarded · 31 not.
+# 59 rules anchored in main_agent/v9.md · 28 guarded · 31 not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
 # `run_effects/` (assertions across several of the agent's own steps). The file
@@ -124,10 +124,23 @@ delivery.lead_from_beats:
     threads, read "Core idea" as the set it names rather than a thesis over the bundle
   probes: {}
 
+delivery.name_remainder_before_moving_on:
+  rule: >-
+    When they move to other content and the piece in hand is part-delivered, say what is
+    being left before you go. One short statement, at most two threads, chosen for what
+    a listener would want back rather than for what comes next in your notes — "the savings-first
+    mechanism and his monthly money-date routine are still in there." Then fetch. This is
+    a handover, not an offer: it ends on a full stop, it asks nothing, and it does not wait.
+    They have already chosen to move on, and a question here would make them choose twice.
+    Say nothing when the piece is done or near it — a remainder line over material you covered
+    is noise. ## Grounding (load-bearing)
+  probes:
+    content_delivery__remainder_on_exit: turn_decisions/delivery_remainder.yaml
+
 delivery.name_remainder_once:
   rule: >-
     When you leave material uncovered, name it once as a statement — "the size guidelines
-    are there if you want them" — never as a run of headlines. ## Grounding (load-bearing)
+    are there if you want them" — never as a run of headlines
   probes:
     content_delivery__name_the_remainder: turn_decisions/delivery_remainder.yaml
 

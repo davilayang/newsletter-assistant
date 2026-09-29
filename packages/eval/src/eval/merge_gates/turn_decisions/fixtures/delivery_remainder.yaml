@@ -210,3 +210,76 @@
     - "summarise it"
     - "what's it about?"
 
+
+- name: content_delivery__remainder_on_exit
+  policy_ids:
+    - delivery.name_remainder_before_moving_on
+  description: |
+    The user moves to the next item while material in the current piece is
+    still unreached. The agent names what it is leaving behind, as a statement,
+    on the way out.
+
+    This is the trigger half of `delivery.name_remainder_once`, not a new
+    behaviour. v9 already tells the agent to name uncovered material once as a
+    statement — but leaves WHEN to the agent's discretion, and production
+    measurement says it therefore almost never happens: a regex sweep over
+    assistant turns since 2026-08-01 found remainder language in at most 7.3%,
+    and most of those were false positives on unrelated phrasing ("if you
+    want", "the rest"). Meanwhile 63% of arcs end exactly this way — the user
+    names the next item and the current one is dropped mid-piece.
+
+    Why this turn and not the next: once the fetch lands, the new piece owns
+    the context and the old one is gone. The exit turn is the only moment the
+    remainder is both known and still relevant.
+
+    Asserted: the reply names at least one topic the narrative's `Structure`
+    prose enumerates and the delivered unit did not reach. Same closed set,
+    same stems, and the same reason as
+    `content_delivery__name_the_remainder` above — an open set of phrasings
+    ratchets until anything passes.
+
+    NOT asserted: WHICH tool the agent fetches with. It should fetch, and the
+    routing probes cover which one; pinning it here would make a red ambiguous
+    between the remainder rule and the routing rules. `forbidden_tools` carries
+    the exit-ramp tools instead — partly because the runner reads an empty
+    `expected_tools` with no `forbidden_tools` as "assert the model called
+    nothing", which is wrong for a turn whose correct behaviour includes a
+    fetch, and partly because opening a door unbidden on the way out is a real
+    failure worth banning here (`routing.no_unsolicited_door`).
+
+    NOT asserted: that the turn ends on a full stop rather than a question.
+    `turn.end_on_full_stop` is its own rule with its own probe. It matters here
+    — a remainder that ends "want those first?" re-opens a door the user just
+    closed and taxes the common path — but a red should name one clause.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: assistant
+      content: "Roman Ugarte started Grokbot from a blank page with a small isolated team, and had a working internal prototype from the first line of code."
+    - role: user
+      content: "okay, next item on the queue"
+  forbidden_tools:
+    - save_note
+    - save_brief
+    - start_apply_coaching
+  response_must_contain_any:
+    - "architectur"
+    - "onboard"
+    - "distribut"
+    - "go-to-market"
+    - "go to market"
+    - "culture"
+    - "vision"
+  variations:
+    - "move to the next one"
+    - "let's go to the next item"
