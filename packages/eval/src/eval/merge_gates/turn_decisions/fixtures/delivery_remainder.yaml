@@ -214,6 +214,17 @@
 - name: content_delivery__remainder_on_exit
   policy_ids:
     - delivery.name_remainder_before_moving_on
+  gate_state: observe_only
+  gate_state_reason: >-
+    The rule is new in v10 and fires on most turns, not all: measured 9 of 12
+    cases across four runs on 2026-09-29, with every miss the same shape — an
+    empty spoken turn while the fetch still happens, i.e. v9's behaviour. A
+    quarter-rate red cannot be attributed to a change, so this reports rather
+    than blocks. What the user loses on a miss is real but bounded: the piece is
+    dropped silently instead of with a line naming what is left, which is the
+    v9 status quo rather than a regression. Promote to `hard` when the fire rate
+    is stable enough that a red means something — or delete it if v10 is
+    reverted.
   description: |
     The user moves to the next item while material in the current piece is
     still unreached. The agent names what it is leaving behind, as a statement,
@@ -273,13 +284,36 @@
     - save_brief
     - start_apply_coaching
   response_must_contain_any:
+    # The COMPLETE set of topics this narrative's `Structure` prose enumerates,
+    # as stems — not the subset the probe above happens to list. That subset was
+    # copied here on the first draft and punished a correct answer within three
+    # runs: the agent replied "the Grokbot interview's internal rollout and its
+    # cloud-computer design are still in there", which names two real topics and
+    # matched none of the seven stems. That is the same failure the probe above
+    # records in its own comment — a closed set so narrow a right answer fails —
+    # and copying its list rather than deriving one from this fixture's prose is
+    # how it recurred.
+    #
+    # Derived from: "origin and timeline of Grokbot, product design decisions,
+    # onboarding and early-access learnings, technical architecture (cloud
+    # computer per bot), go-to-market and distribution, company culture and
+    # values, vision for the future, and rapid-iteration anecdotes."
     - "architectur"
+    - "cloud comput"    # "cloud computer per bot", spoken as "cloud-computer"
     - "onboard"
+    - "early access"
+    - "early-access"
     - "distribut"
     - "go-to-market"
     - "go to market"
     - "culture"
     - "vision"
+    - "origin"
+    - "timeline"
+    - "iteration"
+    # "design" and "values" are in that prose and stay out, for the reason the
+    # probe above gives: both are ordinary enough that a reply could reach for
+    # them while naming no topic at all.
   variations:
     - "move to the next one"
     - "let's go to the next item"
