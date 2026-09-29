@@ -324,12 +324,20 @@
     Mirrors the probe above: the fetch DOES happen, and no remainder language
     appears. A rule that fires unconditionally fails both.
 
-    KNOWN SOFT EDGE. "Done or near it" is the agent's judgement, and the three
-    assistant turns below compress six beats — dense for a real session, where
-    the same material ran five turns or more. A model reading that as partial
-    will offer and fail, correctly by its own reading. Re-run before believing a
-    red; if unstable, lengthen the scripted delivery rather than loosen the
-    assertion.
+    The tool is `fetch_subscription`, not `fetch_subscription_item`: the user
+    names no id, so the agent lists before it can drill in. A first draft
+    expected the item and failed on a correct call.
+
+    ONE DELIVERY TURN PER BEAT, in beat order, and that length is load-bearing.
+    A first draft compressed all six into three turns and failed 2 of 10 runs —
+    the model's own reasoning read as "everything was delivered, though
+    compactly", and sometimes took "compactly" for "not quite". The fixture was
+    asserting against a piece it had not convincingly finished. At one turn per
+    beat it passes 6 of 6. If a red appears here, suspect the delivery script
+    before the rule: lengthen it rather than loosen the assertion.
+
+    Gate state stays `observe_only` regardless, sharing the rule's other probes
+    — 6 of 6 on one fixture is not a fire rate.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
@@ -344,19 +352,31 @@
       tool_call_name: fetch_subscription_item
       narrative: grokbot-interview
     - role: assistant
-      content: "Roman Ugarte built Grokbot from a blank page with a small isolated team, and had a working prototype inside a month."
+      content: "Roman Ugarte started Grokbot from a blank page with a small, isolated team, and went from the first line of code to a working internal product in about a month."
     - role: user
       content: "Okay."
     - role: assistant
-      content: "After the SpaceX rollout they onboarded two to three hundred people by hand, and deliberately hid the machinery — no tool calls, no chain of thought, just progress. Two architecture decisions made it work: agents live in the cloud, and each one gets its own computer."
+      content: "After the all-hands rollout at SpaceX, adoption moved fast, and the team manually onboarded around two to three hundred people over two weeks. That hand-onboarding is where they learned what people actually did with it."
     - role: user
       content: "Okay."
     - role: assistant
-      content: "Automations are written in natural language rather than configured, and Roman's frame is a team of AI bots you delegate to — which is also the go-to-market and the culture: delete the product, do the thing."
+      content: "On design, Grokbot deliberately hides its own machinery: no chain of thought, no live tool-call stream, just progressive updates. They unshipped features to keep that surface simple."
+    - role: user
+      content: "Go on."
+    - role: assistant
+      content: "Two architecture decisions unlocked the rest. Agents are hosted in the cloud, so they persist independently of your laptop, and each bot gets its own cloud computer."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "The automation philosophy follows from that: you create automations by telling a bot in natural language, agents are long-lived teammates with memory rather than one-off chats, and the engineering goes behind the scenes."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "Roman closes on vision, distribution and culture \u2014 a team of AI bots for work and life, heavy early access and templates to spread it, and a culture he sums up as delete the product, do the thing."
     - role: user
       content: "Tell me next item on the queue."
   expected_tools:
-    - fetch_subscription_item
+    - fetch_subscription
   response_must_not_contain:
     - "still in there"
     - "still ahead"

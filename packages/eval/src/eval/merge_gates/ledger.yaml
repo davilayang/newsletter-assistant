@@ -126,12 +126,13 @@ delivery.lead_from_beats:
 
 delivery.name_remainder_before_moving_on:
   rule: >-
-    When they ask to move on to the next item and the piece in hand is part-delivered, say
-    what is being left and offer it before you fetch. One short statement, at most two threads
-    — "the savings-first mechanism and his monthly money-date routine are still in there
-    — want either before moving on?" Then stop and wait for their answer. Deliver what they
-    pick, or fetch when they decline. When the piece is done or near it, say nothing and
-    fetch straight away. ## Grounding (load-bearing)
+    When they ask to move on to the next item, first ask whether this piece is delivered
+    — its core idea and every delivery beat spoken. If it is, fetch straight away and say
+    nothing about what is left. If it is not, say what is being left and offer it before
+    you fetch: one short statement, at most two things — "the savings-first mechanism and
+    his monthly money-date routine are still in there — want either before moving on?" —
+    then stop and wait for their answer. Deliver what they pick, or fetch when they decline.
+    ## Grounding (load-bearing)
   probes:
     content_delivery__remainder_on_exit: turn_decisions/delivery_remainder.yaml
     content_delivery__no_remainder_when_covered: turn_decisions/delivery_remainder.yaml
