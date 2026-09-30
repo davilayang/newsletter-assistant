@@ -17,22 +17,20 @@ Two failures it exists to catch, both seen in this corpus:
 
 import re
 
-from pathlib import Path
-
+from core.prompts import prompt_path
 from eval.merge_gates.turn_decisions.loader import load_probes
 
-_V9 = (
-    Path(__file__).resolve().parents[1]
-    / "../packages/core/src/core/prompts/main_agent/v9.md"
-).resolve()
+# Resolved from the DEFAULT label, never named here: a probe guards the rules the
+# agent actually runs, and a hardcoded filename desynchronises silently on a bump.
+_PROMPT = prompt_path("main_agent", "current")
 
 
 def _anchored_ids() -> set[str]:
-    return set(re.findall(r"policy_id:\s*([a-z_.]+)", _V9.read_text()))
+    return set(re.findall(r"policy_id:\s*([a-z_.]+)", _PROMPT.read_text()))
 
 
 def test_prompt_carries_policy_anchors():
-    assert _anchored_ids(), f"{_V9} carries no policy_id anchors"
+    assert _anchored_ids(), f"{_PROMPT} carries no policy_id anchors"
 
 
 def test_every_policy_id_resolves_to_an_anchor_in_the_prompt():

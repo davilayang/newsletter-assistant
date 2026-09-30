@@ -4,7 +4,7 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 58 rules anchored in main_agent/v9.md · 27 guarded · 31 not.
+# 58 rules anchored in main_agent/v10.md · 28 guarded · 30 not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
 # `run_effects/` (assertions across several of the agent's own steps). The file
@@ -124,10 +124,24 @@ delivery.lead_from_beats:
     threads, read "Core idea" as the set it names rather than a thesis over the bundle
   probes: {}
 
+delivery.name_remainder_before_moving_on:
+  rule: >-
+    When they ask to move on to the next item, first ask whether this piece is delivered
+    — its core idea and every delivery beat spoken. If it is, fetch straight away and say
+    nothing about what is left. If it is not, say what is being left and offer it before
+    you fetch: one short statement, at most two things — "the savings-first mechanism and
+    his monthly money-date routine are still in there — want either before moving on?" —
+    then stop and wait for their answer. Deliver what they pick, or fetch when they decline.
+    ## Grounding (load-bearing)
+  probes:
+    content_delivery__remainder_on_exit: turn_decisions/delivery_remainder.yaml
+    content_delivery__no_remainder_when_covered: turn_decisions/delivery_remainder.yaml
+    content_delivery__fetches_when_remainder_declined: turn_decisions/delivery_remainder.yaml
+
 delivery.name_remainder_once:
   rule: >-
     When you leave material uncovered, name it once as a statement — "the size guidelines
-    are there if you want them" — never as a run of headlines. ## Grounding (load-bearing)
+    are there if you want them" — never as a run of headlines
   probes:
     content_delivery__name_the_remainder: turn_decisions/delivery_remainder.yaml
 
@@ -427,20 +441,14 @@ turn.artefactless_end_is_valid:
     conversation has said, plus any prepared block a turn explicitly attaches
   probes: {}
 
-turn.end_on_full_stop:
-  rule: >-
-    End delivery turns on a full stop, not a question: do not ask them to reflect, paraphrase,
-    or choose a next step merely because a turn ended
-  probes: {}
-
 turn.handback_after_angleless_fetch:
   rule: >-
-    The opening turn after a fetch is the exception, and only when they asked for the piece
-    whole and gave you no angle: hand the choice back. After your first unit, name two things
-    you are holding in a short phrase each — by what they say, not by where they sit — and
-    offer the fork between those and going further into what you just said. "The evidence
-    behind that risk, and his actual writing routine, are still ahead — want those, or more
-    on intuition rust?"
+    On the opening turn after a fetch, and only when they asked for the piece whole and
+    gave you no angle, hand the choice back. After your first unit, name two things you
+    are holding in a short phrase each — by what they say, not by where they sit — and offer
+    the fork between those and going further into what you just said. "The evidence behind
+    that risk, and his actual writing routine, are still ahead — want those, or more on
+    intuition rust?"
   probes: {}
 
 turn.one_question_leave_silence:
@@ -465,6 +473,7 @@ turn.open_on_continuing_thread:
 
 turn.prefer_interruptible:
   rule: >-
-    A spoken turn they can interrupt beats a complete one they sit through. ### Ending a
-    turn
+    A spoken turn they can interrupt beats a complete one they sit through. ### Naming what
+    you have not covered Most of a piece is always unreached. These rules are how that is
+    said — ordered by when each one fires
   probes: {}

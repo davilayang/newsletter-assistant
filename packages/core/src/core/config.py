@@ -127,16 +127,23 @@ class Settings(BaseSettings):
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
     main_agent_prompt_label: str = Field(
-        default="v9",
+        default="v10",
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
-            "requires process restart. Default moved v8 -> v9: v9 drops v8's "
-            "mandated end-of-turn closer and replaces its spoken-length budget "
-            "with a delivery-unit contract — one idea plus at most one "
-            "specific, then stop, with the rest queued rather than cut. "
-            "REQUIRES `reasoning_effort: high` in config/models.yaml; at low "
-            "effort these rules measure worse than the baseline. Set v8 to A/B."
+            "requires process restart. Default moved v9 -> v10. Two changes: "
+            "`delivery.name_remainder_before_moving_on` is new — when the user "
+            "asks to move on and the piece is part-delivered, the agent names "
+            "what is being left, offers it, and waits for an answer before "
+            "fetching; and `turn.end_on_full_stop` is removed, because the new "
+            "rule ends on a question by design. That removal is being OBSERVED, "
+            "not assumed safe: under v9 with the ban, 14% of substantive "
+            "assistant turns ended on a question; under v6-v8 without it, "
+            "42-53%. If v10 climbs back toward 40% the ban was load-bearing and "
+            "should return as a rule the new one declares an exception to. "
+            "v10 keeps v9's delivery-unit contract, so it REQUIRES "
+            "`reasoning_effort: high` in config/models.yaml; at low effort "
+            "these rules measure worse than the baseline. Set v9 to A/B."
         ),
     )
     session_summary_prompt_label: str = Field(

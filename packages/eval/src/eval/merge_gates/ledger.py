@@ -11,8 +11,10 @@ here and an addition there: two diffs that must be read together to see nothing
 was lost.
 
 Lives at `merge_gates/` rather than inside `turn_decisions/` because both gates
-feed it. `main_agent/v9.md` is the only prompt carrying `policy_id` anchors
-today, so it is the only ledger; a second anchored family gets its own file, and
+feed it. `main_agent` is the only prompt family carrying `policy_id` anchors
+today, so it is the only ledger; the file is resolved from the DEFAULT label via
+`core.prompts.prompt_path(..., "current")` rather than named here, so a label
+bump moves it without an edit; a second anchored family gets its own file, and
 GitHub issue #536 moves both under a per-subject directory.
 
 Answers one question nothing else in this package can: **is every rule that had
@@ -40,6 +42,8 @@ from typing import Any
 
 import yaml
 
+from core.prompts import prompt_path
+
 from eval.merge_gates.run_effects.loader import (
     _DEFAULT_FIXTURES_DIR as _STEP_SEQUENCE_FIXTURES,
 )
@@ -47,14 +51,12 @@ from eval.merge_gates.turn_decisions.loader import _DEFAULT_FIXTURES_DIR
 
 LEDGER_PATH = Path(__file__).resolve().parent / "ledger.yaml"
 
-_PROMPT = (
-    Path(__file__).resolve().parents[4] / "core/src/core/prompts/main_agent/v9.md"
-).resolve()
+_PROMPT = prompt_path("main_agent", "current")
 
 _ANCHOR = re.compile(r"policy_id: ([a-z_.]+) -->(.*?)(?=<!--|$)", re.S)
 """Rule text runs from the anchor to the NEXT anchor, via lookahead.
 
-`v9.md` carries several anchors on one line in its prose paragraphs, and a
+The prompt carries several anchors on one line in its prose paragraphs, and a
 greedy capture consumes the next one — an early draft of this module reported 50
 rules where there are 58, and 23 guarded where there are 26. Both numbers were
 wrong and both looked plausible.
@@ -133,7 +135,7 @@ def render(prompt: Path | None = None, fixtures_dir: Path | None = None) -> str:
 # would read `probes: {{}}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# {len(rules)} rules anchored in main_agent/v9.md · {guarded} guarded \
+# {len(rules)} rules anchored in main_agent/{_PROMPT.name} · {guarded} guarded \
 · {len(rules) - guarded} not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and

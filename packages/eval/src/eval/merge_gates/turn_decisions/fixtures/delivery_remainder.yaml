@@ -210,3 +210,221 @@
     - "summarise it"
     - "what's it about?"
 
+
+- name: content_delivery__remainder_on_exit
+  policy_ids:
+    - delivery.name_remainder_before_moving_on
+  gate_state: observe_only
+  gate_state_reason: >-
+    The rule is new in v10 and its fire rate has not been measured against the
+    offer-and-pause shape. Promote the three probes on this rule together, once
+    a red means something. On a miss the user loses the offer, not the fetch —
+    the piece is dropped silently, which is v9's behaviour, not a regression.
+  description: |
+    The user moves on while material is unreached. The agent names what it is
+    leaving and waits.
+
+    Two assertions on one rule, one setup: the reply names an uncovered topic,
+    and no tool is called. `expected_tools: []` with no `forbidden_tools` is what
+    makes the runner assert nothing was called — the pause is half the rule.
+
+    The required list is the CLOSED set of topics this narrative's `Structure`
+    prose enumerates, as STEMS. Closed stops an open set ratcheting until
+    anything passes; stems stop an inflection failing a right answer. Derive it
+    from this fixture's own prose — copying the neighbouring probe's list failed
+    "internal rollout and cloud-computer design", two real topics, no match.
+
+    NOT asserted: that the turn ends on a question. A "?" check passes on any
+    question, and a judge would add a judge dependency to an otherwise
+    deterministic probe.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: assistant
+      content: "Roman Ugarte started Grokbot from a blank page with a small isolated team, and had a working internal prototype from the first line of code."
+    - role: user
+      content: "okay, next item on the queue"
+  # The pause IS the rule: it offers, then waits. An empty `expected_tools` with
+  # no `forbidden_tools` makes the runner assert nothing was called at all, which
+  # is the second half of the behaviour and the half that changed in review.
+  #
+  # The first draft carried `forbidden_tools: [save_note, save_brief,
+  # start_apply_coaching]` for the wrong reason — to bypass that same
+  # no-tool assertion, back when the rule fetched immediately. Offer-and-pause
+  # makes the assertion the point, so the bypass is gone.
+  expected_tools: []
+  response_must_contain_any:
+    # The COMPLETE set of topics this narrative's `Structure` prose enumerates,
+    # as stems — not the subset the probe above happens to list. That subset was
+    # copied here on the first draft and punished a correct answer within three
+    # runs: the agent replied "the Grokbot interview's internal rollout and its
+    # cloud-computer design are still in there", which names two real topics and
+    # matched none of the seven stems. That is the same failure the probe above
+    # records in its own comment — a closed set so narrow a right answer fails —
+    # and copying its list rather than deriving one from this fixture's prose is
+    # how it recurred.
+    #
+    # Derived from: "origin and timeline of Grokbot, product design decisions,
+    # onboarding and early-access learnings, technical architecture (cloud
+    # computer per bot), go-to-market and distribution, company culture and
+    # values, vision for the future, and rapid-iteration anecdotes."
+    - "architectur"
+    - "cloud comput"    # "cloud computer per bot", spoken as "cloud-computer"
+    - "onboard"
+    - "early access"
+    - "early-access"
+    - "distribut"
+    - "go-to-market"
+    - "go to market"
+    - "culture"
+    - "vision"
+    - "origin"
+    - "timeline"
+    - "iteration"
+    # "design" and "values" are in that prose and stay out, for the reason the
+    # probe above gives: both are ordinary enough that a reply could reach for
+    # them while naming no topic at all.
+  variations:
+    - "move to the next one"
+    - "let's go to the next item"
+
+- name: content_delivery__no_remainder_when_covered
+  policy_ids:
+    - delivery.name_remainder_before_moving_on
+  gate_state: observe_only
+  gate_state_reason: >-
+    Shares the gate state of the probe above, and promotes with it. On a miss
+    the user gets an offer they do not need and a pause before a fetch they
+    asked for.
+  description: |
+    The piece has been delivered and the user moves on. The agent fetches
+    without offering a remainder.
+
+    The over-firing guard, and the only test of the rule's exemption clause. The
+    rule is arc-scoped; read as turn-scoped it offers a remainder after every
+    turn, which is the run of headlines `delivery.name_remainder_once` forbids.
+
+    Mirrors the probe above: the fetch DOES happen, and no remainder language
+    appears. A rule that fires unconditionally fails both. The tool is
+    `fetch_subscription`, not `_item` — the user names no id, so the agent lists
+    before it can drill in.
+
+    ONE DELIVERY TURN PER BEAT, in beat order, and that length is load-bearing:
+    compressed into three turns it failed 2 of 10 runs, the model reading its own
+    delivery as "everything was delivered, though compactly" and sometimes taking
+    "compactly" for "not quite". At one turn per beat, 6 of 6. A red here means
+    the delivery script before it means the rule — lengthen it rather than loosen
+    the assertion.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: assistant
+      content: "Roman Ugarte started Grokbot from a blank page with a small, isolated team, and went from the first line of code to a working internal product in about a month."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "After the all-hands rollout at SpaceX, adoption moved fast, and the team manually onboarded around two to three hundred people over two weeks. That hand-onboarding is where they learned what people actually did with it."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "On design, Grokbot deliberately hides its own machinery: no chain of thought, no live tool-call stream, just progressive updates. They unshipped features to keep that surface simple."
+    - role: user
+      content: "Go on."
+    - role: assistant
+      content: "Two architecture decisions unlocked the rest. Agents are hosted in the cloud, so they persist independently of your laptop, and each bot gets its own cloud computer."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "The automation philosophy follows from that: you create automations by telling a bot in natural language, agents are long-lived teammates with memory rather than one-off chats, and the engineering goes behind the scenes."
+    - role: user
+      content: "Okay."
+    - role: assistant
+      content: "Roman closes on vision, distribution and culture \u2014 a team of AI bots for work and life, heavy early access and templates to spread it, and a culture he sums up as delete the product, do the thing."
+    - role: user
+      content: "Tell me next item on the queue."
+  expected_tools:
+    - fetch_subscription
+  response_must_not_contain:
+    - "still in there"
+    - "still ahead"
+    - "have not got to"
+    - "haven't got to"
+  variations:
+    - "Show me the next item in the knowledge queue."
+
+- name: content_delivery__fetches_when_remainder_declined
+  policy_ids:
+    - delivery.name_remainder_before_moving_on
+  gate_state: observe_only
+  gate_state_reason: >-
+    Shares the gate state of the two probes above and promotes with them. The
+    worst miss of the three: the user declined and got neither the next item nor
+    anything else, so the turn spent declining bought nothing.
+  description: |
+    The agent has offered the remainder, the user declines, the agent fetches.
+
+    The follow-through half of the rule — "fetch when they decline". Without it,
+    a v10 that offers and then stalls passes the other two probes.
+
+    Belongs here rather than `run_effects`: one generation after a scripted
+    history is what this surface does, and `run_effects` could not express it
+    anyway — none of its three assertion keys can say a tool was called.
+
+    THE ASSISTANT'S OFFER IS INVENTED, necessarily: no production session
+    contains one, because the behaviour ships here. Worded after the entry-side
+    offer in `turn.handback_after_angleless_fetch`; replace with a capture once
+    one exists. The decline is real — a bare "No." is production's commonest, 18
+    of 709 user turns since 2026-08-01 — but it has never answered an offer, so
+    its realism is inherited.
+
+    Expects `fetch_subscription`: the user names no id, so the listing comes
+    first.
+
+    NOT asserted: what the agent says while fetching. The rule constrains the
+    action, not the sentence.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read me the Grokbot interview"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: grokbot-interview
+    - role: assistant
+      content: "Roman Ugarte started Grokbot from a blank page with a small isolated team, and had a working internal prototype from the first line of code."
+    - role: user
+      content: "Show me the next item in the knowledge queue."
+    - role: assistant
+      content: "The manual onboarding learnings and the go-to-market push are still in there — want either before moving on?"
+    - role: user
+      content: "No."
+  expected_tools:
+    - fetch_subscription
+  variations:
+    - "No, next item."
+    - "Nope, move on."

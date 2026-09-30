@@ -43,23 +43,21 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**31 probe definitions across 9 fixture files → 78 executed cases** (a
+**34 probe definitions across 9 fixture files → 86 executed cases** (a
 probe's `variations:` list expands to one case per alternate phrasing). Nothing
-is quarantined and nothing runs at a non-default `gate_state`, so every case is
-live and gating.
+is quarantined. Three probes (8 cases) — the `delivery_remainder.yaml` trio
+added for `delivery.name_remainder_before_moving_on` — run at
+`gate_state: observe_only`, the first in this corpus to declare a non-default
+`gate_state`: they run and report but a failure does not fail the gate. Every
+other case is live and gating.
 
-Counted 2026-09-11, after the Slice C consolidation folded four files away, the
-Slice D review cut `v4_rule_regression.yaml` to one probe under a new name, and
-the Slice F review merged the two recall probes and deleted `reach_mode.yaml` —
-`extraction_usage`, `grounding_gap_naming`, `summary_silence` and
-`write_gate_safety` — and turned probes that differed only by which article they
-read into cases of one probe. **Do not trust these numbers — re-derive them.** They were
-last correct on 2026-08-24 and had drifted by two probes and a file before
-anyone noticed, because the snippet printed here to re-derive them had itself
-stopped working: it indexes each probe as a dict (`p['name']`), and probes
-became pydantic `Probe` objects when the loader gained a schema. It raised
-`TypeError` rather than a wrong count, so the check was silently unavailable
-for as long as the numbers were wrong. Fixed version:
+Counted 2026-09-30. **Do not trust these numbers — re-derive them.** They have
+drifted by two probes and a file before anyone noticed, because the snippet
+printed here to re-derive them had itself stopped working: it indexed each probe
+as a dict (`p['name']`), and probes became pydantic `Probe` objects when the
+loader gained a schema. It raised `TypeError` rather than a wrong count, so the
+check was silently unavailable for as long as the numbers were wrong. Fixed
+version:
 
 ```bash
 uv run python -c "
@@ -67,8 +65,10 @@ from eval.merge_gates.turn_decisions.loader import load_probes
 ps = load_probes(); base = lambda n: n.split('::')[0]
 names = {base(p.name) for p in ps}
 qcases = [p for p in ps if p.quarantine]
+gcases = [p for p in ps if p.gate_state != 'hard']
 print(f'{len(names)} probes, {len(ps)} cases, '
       f'{len({base(p.name) for p in qcases})} quarantined ({len(qcases)} cases), '
+      f'{len({base(p.name) for p in gcases})} non-hard gate_state ({len(gcases)} cases), '
       f'{len(ps) - len(qcases)} live')
 "
 ```
@@ -117,6 +117,7 @@ is often asserted from more than one fixture:
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
 | **Voice style** (no markdown in a spoken reply) | 1 | `voice_style` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 1 | `shape_words` | live |
+| **Remainder on exit** (moving on with the piece part-delivered names what is left and waits; moving on once it's covered fetches straight away with no offer; a declined offer still fetches) | 3 | `delivery_remainder` | `observe_only` |
 
 ### Quarantined probes and why
 
@@ -139,7 +140,7 @@ turn_decisions/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
 │   ├── apply_routing.yaml             ← 2 probes: the coaching door opens on an explicit apply-ask, and stays shut on a comprehension question about the user's own work
-│   ├── delivery_remainder.yaml        ← 3 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, and the remainder named when asked if that was everything
+│   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
@@ -224,7 +225,7 @@ reserved for `session_scores` checks only.
 ```yaml
 - name: descriptive_slug
   policy_ids: [routing.subscription_by_name]     # required — the v9 rules this probe guards,
-                                            # by the `policy_id` anchors in main_agent/v9.md;
+                                            # by the `policy_id` anchors in the active main_agent label;
                                             # an id the prompt does not carry is a parse error
   description: "Short human-readable purpose"
   turns:
@@ -441,9 +442,9 @@ threshold, or be re-measured on the current stack.
 
 ## The ledger — which rule each probe guards
 
-`ledger.yaml` maps every rule anchored in `main_agent/v9.md` to the probes
+`ledger.yaml` maps every rule anchored in the active `main_agent` label to the probes
 guarding it and the fixture file each lives in. A rule with `probes: {}` has no
-probe — a line you can read rather than a number to compute. **58 rules, 27
+probe — a line you can read rather than a number to compute. **58 rules, 28
 guarded.**
 
 ```bash
