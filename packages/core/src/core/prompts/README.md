@@ -132,11 +132,21 @@ it is design notes.
 ## Loader API
 
 ```python
-from core.prompts import get_prompt
+from core.prompts import get_prompt, prompt_path
 
 body = get_prompt("main_agent", "v1")          # explicit label
 body = get_prompt("main_agent", "current")     # resolves via Settings
+path = prompt_path("main_agent", "current")    # the raw file, "current" resolved, no read
 ```
+
+`prompt_path(family, label)` returns the `Path` backing `(family, label)` —
+for a caller that needs the RAW file rather than the model-facing body, because
+`get_prompt` strips HTML comments and would take `<!-- policy_id: ... -->`
+anchors with them. `eval.merge_gates.ledger` and the policy-id wiring test both
+read those anchors and both hardcoded a filename before this existed, so a
+label bump desynchronised them from the default silently. It does not check
+existence — a caller wanting the body should use `get_prompt`, which validates
+against `discover_labels`.
 
 `label="current"` resolves at call time via a per-family mapping in
 `loader.py` — handy for eval CLIs A/B-ing against whatever production

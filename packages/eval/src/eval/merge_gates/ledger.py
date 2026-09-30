@@ -56,7 +56,7 @@ _PROMPT = prompt_path("main_agent", "current")
 _ANCHOR = re.compile(r"policy_id: ([a-z_.]+) -->(.*?)(?=<!--|$)", re.S)
 """Rule text runs from the anchor to the NEXT anchor, via lookahead.
 
-`v9.md` carries several anchors on one line in its prose paragraphs, and a
+The prompt carries several anchors on one line in its prose paragraphs, and a
 greedy capture consumes the next one — an early draft of this module reported 50
 rules where there are 58, and 23 guarded where there are 26. Both numbers were
 wrong and both looked plausible.
@@ -135,7 +135,7 @@ def render(prompt: Path | None = None, fixtures_dir: Path | None = None) -> str:
 # would read `probes: {{}}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# {len(rules)} rules anchored in main_agent/v9.md · {guarded} guarded \
+# {len(rules)} rules anchored in main_agent/{_PROMPT.name} · {guarded} guarded \
 · {len(rules) - guarded} not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and

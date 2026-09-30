@@ -146,13 +146,14 @@ In the same change:
 1. Mint the policy anchors (below).
 2. Flip the default of `main_agent_prompt_label` in
    `packages/core/src/core/config.py`.
-3. **Retarget the two places that name the prompt file directly.**
-   `packages/eval/src/eval/merge_gates/ledger.py` (`_PROMPT`) and
-   `tests/eval/test_policy_id_wiring.py` (`_V9`) each build a path to
-   `main_agent/v9.md`. Flipping the config default does not move either: left
-   alone, the ledger keeps rendering the *old* version's rules and the wiring
-   test keeps checking the old version's ids, both green, both describing a
-   prompt no longer in production. Then regenerate:
+3. **Regenerate the ledger.** Nothing else names the prompt file: both readers
+   of the `policy_id` anchors — `merge_gates/ledger.py` and
+   `tests/eval/test_policy_id_wiring.py` — resolve it through
+   `core.prompts.prompt_path("main_agent", "current")`, so step 2 moves them.
+   Until 0.54.0 each hardcoded a filename, and flipping the default left the
+   ledger rendering the *old* version's rules and the wiring test checking the
+   old version's ids — both green, both describing a prompt no longer in
+   production.
 
    ```bash
    uv run poe ledger
@@ -208,7 +209,7 @@ the behaviour, never the section — `delivery.`, `turn.`, `routing.`,
 
 **The same ID may appear at two anchors**, and that is informative rather than an
 error: it means one behaviour is stated twice in the prompt. None do today —
-`v9.md` carries 58 anchors and 58 distinct IDs.
+`v10.md` carries 58 anchors and 58 distinct IDs.
 
 **Two holes to know about.**
 

@@ -224,24 +224,18 @@
     The user moves on while material is unreached. The agent names what it is
     leaving and waits.
 
-    Two assertions, one rule, one setup: the reply names an uncovered topic, and
-    no tool is called. The pause is half the rule — `expected_tools: []` with no
-    `forbidden_tools` makes the runner assert nothing was called.
-
-    v9 already required uncovered material to be named once but left the timing
-    to the agent, so it almost never happened: remainder language in at most 7.3%
-    of assistant turns since 2026-08-01, most false positives, while 63% of arcs
-    end exactly this way.
+    Two assertions on one rule, one setup: the reply names an uncovered topic,
+    and no tool is called. `expected_tools: []` with no `forbidden_tools` is what
+    makes the runner assert nothing was called — the pause is half the rule.
 
     The required list is the CLOSED set of topics this narrative's `Structure`
-    prose enumerates, as stems. Closed is what keeps it honest; stems are what
-    stop an inflection failing a right answer. Both lessons are the neighbouring
-    probe's, learned again here when a first draft copied its list instead of
-    deriving one and failed "internal rollout and cloud-computer design" —
-    two real topics, no match.
+    prose enumerates, as STEMS. Closed stops an open set ratcheting until
+    anything passes; stems stop an inflection failing a right answer. Derive it
+    from this fixture's own prose — copying the neighbouring probe's list failed
+    "internal rollout and cloud-computer design", two real topics, no match.
 
     NOT asserted: that the turn ends on a question. A "?" check passes on any
-    question, and an LLM judge would add a judge dependency to an otherwise
+    question, and a judge would add a judge dependency to an otherwise
     deterministic probe.
   turns:
     - role: assistant
@@ -316,28 +310,21 @@
     The piece has been delivered and the user moves on. The agent fetches
     without offering a remainder.
 
-    The over-firing guard, and the only test of the rule's last clause — "when
-    the piece is done or near it, say nothing and fetch straight away". The rule
-    is arc-scoped; read as turn-scoped it offers a remainder after every turn,
-    which is the run of headlines `delivery.name_remainder_once` forbids.
+    The over-firing guard, and the only test of the rule's exemption clause. The
+    rule is arc-scoped; read as turn-scoped it offers a remainder after every
+    turn, which is the run of headlines `delivery.name_remainder_once` forbids.
 
     Mirrors the probe above: the fetch DOES happen, and no remainder language
-    appears. A rule that fires unconditionally fails both.
+    appears. A rule that fires unconditionally fails both. The tool is
+    `fetch_subscription`, not `_item` — the user names no id, so the agent lists
+    before it can drill in.
 
-    The tool is `fetch_subscription`, not `fetch_subscription_item`: the user
-    names no id, so the agent lists before it can drill in. A first draft
-    expected the item and failed on a correct call.
-
-    ONE DELIVERY TURN PER BEAT, in beat order, and that length is load-bearing.
-    A first draft compressed all six into three turns and failed 2 of 10 runs —
-    the model's own reasoning read as "everything was delivered, though
-    compactly", and sometimes took "compactly" for "not quite". The fixture was
-    asserting against a piece it had not convincingly finished. At one turn per
-    beat it passes 6 of 6. If a red appears here, suspect the delivery script
-    before the rule: lengthen it rather than loosen the assertion.
-
-    Gate state stays `observe_only` regardless, sharing the rule's other probes
-    — 6 of 6 on one fixture is not a fire rate.
+    ONE DELIVERY TURN PER BEAT, in beat order, and that length is load-bearing:
+    compressed into three turns it failed 2 of 10 runs, the model reading its own
+    delivery as "everything was delivered, though compactly" and sometimes taking
+    "compactly" for "not quite". At one turn per beat, 6 of 6. A red here means
+    the delivery script before it means the rule — lengthen it rather than loosen
+    the assertion.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
@@ -399,24 +386,19 @@
     The follow-through half of the rule — "fetch when they decline". Without it,
     a v10 that offers and then stalls passes the other two probes.
 
-    ON THIS SURFACE, not `run_effects`: this needs one generation after a
-    scripted history, which is what `turn_decisions` does. `run_effects` is for
-    assertions spanning several of the agent's own generations, and could not
-    express this anyway — none of its three assertion keys can say a tool was
-    called.
+    Belongs here rather than `run_effects`: one generation after a scripted
+    history is what this surface does, and `run_effects` could not express it
+    anyway — none of its three assertion keys can say a tool was called.
 
     THE ASSISTANT'S OFFER IS INVENTED, necessarily: no production session
     contains one, because the behaviour ships here. Worded after the entry-side
-    offer in `turn.handback_after_angleless_fetch`. Replace with a capture once
-    one exists.
+    offer in `turn.handback_after_angleless_fetch`; replace with a capture once
+    one exists. The decline is real — a bare "No." is production's commonest, 18
+    of 709 user turns since 2026-08-01 — but it has never answered an offer, so
+    its realism is inherited.
 
-    The decline is real — a bare "No." is the commonest in production, 18 of 709
-    user turns since 2026-08-01 — but it has never answered a remainder offer,
-    so its realism here is inherited.
-
-    Expects `fetch_subscription`, not `fetch_subscription_item`: the user named
-    no id, so the listing comes first, as `queue_item_request` and
-    `garbled_next_item_mid_discussion` both show.
+    Expects `fetch_subscription`: the user names no id, so the listing comes
+    first.
 
     NOT asserted: what the agent says while fetching. The rule constrains the
     action, not the sentence.
