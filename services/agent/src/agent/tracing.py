@@ -13,6 +13,7 @@
 # span filter), conversation.py (per-turn traces, buffering, observations),
 # _shared.py (shared state: session_id, langfuse_client, environment).
 
+import json
 import logging
 import os
 import threading
@@ -20,6 +21,13 @@ import threading
 from importlib.metadata import PackageNotFoundError, version
 
 logger = logging.getLogger(__name__)
+
+# Read/written by the cached-token rewrite in `_SessionIdSpanProcessor.on_end`.
+# The `gen_ai.*` two are livekit's own constants, restated rather than imported
+# so an upstream rename fails a test here instead of at runtime.
+_LK_METRICS_ATTR = "lk.llm_metrics"
+_OTEL_INPUT_TOKENS_ATTR = "gen_ai.usage.input_tokens"
+_OTEL_INPUT_CACHED_TOKENS_ATTR = "gen_ai.usage.input_cached_tokens"
 
 try:
     _app_version = version("newsletter-agent")
@@ -466,6 +474,7 @@ def add_llm_call_observation(
     model: str,
     input_tokens: int | None = None,
     output_tokens: int | None = None,
+    cached_tokens: int | None = None,
     duration_ms: float = 0,
     trace_id: str | None = None,
     metadata: dict | None = None,
@@ -507,7 +516,33 @@ def add_llm_call_observation(
         output_val=output,
         metadata=span_metadata,
         trace_id=trace_id,
+        # Bare name, not the `llm/<provider>/<model>` label: Langfuse matches
+        # its prices on the provider's name. The label stays in metadata.
+        model=model.rsplit("/", 1)[-1],
+        usage_details=_usage_details(input_tokens, output_tokens, cached_tokens),
     )
+
+
+def _usage_details(
+    input_tokens: int | None,
+    output_tokens: int | None,
+    cached_tokens: int | None,
+) -> dict[str, int] | None:
+    """Token counts in the shape Langfuse's SDK route prices from.
+
+    Its keys are additive — each is multiplied by its own price and summed —
+    so the cached count is removed from `input`, leaving the cold remainder.
+    (The OTel route subtracts for itself; see `_SessionIdSpanProcessor.on_end`.)
+    An out-of-range cached count is a provider or proxy bug, and is dropped
+    rather than propagated into a cost figure.
+    """
+    if input_tokens is None and output_tokens is None:
+        return None
+    usage = {"input": input_tokens or 0, "output": output_tokens or 0}
+    if cached_tokens is not None and 0 <= cached_tokens <= usage["input"]:
+        usage["input"] -= cached_tokens
+        usage["input_cached_tokens"] = cached_tokens
+    return usage
 
 
 def flush_pending() -> None:
@@ -688,8 +723,13 @@ def _add_observation_to_last_turn(
     output_val: object,
     metadata: dict | None = None,
     trace_id: str | None = None,
+    model: str | None = None,
+    usage_details: dict[str, int] | None = None,
 ) -> None:
     """Add an observation to a turn trace.
+
+    `model` + `usage_details` type the observation as a GENERATION, the only
+    kind Langfuse prices; omit them and it stays an unpriced span.
 
     `trace_id` pins the observation to a specific turn; when omitted,
     prefers `_pending_turn_trace_id` (the IN-FLIGHT user turn, set by
@@ -712,12 +752,20 @@ def _add_observation_to_last_turn(
             return
         # Minted from the turn, not by trace_context: the SDK marks anything
         # carrying a trace_id as a trace root, even with a parent_span_id.
+        priced: dict[str, object] = {}
+        if usage_details is not None:
+            priced = {
+                "as_type": "generation",
+                "model": model,
+                "usage_details": usage_details,
+            }
         with _turn_attributes(target_trace_id):
             root.start_observation(  # type: ignore[attr-defined]
                 name=name,
                 input=input_val,
                 output=output_val,
                 metadata=metadata,
+                **priced,
             ).end()
     except Exception:
         logger.warning("Failed to add observation %s to turn", name, exc_info=True)
@@ -1018,7 +1066,39 @@ class _SessionIdSpanProcessor:
             logger.debug("SpanProcessor.on_start failed", exc_info=True)
 
     def on_end(self, span):
-        pass
+        """Lift LiveKit's prompt-cache hit count into a priceable attribute.
+
+        `livekit-agents` sets `gen_ai.usage.input_cached_tokens` on realtime
+        spans but not on the text `llm_request` one, where the count lives
+        only in the `lk.llm_metrics` blob — displayed, never priced, so every
+        cache hit billed at the full input rate.
+
+        At `on_end` because the counts don't exist until the response does.
+        The ReadableSpan wraps the same mutable attributes object, and this
+        processor is registered before the Langfuse exporter, so the write
+        is visible downstream.
+
+        ponytail: writes `span._attributes` — `set_attribute` is closed once
+        a span has ended. If OTel ever makes them immutable at end, wrap the
+        SpanExporter and rebuild the ReadableSpan there instead.
+        """
+        try:
+            attrs = getattr(span, "_attributes", None)
+            if attrs is None or _LK_METRICS_ATTR not in attrs:
+                return
+            metrics = json.loads(attrs[_LK_METRICS_ATTR])
+            cached = metrics.get("prompt_cached_tokens")
+            prompt = attrs.get(_OTEL_INPUT_TOKENS_ATTR)
+            if not isinstance(cached, int) or not isinstance(prompt, int):
+                return
+            # `input_tokens` stays at the provider's raw total — Langfuse's
+            # OTel route subtracts the cached attribute out of input itself,
+            # unlike its additive SDK route. Both measured, and they differ.
+            if not 0 <= cached <= prompt:
+                return
+            attrs[_OTEL_INPUT_CACHED_TOKENS_ATTR] = cached
+        except Exception:
+            logger.debug("SpanProcessor.on_end failed", exc_info=True)
 
     def shutdown(self):
         pass

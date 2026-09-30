@@ -35,6 +35,7 @@ class ObservationSink(Protocol):
         model: str,
         input_tokens: int | None,
         output_tokens: int | None,
+        cached_tokens: int | None,
         duration_ms: float,
         trace_id: str | None,
         metadata: dict[str, Any] | None,

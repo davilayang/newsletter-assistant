@@ -1359,3 +1359,176 @@ class TestEvalTraceName:
         or empty name there would mislabel whatever span fires."""
         processor = tracing._SessionIdSpanProcessor(lambda: "run-1", lambda: None)
         assert "langfuse.trace.name" not in self._stamped(processor)
+
+
+class TestLLMCallObservationUsage:
+    """`add_llm_call_observation` has to emit something Langfuse can PRICE.
+
+    Cost comes from `usage_details`, and only on observations typed as
+    generations; a plain span carrying counts in metadata costs zero, which
+    is what every sub-agent call (`ask_about_content`, session summary,
+    articulation coach) was worth in the cost figures.
+
+    These keys are ADDITIVE — measured live, `{input: 1000,
+    input_cached_tokens: 400}` on a $0.20/1M model billed 1000 x 2e-7 PLUS
+    400 x 2e-8, not 600 + 400 — so the cached count is subtracted out of
+    `input` first, or a warm call prices higher than the same call cold.
+    """
+
+    def _last_child_kwargs(self, mock_client: MagicMock) -> dict:
+        kwargs, _span, _parent = mock_client.created_spans[-1]
+        return kwargs
+
+    def test_observation_is_a_priceable_generation(self, _setup_tracing):
+        tracing.emit_turn_trace(role="user", content="what does it say?")
+        tracing.add_llm_call_observation(
+            name="llm:ask_about_content",
+            instruction="Answer from the source.",
+            content="[1] the source",
+            output="the answer",
+            model="openai/gpt-5.6-luna",
+            input_tokens=5484,
+            output_tokens=167,
+            duration_ms=2915.0,
+        )
+
+        kwargs = self._last_child_kwargs(_setup_tracing)
+        assert kwargs["as_type"] == "generation"
+        assert kwargs["usage_details"] == {"input": 5484, "output": 167}
+
+    def test_the_model_is_named_the_way_langfuse_prices_it(self, _setup_tracing):
+        """`core.llm`'s `llm/<provider>/<model>` label matches no model
+        definition — measured end to end, such an observation came back with
+        `internal_model_id: ""` and empty `cost_details`: correct usage,
+        priced at nothing. Langfuse matches on the bare name, which is what
+        the LiveKit span already sends.
+
+        The label stays in metadata — it is the only record of WHICH backend
+        answered, and a fallback is invisible without it.
+        """
+        tracing.emit_turn_trace(role="user", content="what does it say?")
+        tracing.add_llm_call_observation(
+            name="llm:ask_about_content",
+            instruction="Answer from the source.",
+            content="[1] the source",
+            output="the answer",
+            model="llm/openai/gpt-5.6-luna",
+            input_tokens=5484,
+            output_tokens=167,
+            duration_ms=2915.0,
+        )
+
+        kwargs = self._last_child_kwargs(_setup_tracing)
+        assert kwargs["model"] == "gpt-5.6-luna"
+        assert kwargs["metadata"]["model"] == "llm/openai/gpt-5.6-luna"
+
+    def test_cached_tokens_are_subtracted_out_of_input(self, _setup_tracing):
+        tracing.emit_turn_trace(role="user", content="what does it say?")
+        tracing.add_llm_call_observation(
+            name="llm:ask_about_content",
+            instruction="Answer from the source.",
+            content="[1] the source",
+            output="the answer",
+            model="openai/gpt-5.6-luna",
+            input_tokens=5484,
+            output_tokens=167,
+            cached_tokens=5457,
+            duration_ms=2915.0,
+        )
+
+        assert self._last_child_kwargs(_setup_tracing)["usage_details"] == {
+            "input": 27,
+            "input_cached_tokens": 5457,
+            "output": 167,
+        }
+
+
+class TestLiveKitCachedTokenRewrite:
+    """LiveKit's `llm_request` span emits input/output counts only; the
+    prompt-cache hit count it already has survives solely in the
+    `lk.llm_metrics` blob, which Langfuse never prices from. Every voice turn
+    and offline probe billed at the full input rate — 68.7% of one gate run's
+    input was cache hits, a ~2x overstatement.
+
+    The processor lifts that count onto the span and leaves `input_tokens`
+    ALONE, at the provider's raw total: measured live, Langfuse's OTel route
+    subtracts the cached attribute out of input itself, so a pre-subtracted
+    `input: 3` came back as `0`. That is the opposite of its SDK
+    `usage_details` route, where the same keys are additive. Two routes, two
+    conventions, each measured rather than assumed.
+    """
+
+    def _ended(self, attributes: dict) -> dict:
+        span = MagicMock()
+        span.instrumentation_scope.name = _LIVEKIT_SCOPE
+        span.name = "llm_request"
+        span._attributes = dict(attributes)
+        span.attributes = span._attributes
+        tracing._SessionIdSpanProcessor().on_end(span)
+        return span._attributes
+
+    def test_cached_count_is_lifted_out_of_the_metrics_blob(self):
+        attrs = self._ended(
+            {
+                "gen_ai.usage.input_tokens": 5484,
+                "gen_ai.usage.output_tokens": 167,
+                "lk.llm_metrics": '{"prompt_tokens": 5484, '
+                '"prompt_cached_tokens": 5457, "completion_tokens": 167}',
+            }
+        )
+        assert attrs["gen_ai.usage.input_cached_tokens"] == 5457
+        assert attrs["gen_ai.usage.input_tokens"] == 5484
+
+    def test_a_cold_call_is_left_alone(self):
+        """`prompt_cached_tokens: 0` is a real miss, not missing data — the
+        key is still written so a dashboard can tell 0% from no-signal."""
+        attrs = self._ended(
+            {
+                "gen_ai.usage.input_tokens": 900,
+                "lk.llm_metrics": '{"prompt_tokens": 900, '
+                '"prompt_cached_tokens": 0}',
+            }
+        )
+        assert attrs["gen_ai.usage.input_cached_tokens"] == 0
+        assert attrs["gen_ai.usage.input_tokens"] == 900
+
+    def test_a_span_without_metrics_is_untouched(self):
+        attrs = self._ended({"gen_ai.usage.input_tokens": 900})
+        assert attrs == {"gen_ai.usage.input_tokens": 900}
+
+    def test_malformed_metrics_never_raise(self):
+        """on_end runs inside the export path — a parse failure here must not
+        take down the span, let alone the turn."""
+        attrs = self._ended(
+            {"gen_ai.usage.input_tokens": 900, "lk.llm_metrics": "not json"}
+        )
+        assert attrs["gen_ai.usage.input_tokens"] == 900
+        assert "gen_ai.usage.input_cached_tokens" not in attrs
+
+    def test_attribute_names_still_match_livekits_own_constants(self):
+        """The rewrite keys off attribute names livekit writes. Restating them
+        locally keeps the import graph flat but would silently no-op if
+        upstream renamed them — this is the alarm."""
+        from livekit.agents.telemetry import trace_types
+
+        assert tracing._LK_METRICS_ATTR == trace_types.ATTR_LLM_METRICS
+        assert (
+            tracing._OTEL_INPUT_TOKENS_ATTR
+            == trace_types.ATTR_GEN_AI_USAGE_INPUT_TOKENS
+        )
+        assert (
+            tracing._OTEL_INPUT_CACHED_TOKENS_ATTR
+            == trace_types.ATTR_GEN_AI_USAGE_INPUT_CACHED_TOKENS
+        )
+
+    def test_an_out_of_range_cached_count_is_ignored(self):
+        """A cached count above the input total is a provider or proxy bug;
+        honouring it would bill more cached tokens than were ever sent."""
+        attrs = self._ended(
+            {
+                "gen_ai.usage.input_tokens": 100,
+                "lk.llm_metrics": '{"prompt_cached_tokens": 4000}',
+            }
+        )
+        assert attrs["gen_ai.usage.input_tokens"] == 100
+        assert "gen_ai.usage.input_cached_tokens" not in attrs

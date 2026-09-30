@@ -29,6 +29,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.53.1] — 2026-09-28
+
+### Changed
+
+- **Langfuse cost is real spend now, not a ~2x upper bound.** LiveKit's `llm_request` span carried no cached-token split, so every prompt-cache hit billed at the full input rate — 68.7% of one gate run's input tokens. A 99.9%-warm probe went from $0.0011904 to $0.00020382. (issue #562; `agent.tracing._SessionIdSpanProcessor.on_end`)
+
+- **Sub-agent LLM calls show up in Langfuse cost at all.** `ask_about_content`, the session summariser and the articulation coach were plain spans carrying token counts in metadata, which Langfuse prices at zero; they are now generations sending the bare model name its price lookup matches on. (`agent.tracing.add_llm_call_observation`, `core.llm.invoke`)
+
+---
+
 ## [0.53.0] — 2026-09-14
 
 ### Added
