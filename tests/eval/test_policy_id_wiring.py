@@ -17,16 +17,13 @@ Two failures it exists to catch, both seen in this corpus:
 
 import re
 
-from pathlib import Path
-
+from core.prompts import prompt_path
 from eval.merge_gates.turn_decisions.loader import load_probes
 
-# Tracks the DEFAULT prompt label, not a frozen one: a probe guards the rules the
-# agent actually runs, so a label bump moves this path with it.
-_PROMPT = (
-    Path(__file__).resolve().parents[1]
-    / "../packages/core/src/core/prompts/main_agent/v10.md"
-).resolve()
+# Resolved from the DEFAULT label, never named here: a probe guards the rules the
+# agent actually runs, and a hardcoded filename silently desynchronises from the
+# default the moment the label is bumped.
+_PROMPT = prompt_path("main_agent", "current")
 
 
 def _anchored_ids() -> set[str]:

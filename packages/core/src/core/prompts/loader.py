@@ -96,6 +96,23 @@ def get_prompt(family: str, label: str) -> str:
     )
 
 
+def prompt_path(family: str, label: str) -> Path:
+    """The file backing `(family, label)`, with `label="current"` resolved.
+
+    For readers that need the RAW file rather than the model-facing body:
+    `get_prompt` strips HTML comments, which would take the
+    `<!-- policy_id: ... -->` anchors with them. The eval ledger and the
+    policy-id wiring test both read those anchors, and both hardcoded a
+    filename until a label bump silently desynchronised them from the
+    default — the ledger reported a live rule as unguarded and the test
+    failed outright. One resolver, so a bump moves every reader at once.
+
+    Does not check existence: a caller wanting the body should use
+    `get_prompt`, which validates against `discover_labels`.
+    """
+    return _PROMPTS_DIR / family / f"{_resolve_label(family, label)}.md"
+
+
 def discover_labels(family: str) -> tuple[str, ...]:
     """All real `<label>.md` files in this family, sorted lexicographically.
 

@@ -16,6 +16,7 @@ from .loader import (
     PROMPT_LABELS,
     discover_labels,
     get_prompt,
+    prompt_path,
     strip_design_notes,
 )
 
@@ -28,6 +29,7 @@ __all__ = [
     "compose_topic_card_message",
     "discover_labels",
     "get_prompt",
+    "prompt_path",
     "select_response_policy",
     "strip_design_notes",
 ]
