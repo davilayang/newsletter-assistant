@@ -52,9 +52,17 @@ def query(sql: str, **params: str) -> list[dict[str, Any]]:
     qs = urllib.parse.urlencode({"sql": sql, "_shape": "array", **params})
     try:
         with urllib.request.urlopen(f"{DATASETTE}?{qs}", timeout=30) as r:
-            return json.load(r)
+            data = json.load(r)
     except (urllib.error.URLError, TimeoutError) as exc:
-        sys.exit(f"Datasette unreachable ({exc}) — is Tailscale up? Not mocking prod.")
+        print(
+            f"Datasette unreachable ({exc}) — is Tailscale up? Not mocking prod.",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    if isinstance(data, dict):  # Datasette's error payload: {"ok": false, "error": ...}
+        print(f"Datasette error: {data.get('error', data)}", file=sys.stderr)
+        sys.exit(2)
+    return data
 
 
 def fetch_session(session: str) -> tuple[Events, ToolCalls]:

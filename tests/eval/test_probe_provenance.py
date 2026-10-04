@@ -124,3 +124,27 @@ def test_loader_rejects_bad_tag_and_length_mismatch():
         _probe("x", {"base": "L9 nonsense"})
     with pytest.raises(ValueError):
         _probe("x", {"base": "L0 synthetic", "variations": ["L0 synthetic"]})
+
+
+def test_unreachable_datasette_exits_2_not_1(monkeypatch):
+    monkeypatch.setattr(cpp, "DATASETTE", "https://nonexistent.invalid/x.json")
+    with pytest.raises(SystemExit) as exc:
+        cpp.query("select 1")
+    assert exc.value.code == 2
+
+
+def test_datasette_error_payload_exits_2(monkeypatch):
+    class R:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, *a):
+            return b'{"ok": false, "error": "no such table"}'
+
+    monkeypatch.setattr(cpp.urllib.request, "urlopen", lambda *a, **k: R())
+    with pytest.raises(SystemExit) as exc:
+        cpp.query("select 1")
+    assert exc.value.code == 2
