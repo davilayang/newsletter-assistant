@@ -8,6 +8,7 @@ These probes gate merges, so parsing either yields a valid probe or raises. A
 misspelled key or a wrong type must not read as "no constraint requested".
 """
 
+import re
 import warnings
 
 from pathlib import Path
@@ -132,6 +133,31 @@ class JudgeSpec(BaseModel):
         return data
 
 
+PROVENANCE_TAG = re.compile(r"^L(?:0 synthetic|[1-4] prod:([^:\s]+):(\d+(?:,\d+)*))$")
+"""``L0 synthetic`` or ``L<1-4> prod:<session_id>:<seq>[,<seq>...]`` — the level
+a case claims against recorded production, and the prod user turns it cites."""
+
+
+class Provenance(BaseModel):
+    """What a probe claims about how closely each case follows production.
+
+    Not read at run time: ``scripts/check_probe_provenance.py`` checks the claim
+    against prod, so the offline suite stays offline.
+    """
+
+    model_config = _STRICT
+
+    base: str
+    variations: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_tags(self) -> "Provenance":
+        for tag in [self.base, *self.variations]:
+            if not PROVENANCE_TAG.match(tag):
+                raise ValueError(f"provenance tag {tag!r} is not a valid tag")
+        return self
+
+
 class Probe(BaseModel):
     """One scripted conversation plus the assertions made about its next turn."""
 
@@ -162,6 +188,7 @@ class Probe(BaseModel):
     # --- the scripted input ---
     turns: list[Turn]
     variations: list[str] = Field(default_factory=list)
+    provenance: Provenance | None = None
 
     # --- tool assertions ---
     # Empty `expected_tools` asserts "no tool call" — but only when
@@ -209,6 +236,16 @@ class Probe(BaseModel):
     nothing recorded that its justification had expired, because nothing made it
     write one down. A state that takes a probe off the default run needs the
     discipline of the one that removes it entirely."""
+
+    @model_validator(mode="after")
+    def _check_provenance_length(self) -> "Probe":
+        if self.provenance and len(self.provenance.variations) != len(self.variations):
+            raise ValueError(
+                f"probe {self.name!r}: provenance.variations has "
+                f"{len(self.provenance.variations)} tags for "
+                f"{len(self.variations)} variations"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_quarantine_reason(self) -> "Probe":
