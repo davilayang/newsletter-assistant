@@ -1,9 +1,9 @@
 # tools/coaching.py
 # start_apply_coaching — the single door into the apply-coaching AgentTask.
-# The docstring is the D1c variant from the 2026-07-08 fire-rate matrix
-# (12–13/13 on explicit apply-verb sentences with the paired main-prompt
-# line, FP 0/40); its trigger verbs and the one blunt negative are
-# load-bearing — don't reword casually.
+# Entry is by explicit request only (issue #571): the door opens when the user
+# asks to be coached or questioned on applying the content, never on a request
+# for an answer about their own work. No fire-rate measurement exists for this
+# wording; the apply_routing turn_decisions probes are the only check on it.
 
 import json
 import logging
@@ -56,18 +56,20 @@ def _thread_tail(context: RunContext) -> list[str]:
 
 @function_tool()
 async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
-    """Use this when the user asks to apply the content to their own work, or to
-    be walked through doing so.
+    """Use this only when the user explicitly asks to be coached on applying the
+    content — to be asked questions until they work out the application
+    themselves. Never offer it.
 
-    The test is whose work the answer would be about. Theirs, and this is the
-    handoff. The piece's, and it is a content question that `ask_about_content`
-    answers from the source.
+    The test is the kind of reply they asked for, not whose work it is about.
+    Wanting to apply the content, and asking to be guided through applying it,
+    is a request to be shown how — an answer, even when it is about their own
+    project: answer it yourself.
 
     The coach takes over the conversation for a few turns and returns the user's
     target and mapping; continue from that.
 
     Args:
-        user_ask: The user's apply request, verbatim.
+        user_ask: The user's coaching request, verbatim.
     """
     from .. import tracing
 
