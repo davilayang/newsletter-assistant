@@ -1,4 +1,4 @@
-"""Click-to-copy for ids shown in frontend popups (`ui_helpers.copyable`).
+"""Click-to-copy for ids and URLs in the frontend (`ui_helpers.copyable`).
 
 `ui.clipboard.write` is fire-and-forget JavaScript, which NiceGUI's user
 simulation cannot answer (its `javascript_rules` only resolve awaited calls),
