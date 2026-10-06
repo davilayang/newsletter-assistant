@@ -21,6 +21,7 @@ from frontend.list_detail_panel import (
     ListDetailPanel,
     build_list_detail_panel,
 )
+from frontend.ui_helpers import copyable
 
 log = logging.getLogger(__name__)
 
@@ -149,12 +150,17 @@ def _render_read_mode(
         with ui.row().classes("items-center gap-2 q-mb-sm"):
             ui.label("Refs:").classes("text-caption text-grey")
             for cid in brief.content_ids:
-                # Refs are metadata (content-IDs from corpus), not
-                # interactive — render as quiet grey badges instead of
-                # accent-blue so they don't compete with the action row.
-                ui.chip(cid, icon="article", color=None).classes(
-                    "brief-status-chip brief-ref-chip"
-                ).props("dense outline")
+                # Refs are metadata (content-IDs from corpus) whose only
+                # action is click-to-copy — render as quiet grey badges
+                # instead of accent-blue so they don't compete with the
+                # action row.
+                copyable(
+                    ui.chip(cid, icon="article", color=None)
+                    .classes("brief-status-chip brief-ref-chip")
+                    .props("dense outline"),
+                    cid,
+                    "Content ID",
+                )
 
     if brief.opening_moves:
         ui.label("Opening moves:").classes("text-caption text-grey q-mt-sm")

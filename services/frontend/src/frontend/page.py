@@ -23,6 +23,7 @@ from .ui_helpers import (
     ENTER_TO_SEND_JS,
     add_chat_message,
     confirm_delete_dialog,
+    copyable,
     drawer_section,
     parse_flexible_date,
     scroll_to_bottom,
@@ -583,6 +584,12 @@ async def main_page() -> None:
             .classes("text-caption text-grey")
             .style("overflow-wrap:break-word; word-break:break-word")
         )
+        edit_id_label = copyable(
+            ui.label()
+            .classes("text-caption text-grey")
+            .style("font-family:monospace; word-break:break-all"),
+            what="Content ID",
+        )
         edit_title = ui.input("Title").classes("w-full").props("outlined dense")
         edit_author = ui.input("Author").classes("w-full").props("outlined dense")
         edit_date = (
@@ -675,7 +682,9 @@ async def main_page() -> None:
 
                         async def _open_edit(c=item) -> None:
                             _edit_cid["id"] = c.content_id
-                            edit_url_label.set_text(c.url or c.content_id)
+                            edit_url_label.set_text(c.url or "")
+                            edit_url_label.set_visibility(bool(c.url))
+                            edit_id_label.set_text(c.content_id)
                             edit_title.set_value(c.title or "")
                             edit_author.set_value(c.author or "")
                             edit_date.set_value(
@@ -730,9 +739,13 @@ async def main_page() -> None:
                             short_id = (
                                 sid.rsplit("-", 1)[-1][:6] if "-" in sid else sid[:6]
                             )
-                            ui.label(
-                                f"{_format_ts(started, '%b %d, %Y %H:%M', _get_browser_tz())} — {short_id}"
-                            ).classes("text-subtitle1 q-mb-sm")
+                            copyable(
+                                ui.label(
+                                    f"{_format_ts(started, '%b %d, %Y %H:%M', _get_browser_tz())} — {short_id}"
+                                ).classes("text-subtitle1 q-mb-sm"),
+                                sid,
+                                "Session ID",
+                            )
                             with ui.column().classes(
                                 "w-full gap-2 overflow-auto q-pa-sm"
                             ).style("max-height:60vh") as dlg_col:

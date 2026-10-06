@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Ids in frontend popups copy to the clipboard on click**, with a "Click to copy" tooltip and a toast naming what was copied. The past-session popup header copies the full session id (the header still shows only its six-character suffix). A brief's Refs chips copy their content id. The content edit popup gains a monospace content-id line under the URL that copies the id; the URL line now shows only a URL and hides when the item has none, rather than falling back to the id. All three go through one helper, `ui_helpers.copyable`, which copies either a given string or whatever the element shows at click time, so the edit popup (one dialog reused across rows) copies the row it was opened for. It also sets Quasar's `clickable` prop on chips, without which a `q-chip` emits no click event at all. Copying needs a secure context (HTTPS or localhost): prod's Tailscale `https://` URL qualifies, plain `http://<LAN-IP>` silently copies nothing. (`services/frontend/src/frontend/ui_helpers.py`, `page.py`, `briefs_panel.py`; `tests/frontend/test_copyable.py`)
+
 ### Changed
 
 - **NiceGUI 3.8.0 → 3.17.1.** The floor in `services/frontend/pyproject.toml` rises to `>=3.17`. Nothing in the 3.9–3.17 release notes breaks an API the frontend calls (`ui.dialog`, `ui.card`, `ui.menu`/`menu_item`, `ui.chip`, `ui.tooltip`, `.on("click.stop")`, `ui.run_javascript`, `ui.notify`, `ui.pagination`, `app.storage.tab`); the one storage break (`storage.pop('missing')` now raises) has no caller here. The lock also moves **Starlette 0.52.1 → 1.7.0**, which NiceGUI 3.14+ requires and which the MCP server shares; its 68 tests pass and a live `initialize` handshake returns 200. Clicked through sessions, notes, briefs (including Copy body) and the content edit dialog on the upgraded app. (`services/frontend/pyproject.toml`, `uv.lock`)
