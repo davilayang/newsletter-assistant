@@ -21,6 +21,7 @@ from frontend.list_detail_panel import (
     ListDetailPanel,
     build_list_detail_panel,
 )
+from frontend.ui_helpers import copy_chip
 
 log = logging.getLogger(__name__)
 
@@ -130,10 +131,14 @@ def _render_status_chip_menu(
 def _render_read_mode(
     brief: BriefRow,
     *,
+    ref_urls: dict[str, str],
     on_enter_edit: Callable[[], None],
     on_status_change: Callable[[str], object],
 ) -> None:
-    """Right pane in read-mode: header, question card, refs, action row, body."""
+    """Right pane in read-mode: header, question card, refs, action row, body.
+
+    *ref_urls* maps each ref's content id to its corpus URL; a ref missing from
+    it (not in the corpus) shows only its id chip."""
     ui.label(brief.title).classes("text-h5 q-mb-xs")
 
     with ui.row().classes("items-center gap-2 q-mb-md"):
@@ -149,12 +154,9 @@ def _render_read_mode(
         with ui.row().classes("items-center gap-2 q-mb-sm"):
             ui.label("Refs:").classes("text-caption text-grey")
             for cid in brief.content_ids:
-                # Refs are metadata (content-IDs from corpus), not
-                # interactive — render as quiet grey badges instead of
-                # accent-blue so they don't compete with the action row.
-                ui.chip(cid, icon="article", color=None).classes(
-                    "brief-status-chip brief-ref-chip"
-                ).props("dense outline")
+                if url := ref_urls.get(cid):
+                    copy_chip(url, icon="link", what="URL")
+                copy_chip(cid)
 
     if brief.opening_moves:
         ui.label("Opening moves:").classes("text-caption text-grey q-mt-sm")
@@ -289,6 +291,7 @@ def _render_edit_mode(
 def _render_brief_detail(
     brief: BriefRow,
     *,
+    ref_urls: dict[str, str],
     state: dict,
     panel_reload: Callable[[], Awaitable[None]],
     panel_refetch_detail: Callable[[], Awaitable[None]],
@@ -336,6 +339,7 @@ def _render_brief_detail(
     else:
         _render_read_mode(
             brief,
+            ref_urls=ref_urls,
             on_enter_edit=_enter_edit,
             on_status_change=_on_status_change,
         )
@@ -351,10 +355,18 @@ def build_briefs_panel() -> ListDetailPanel:
     detail_state: dict = {"editing": False}
     panel_holder: dict = {}
 
-    def _render(b: BriefRow) -> None:
+    async def _fetch(brief_id: str) -> tuple[BriefRow, dict[str, str]] | None:
+        brief = await data.read_brief(brief_id)
+        if brief is None:
+            return None
+        return brief, await data.urls_for_content_ids(brief.content_ids)
+
+    def _render(detail: tuple[BriefRow, dict[str, str]]) -> None:
         panel = panel_holder["panel"]
+        b, ref_urls = detail
         _render_brief_detail(
             b,
+            ref_urls=ref_urls,
             state=detail_state,
             panel_reload=panel.reload,
             panel_refetch_detail=panel.refetch_detail,
@@ -365,7 +377,7 @@ def build_briefs_panel() -> ListDetailPanel:
         ListDetailConfig(
             title="Briefs",
             fetch_list=data.list_briefs,
-            fetch_detail=data.read_brief,
+            fetch_detail=_fetch,
             summary_key=lambda b: b.brief_id,
             render_row=_render_brief_row,
             render_detail=_render,

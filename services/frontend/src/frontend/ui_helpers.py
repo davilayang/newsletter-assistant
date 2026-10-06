@@ -37,6 +37,36 @@ def drawer_section(title: str) -> None:
     ui.label(title).classes("text-overline text-weight-bold text-grey q-mb-xs")
 
 
+def copyable[E: ui.element](el: E, text: str, what: str = "ID") -> E:
+    """Make *el* copy *text* to the clipboard on click, with a toast naming *what*.
+
+    *text* may differ from what *el* displays (e.g. a full id behind a short
+    one, or a value the display ellipsises). The Clipboard API needs a secure
+    context (HTTPS or localhost); over plain HTTP the copy silently does nothing.
+    """
+
+    def _copy() -> None:
+        ui.clipboard.write(text)
+        ui.notify(f"{what} copied", type="positive")
+
+    if isinstance(el, ui.chip):
+        el.props("clickable")  # QChip emits no click event without it
+    el.classes("cursor-pointer").tooltip("Click to copy").on("click", _copy)
+    return el
+
+
+def copy_chip(text: str, *, icon: str = "article", what: str = "Content ID") -> ui.chip:
+    """Quiet outline chip showing *text* (ellipsised when long) that copies it
+    on click. The one style for ids and URLs across content, notes and briefs."""
+    return copyable(
+        ui.chip(text, icon=icon, color=None)
+        .classes("brief-status-chip brief-ref-chip copy-chip")
+        .props("dense outline"),
+        text,
+        what,
+    )
+
+
 def confirm_delete_dialog(
     on_confirm: Callable[[], Awaitable[None]],
     title: str = "Delete this item?",

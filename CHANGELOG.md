@@ -9,6 +9,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.54.1] — 2026-10-06
+
+### Added
+
+- **Ids and URLs in the frontend copy to the clipboard on click.** The content edit popup, the note detail pane and a brief's Refs show the item's URL and content id as the same outline chip (link icon for a URL, article icon for an id); a tooltip says "Click to copy", a toast names what was copied, Enter copies from the keyboard, and long URLs are ellipsised while the full value is copied. The past-session popup header now copies the full session id (it still displays only the six-character suffix). Notes store a URL but no content id, and briefs store content ids but no URLs, so each panel looks up the missing half in the corpus when an item opens; a miss or a failed lookup (e.g. `database is locked`) is logged and simply shows no chip, so the note or brief still opens. Copying needs a secure context (HTTPS or localhost): prod's Tailscale `https://` URL qualifies, plain `http://<LAN-IP>` silently copies nothing. (`ui_helpers.copyable` / `copy_chip`, which sets Quasar `clickable` because a `q-chip` emits no click event without it; `data.content_id_for_url`, `data.urls_for_content_ids`; `services/frontend/src/frontend/page.py`, `notes_panel.py`, `briefs_panel.py`, `styles.css`; `tests/frontend/test_copyable.py`)
+
+### Changed
+
+- **NiceGUI 3.8.0 → 3.17.1.** Nothing in the 3.9–3.17 release notes breaks an API the frontend uses, and sessions, notes, briefs and the content edit dialog were clicked through on the upgraded app. The lock also moves **Starlette 0.52.1 → 1.7.0**, which NiceGUI 3.14+ requires and the MCP server shares; its 68 tests pass and a live `initialize` handshake returns 200. (`services/frontend/pyproject.toml` floor now `>=3.17`, `uv.lock`)
+
+- **The content edit popup's Cancel/Save buttons now sit right-aligned as intended.** The button row was never full-width, so `justify-end` had no effect. (`services/frontend/src/frontend/page.py`)
+
+- **Frontend data-layer calls no longer hand callers a `None` when a task is cancelled.** NiceGUI 3.17 types `run.io_bound` as `R | None` (it returns `None` on cancellation or app shutdown); calls whose store function always returns a list or count now go through `data._io`, which raises `CancelledError` instead. (`services/frontend/src/frontend/data.py`)
+
+---
+
 ## [0.54.0] — 2026-09-30
 
 ### Added
