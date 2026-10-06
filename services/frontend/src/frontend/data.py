@@ -8,9 +8,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from core import briefs as _briefs
 from core import notes as _notes
@@ -18,6 +21,23 @@ from knowledge import session_store, store, user_store, vector_store, wiki_pages
 from nicegui import run
 
 log = logging.getLogger(__name__)
+
+
+async def _io[R](callback: Callable[..., R], *args: Any, **kwargs: Any) -> R:
+    """``run.io_bound`` for a callback that never returns ``None``.
+
+    NiceGUI 3.x's ``run.io_bound`` returns ``None`` when the call is cancelled
+    or the app is shutting down (typed ``R | None`` since 3.17). For a callback
+    that always returns a value, ``None`` can only mean that, so raise
+    ``CancelledError`` (what NiceGUI 4.0 will do) rather than hand a caller a
+    ``None`` it would iterate or count. Callbacks that may legitimately return
+    ``None`` keep calling ``run.io_bound`` directly.
+    """
+    result = await run.io_bound(callback, *args, **kwargs)
+    if result is None:
+        raise asyncio.CancelledError
+    return result
+
 
 # ── Content (corpus.db) ───────────────────────────────────────────────────
 
@@ -29,7 +49,7 @@ async def get_contents(
     limit: int | None = None,
 ) -> list[store.ContentRow]:
     """Fetch contents, optionally filtered by date and other criteria."""
-    return await run.io_bound(
+    return await _io(
         store.get_contents, since=since, scrape_status=scrape_status, limit=limit
     )
 
@@ -41,7 +61,7 @@ async def get_content_by_id(content_id: str) -> store.ContentRow | None:
 
 async def count_contents() -> int:
     """Total content count across all dates."""
-    return await run.io_bound(store.count_contents)
+    return await _io(store.count_contents)
 
 
 async def update_content_metadata(
@@ -80,8 +100,8 @@ async def search_knowledge(query: str, *, n_results: int = 5) -> list:
     Producer vectors omit url/author — resolve them from corpus so the
     drawer can render clickable links.
     """
-    results = await run.io_bound(vector_store.search, query, n_results=n_results)
-    return await run.io_bound(vector_store.enrich_articles, results)
+    results = await _io(vector_store.search, query, n_results=n_results)
+    return await _io(vector_store.enrich_articles, results)
 
 
 # ── Voice sessions (sessions.db) ────────────────────────────────────────────
@@ -89,12 +109,12 @@ async def search_knowledge(query: str, *, n_results: int = 5) -> list:
 
 async def get_recent_sessions(limit: int) -> list[session_store.SessionRow]:
     """Fetch recent voice sessions with metadata."""
-    return await run.io_bound(session_store.get_recent_sessions, limit)
+    return await _io(session_store.get_recent_sessions, limit)
 
 
 async def get_session_turns(session_id: str) -> list[session_store.TurnRow]:
     """Fetch transcript turns for a session."""
-    return await run.io_bound(session_store.get_session_turns, session_id)
+    return await _io(session_store.get_session_turns, session_id)
 
 
 async def delete_session(session_id: str) -> None:
@@ -111,7 +131,7 @@ async def delete_session(session_id: str) -> None:
 
 async def list_facts(relations: list[str] | None = None) -> list[user_store.FactRow]:
     """Return facts (currently-valid only) optionally filtered by relation list."""
-    return await run.io_bound(user_store.list_facts, relations=relations)
+    return await _io(user_store.list_facts, relations=relations)
 
 
 async def add_fact(relation: str, text: str) -> int:
@@ -120,7 +140,7 @@ async def add_fact(relation: str, text: str) -> int:
     `text` is the triplet's `object` field at the storage layer. Renamed
     here to avoid shadowing Python's `object` builtin in the facade.
     """
-    return await run.io_bound(user_store.add_fact, relation=relation, object=text)
+    return await _io(user_store.add_fact, relation=relation, object=text)
 
 
 async def update_fact(fact_id: int, *, text: str) -> None:
@@ -142,7 +162,7 @@ async def list_briefs(
     content_id: str | None = None,
 ) -> list[_briefs.BriefRow]:
     """List briefs newest-first; thin facade over `core.briefs.list_briefs`."""
-    return await run.io_bound(_briefs.list_briefs, status=status, content_id=content_id)
+    return await _io(_briefs.list_briefs, status=status, content_id=content_id)
 
 
 async def read_brief(brief_id: str) -> _briefs.BriefRow | None:
@@ -166,7 +186,7 @@ async def update_brief(brief_id: str, **patches) -> _briefs.BriefRow | None:
 
 async def list_notes() -> list[_notes.NoteRow]:
     """List notes newest-first; thin facade over `core.notes.list_notes`."""
-    return await run.io_bound(_notes.list_notes)
+    return await _io(_notes.list_notes)
 
 
 async def read_note(note_id: str) -> _notes.NoteRow | None:
@@ -203,7 +223,7 @@ async def wiki_suggestions_for_hint(hint: str, n: int = 3) -> list[tuple[str, st
             return []
         return [(h.title, h.entity_id) for h in hits if h.title]
 
-    return await run.io_bound(_query)
+    return await _io(_query)
 
 
 # ── Promote-canonicalize helpers ─────────────────────────────────────────────

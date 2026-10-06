@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **NiceGUI 3.8.0 → 3.17.1.** The floor in `services/frontend/pyproject.toml` rises to `>=3.17`. Nothing in the 3.9–3.17 release notes breaks an API the frontend calls (`ui.dialog`, `ui.card`, `ui.menu`/`menu_item`, `ui.chip`, `ui.tooltip`, `.on("click.stop")`, `ui.run_javascript`, `ui.notify`, `ui.pagination`, `app.storage.tab`); the one storage break (`storage.pop('missing')` now raises) has no caller here. The lock also moves **Starlette 0.52.1 → 1.7.0**, which NiceGUI 3.14+ requires and which the MCP server shares; its 68 tests pass and a live `initialize` handshake returns 200. Clicked through sessions, notes, briefs (including Copy body) and the content edit dialog on the upgraded app. (`services/frontend/pyproject.toml`, `uv.lock`)
+
+- **`run.io_bound` callers in the frontend data layer no longer pretend the result is never `None`.** NiceGUI 3.17 types `run.io_bound` as `R | None`: it returns `None` when the call is cancelled or the app is shutting down, as it already did at runtime in 3.8. Calls whose store function always returns a list or count now go through `data._io`, which raises `CancelledError` on that `None` (what NiceGUI 4.0 will do itself) instead of handing a caller a `None` to iterate. Calls whose store function may return `None` legitimately are unchanged. (`services/frontend/src/frontend/data.py`)
+
 ---
 
 ## [0.54.0] — 2026-09-30

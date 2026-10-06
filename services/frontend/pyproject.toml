@@ -5,7 +5,7 @@ requires-python = ">=3.13"
 dependencies = [
     "newsletter-core",
     "newsletter-knowledge",
-    "nicegui>=3.8",
+    "nicegui>=3.17",
     "livekit-api",
 ]
 
