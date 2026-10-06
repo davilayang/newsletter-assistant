@@ -173,3 +173,67 @@ async def test_notes_panel_resolves_the_content_id_from_the_note_url(monkeypatch
         await user.open("/")
         user.find(ui.card).click()
         await user.should_see("kp_queue::377d130d")
+
+
+async def test_note_still_opens_when_the_content_id_lookup_fails(monkeypatch):
+    """The id chip is optional; a corpus error must not stop the note opening."""
+    import sqlite3
+
+    from frontend import data
+    from frontend.notes_panel import build_notes_panel
+    from knowledge import store
+
+    note = _note("https://example.com/a")
+
+    async def _list_notes():
+        return [note]
+
+    async def _read_note(_note_id):
+        return note
+
+    def _locked(*_a, **_kw):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(data, "list_notes", _list_notes)
+    monkeypatch.setattr(data, "read_note", _read_note)
+    monkeypatch.setattr(store, "get_content_by_url", _locked)
+
+    async def root() -> None:
+        await build_notes_panel().reload()
+
+    async with user_simulation(root) as user:
+        await user.open("/")
+        user.find(ui.card).click()
+        await user.should_see("Body.")
+
+
+async def test_brief_still_opens_when_the_ref_url_lookup_fails(monkeypatch):
+    """The URL chips are optional; a corpus error must not stop the brief opening."""
+    import sqlite3
+
+    from frontend import data
+    from frontend.briefs_panel import build_briefs_panel
+    from knowledge import store
+
+    brief = _brief()
+
+    async def _list_briefs(**_kw):
+        return [brief]
+
+    async def _read_brief(_brief_id):
+        return brief
+
+    def _locked(*_a, **_kw):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(data, "list_briefs", _list_briefs)
+    monkeypatch.setattr(data, "read_brief", _read_brief)
+    monkeypatch.setattr(store, "get_content_by_id", _locked)
+
+    async def root() -> None:
+        await build_briefs_panel().reload()
+
+    async with user_simulation(root) as user:
+        await user.open("/")
+        user.find(ui.card).click()
+        await user.should_see("kp_queue::377d130d")

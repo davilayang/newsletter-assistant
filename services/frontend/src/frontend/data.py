@@ -196,20 +196,31 @@ async def read_note(note_id: str) -> _notes.NoteRow | None:
 
 async def content_id_for_url(url: str) -> str | None:
     """Corpus content id for *url* (notes store a URL but no id), or ``None``
-    when the URL was never fetched into this corpus."""
-    row = await run.io_bound(store.get_content_by_url, url)
+    when the URL was never fetched into this corpus or the lookup fails — the
+    id chip is optional, so a corpus error must not stop the note opening."""
+    try:
+        row = await run.io_bound(store.get_content_by_url, url)
+    except Exception:
+        log.warning("content id lookup failed for %s", url, exc_info=True)
+        return None
     return row.content_id if row else None
 
 
 async def urls_for_content_ids(content_ids: list[str]) -> dict[str, str]:
     """Corpus URL per content id (briefs store ids but no URLs); ids not in
-    this corpus, or stored without a URL, are left out."""
+    this corpus, or stored without a URL, are left out, and a failed lookup
+    returns ``{}`` — the URL chips are optional, so a corpus error must not
+    stop the brief opening."""
 
     def _lookup() -> dict[str, str]:
         rows = (store.get_content_by_id(cid) for cid in content_ids)
         return {r.content_id: r.url for r in rows if r and r.url}
 
-    return await _io(_lookup)
+    try:
+        return await _io(_lookup)
+    except Exception:
+        log.warning("ref URL lookup failed for %s", content_ids, exc_info=True)
+        return {}
 
 
 async def set_note_promote(note_id: str, promote: bool) -> _notes.NoteRow | None:
