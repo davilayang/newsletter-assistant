@@ -194,6 +194,13 @@ async def read_note(note_id: str) -> _notes.NoteRow | None:
     return await run.io_bound(_notes.read_note, note_id)
 
 
+async def content_id_for_url(url: str) -> str | None:
+    """Corpus content id for *url* (notes store a URL but no id), or ``None``
+    when the URL was never fetched into this corpus."""
+    row = await run.io_bound(store.get_content_by_url, url)
+    return row.content_id if row else None
+
+
 async def set_note_promote(note_id: str, promote: bool) -> _notes.NoteRow | None:
     """Flip a note's promote flag; thin facade over `core.notes.set_note_promote`."""
     return await run.io_bound(_notes.set_note_promote, note_id, promote)

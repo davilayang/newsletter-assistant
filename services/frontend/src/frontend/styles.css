@@ -351,6 +351,26 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   border: 1px solid var(--clr-muted-foreground) !important;
 }
 
+/* Click-to-copy metadata rows (URL, content ID) — ui_helpers.meta_row.
+   Whole row is the 44px touch target; the value ellipsises (min-width:0 lets
+   it shrink inside the flex row at ~360px) while the full value is copied. */
+.meta-row {
+  min-height: 44px; padding: 0 8px; gap: 8px; border-radius: 6px;
+  background: color-mix(in oklch, var(--clr-foreground) 5%, transparent);
+}
+.meta-row:hover { background: color-mix(in oklch, var(--clr-foreground) 10%, transparent); }
+.meta-row:focus-visible { outline: 2px solid var(--clr-ring); outline-offset: 2px; }
+.meta-label {
+  flex: 0 0 2.5rem; font-size: 0.7rem; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--clr-muted-foreground);
+}
+.meta-value {
+  flex: 1 1 auto; min-width: 0; font-size: 0.8rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.meta-mono { font-family: monospace; }
+.meta-icon { font-size: 1rem; color: var(--clr-muted-foreground); }
+
 /* Status quick-action menu items — bump min-height to 44px so touch users
    on the Capacitor Android wrapper get a comfortable tap target (Quasar's
    default dense item is ~32px, below Material 48dp / Apple 44pt). */

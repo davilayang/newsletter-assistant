@@ -6,7 +6,6 @@ from datetime import date
 
 from dateutil import parser as dateutil_parser
 from nicegui import ui
-from nicegui.elements.mixins.text_element import TextElement
 
 from .theme import theme
 
@@ -38,24 +37,45 @@ def drawer_section(title: str) -> None:
     ui.label(title).classes("text-overline text-weight-bold text-grey q-mb-xs")
 
 
-def copyable[E: TextElement](el: E, text: str | None = None, what: str = "ID") -> E:
-    """Make *el* copy *text* to the clipboard on click, with a toast naming *what*.
+def copyable[E: ui.element](el: E, text: str, what: str = "ID") -> E:
+    """Make *el* copy *text* to the clipboard on click (or Enter when focused),
+    with a toast naming *what*.
 
     *text* may differ from what *el* displays (e.g. a full id behind a short
-    one). Without *text*, the click copies whatever *el* shows at that moment,
-    so a label reused across items (``set_text`` per open) stays correct.
-    The Clipboard API needs a secure context (HTTPS or localhost); over plain
-    HTTP the copy silently does nothing.
+    one, or a value the display ellipsises). The Clipboard API needs a secure
+    context (HTTPS or localhost); over plain HTTP the copy silently does nothing.
     """
 
     def _copy() -> None:
-        ui.clipboard.write(el.text if text is None else text)
+        ui.clipboard.write(text)
         ui.notify(f"{what} copied", type="positive")
 
     if isinstance(el, ui.chip):
         el.props("clickable")  # QChip emits no click event without it
-    el.classes("cursor-pointer").tooltip("Click to copy").on("click", _copy)
+    el.classes("cursor-pointer").tooltip("Click to copy")
+    el.on("click", _copy).on("keydown.enter", _copy)
     return el
+
+
+def meta_row(label: str, value: str, *, mono: bool = False, what: str = "") -> ui.row:
+    """One-line labelled metadata row (e.g. URL, content ID) whose whole area
+    copies the full *value*; the displayed value is ellipsised by CSS.
+
+    The row carries the marker ``copy-<what>`` (lower-cased, dashed) so tests
+    and callers can find the click target rather than its inner label.
+    """
+    what = what or label
+    row = (
+        ui.row()
+        .classes("meta-row items-center no-wrap w-full")
+        .props(f'role=button tabindex=0 aria-label="Copy {what}"')
+        .mark("copy-" + what.lower().replace(" ", "-"))
+    )
+    with row:
+        ui.label(label).classes("meta-label")
+        ui.label(value).classes("meta-value" + (" meta-mono" if mono else ""))
+        ui.icon("content_copy").classes("meta-icon").props("aria-hidden=true")
+    return copyable(row, value, what)
 
 
 def confirm_delete_dialog(

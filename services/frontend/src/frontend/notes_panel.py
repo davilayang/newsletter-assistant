@@ -14,7 +14,7 @@ from frontend.list_detail_panel import (
     build_list_detail_panel,
 )
 from frontend.promote_dialog import open_promote_dialog
-from frontend.ui_helpers import MARKDOWN_EXTRAS
+from frontend.ui_helpers import MARKDOWN_EXTRAS, meta_row
 
 log = logging.getLogger(__name__)
 
@@ -124,11 +124,15 @@ _ENTITY_CHIP_CAP = 5
 def _render_note_detail(
     note: NoteRow,
     *,
+    content_id: str | None = None,
     refresh_detail: Callable[[], Awaitable[None]],
     reload_list: Callable[[], Awaitable[None]],
 ) -> None:
     """Detail pane: title / metadata + promote button (justify-between) /
-    entities / source link / body."""
+    entities / copyable URL + content-id rows and source link / body.
+
+    *content_id* is the corpus id the note's URL resolves to; notes do not
+    store one, so it is ``None`` when the URL is not in the corpus."""
     ui.label(note.title).classes("text-h5 q-mb-xs")
     with ui.row().classes("items-center justify-between q-mb-md w-full no-wrap"):
         with ui.row().classes("items-center gap-2"):
@@ -150,8 +154,14 @@ def _render_note_detail(
                 ).props("dense outline")
             if overflow > 0:
                 ui.label(f"+{overflow}").classes("text-caption text-grey")
-    if note.url:
-        ui.link("Open source", note.url, new_tab=True).classes("q-mb-sm")
+    if note.url or content_id:
+        with ui.column().classes("w-full gap-1 q-mb-md"):
+            if note.url:
+                meta_row("URL", note.url)
+            if content_id:
+                meta_row("ID", content_id, mono=True, what="Content ID")
+            if note.url:
+                ui.link("Open source", note.url, new_tab=True).classes("text-caption")
     ui.markdown(note.body, extras=MARKDOWN_EXTRAS).classes("w-full").style(
         "overflow-wrap:break-word; word-break:break-word; min-width:0"
     )
@@ -187,12 +197,20 @@ def build_notes_panel() -> ListDetailPanel:
     """Notes tab panel — generic ListDetailPanel + note-specific renderers."""
     panel_holder: dict = {}
 
-    def _render(note: NoteRow) -> None:
+    async def _fetch(note_id: str) -> tuple[NoteRow, str | None] | None:
+        note = await data.read_note(note_id)
+        if note is None:
+            return None
+        return note, await data.content_id_for_url(note.url) if note.url else None
+
+    def _render(detail: tuple[NoteRow, str | None]) -> None:
         panel = panel_holder["panel"]
+        note, content_id = detail
         # refetch_detail re-reads from disk; plain refresh_detail would
         # repaint the cached NoteRow so the promote button never flips.
         _render_note_detail(
             note,
+            content_id=content_id,
             refresh_detail=panel.refetch_detail,
             reload_list=panel.reload,
         )
@@ -201,7 +219,7 @@ def build_notes_panel() -> ListDetailPanel:
         ListDetailConfig(
             title="Notes",
             fetch_list=data.list_notes,
-            fetch_detail=data.read_note,
+            fetch_detail=_fetch,
             summary_key=lambda n: n.note_id,
             render_row=_render_note_row,
             render_detail=_render,
