@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.54.2] — 2026-10-06
+
+### Changed
+
+- **A voice session now rejoins its room after a network drop instead of ending.** LiveKit closed the room, and disconnected the agent, 20s after the user left, and once livekit-client gave up its own ~48s reconnect the widget never tried again (prod agent logs 2026-09-30 to 2026-10-06: 5 `User disconnected`, 0 `User reconnected`). Rooms are now created with `departure_timeout=180`, and the widget retries the saved room with backoff (2s doubling to 30s, immediately on the browser coming back online) for 150s, showing "Reconnecting… (attempt N)", then clears the session with "Session expired, click Connect to start a new one". A second tab taking over the seat does not trigger retries. (`services/frontend/src/frontend/routes.py` `_ROOM_DEPARTURE_TIMEOUT`, `services/frontend/src/frontend/livekit_widget.py` `_scheduleRejoin`)
+
+- **A failed rejoin no longer discards the saved session or leaves a half-connected room.** A failed attempt, including a mic failure after the room connected, now detaches the room and keeps the session until the 150s budget runs out, instead of clearing it on the first error. Connect rejoins the saved room instead of starting a second agent, and a retry racing Connect or page restore starts one connection, not two. (`services/frontend/src/frontend/livekit_widget.py` `lkConnect`)
+
+---
+
 ## [0.54.1] — 2026-10-06
 
 ### Added

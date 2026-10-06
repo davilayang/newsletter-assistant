@@ -32,7 +32,9 @@ async def serve_manifest() -> FileResponse:
 
 _ROOM_PREFIX = "newsletter-"
 _AGENT_NAME = "newsletter"
-_ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min after last participant leaves
+_ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min if nobody ever joins
+# Room (and agent) survive this long after the user leaves; LiveKit default is 20s.
+_ROOM_DEPARTURE_TIMEOUT = 3 * 60
 
 
 @app.get("/token", response_model=None)
@@ -75,6 +77,7 @@ async def get_token(
             api.CreateRoomRequest(
                 name=room_name,
                 empty_timeout=_ROOM_EMPTY_TIMEOUT,
+                departure_timeout=_ROOM_DEPARTURE_TIMEOUT,
             )
         )
 
