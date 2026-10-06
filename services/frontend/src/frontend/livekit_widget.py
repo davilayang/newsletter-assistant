@@ -44,10 +44,8 @@ let _agentWaitTimer = null;
 let _keepaliveCtx = null;  // AudioContext for background audio keepalive
 let _connecting = false;   // one connect attempt at a time (timer, online, Connect, restore)
 
-// Rejoin after livekit-client gives up its own reconnect (terminal Disconnected).
-// The agent keeps the room alive for 300s after the user leaves, so the budget
-// stays under that.
-const _REJOIN_BUDGET_MS = 240 * 1000;
+// Rejoin budget: under the room's 180s departure_timeout (routes.py).
+const _REJOIN_BUDGET_MS = 150 * 1000;
 let _rejoinTimer = null;
 let _rejoinDeadline = 0;   // epoch ms; 0 = not recovering
 let _rejoinAttempt = 0;
@@ -84,7 +82,7 @@ function _fireRejoin() {
   if (saved) lkConnect(saved.room);
 }
 
-// Back online while a retry is pending: try now instead of waiting out the backoff.
+// Back online: retry now, skip the backoff.
 window.addEventListener('online', () => {
   if (!_rejoinTimer) return;
   clearTimeout(_rejoinTimer);
@@ -371,9 +369,7 @@ async function lkConnect(rejoinRoom) {
         _micTrack = null;
         clearTimeout(_agentWaitTimer);
         _agentWaitTimer = null;
-        // Explicit End clears the saved session first, so it never retries.
-        // DUPLICATE_IDENTITY means another tab took this seat; retrying would
-        // evict it in turn, forever.
+        // DUPLICATE_IDENTITY: another tab took the seat; retrying would ping-pong.
         if (reason !== DisconnectReason.DUPLICATE_IDENTITY) _scheduleRejoin();
       }
     });
@@ -417,8 +413,7 @@ async function lkConnect(rejoinRoom) {
       lkSetSessionIcon('sensors', '--clr-accent');
       // Listen for agent joining \u2014 update status immediately when it does.
       const _onAgentJoined = () => {
-        // Cancel, not just forget: the callback reads the global _room, so a
-        // stale timer would disconnect a room created by a later rejoin.
+        // Cancel, or a stale timer can disconnect a later rejoined room.
         clearTimeout(_agentWaitTimer);
         _agentWaitTimer = null;
         lkSetStatus('Connected \u2014 mic muted');
@@ -449,6 +444,8 @@ async function lkConnect(rejoinRoom) {
     _saveSession(room, _room.localParticipant.identity);
 
     await _acquireWakeLock();
+    // Dropped during the await: keep Disconnected's scheduled retry.
+    if (_room !== thisRoom) return;
     _enableBackgroundAudio();
     _nativeAudio.start();  // Start Android foreground service (no-op in browser)
     lkSetButtons(true);
@@ -459,8 +456,12 @@ async function lkConnect(rejoinRoom) {
     lkSetSessionIcon('error_outline', '--clr-destructive');
     lkSetButtons(false);  // Re-enable Connect button on failure.
     console.error(err);
-    // Rejoin failed (often still offline): keep the saved session and retry
-    // until the budget runs out; _scheduleRejoin expires it after that.
+    // Detach a room that connected before the mic step failed.
+    const failed = _room;
+    _room = null;
+    _micTrack = null;
+    failed?.disconnect();
+    // Keep the session; _scheduleRejoin expires it when the budget runs out.
     if (rejoinRoom) _scheduleRejoin();
   } finally {
     _connecting = false;
