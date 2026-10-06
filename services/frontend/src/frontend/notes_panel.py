@@ -14,7 +14,7 @@ from frontend.list_detail_panel import (
     build_list_detail_panel,
 )
 from frontend.promote_dialog import open_promote_dialog
-from frontend.ui_helpers import MARKDOWN_EXTRAS, meta_row
+from frontend.ui_helpers import MARKDOWN_EXTRAS, copy_chip
 
 log = logging.getLogger(__name__)
 
@@ -129,7 +129,7 @@ def _render_note_detail(
     reload_list: Callable[[], Awaitable[None]],
 ) -> None:
     """Detail pane: title / metadata + promote button (justify-between) /
-    entities / copyable URL + content-id rows and source link / body.
+    entities / copyable URL + content-id chips / source link / body.
 
     *content_id* is the corpus id the note's URL resolves to; notes do not
     store one, so it is ``None`` when the URL is not in the corpus."""
@@ -155,13 +155,13 @@ def _render_note_detail(
             if overflow > 0:
                 ui.label(f"+{overflow}").classes("text-caption text-grey")
     if note.url or content_id:
-        with ui.column().classes("w-full gap-1 q-mb-md"):
+        with ui.row().classes("items-center gap-2 q-mb-sm w-full"):
             if note.url:
-                meta_row("URL", note.url)
+                copy_chip(note.url, icon="link", what="URL")
             if content_id:
-                meta_row("ID", content_id, mono=True, what="Content ID")
-            if note.url:
-                ui.link("Open source", note.url, new_tab=True).classes("text-caption")
+                copy_chip(content_id)
+    if note.url:
+        ui.link("Open source", note.url, new_tab=True).classes("q-mb-sm")
     ui.markdown(note.body, extras=MARKDOWN_EXTRAS).classes("w-full").style(
         "overflow-wrap:break-word; word-break:break-word; min-width:0"
     )

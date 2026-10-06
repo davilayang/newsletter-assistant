@@ -34,14 +34,13 @@ async def test_click_copies_given_text_and_confirms(clipboard):
     assert clipboard == ["sess-2026-09-02-860ae6ff"]
 
 
-async def test_brief_ref_chip_copies_its_content_id(clipboard):
+def _brief():
     from datetime import UTC, datetime
     from pathlib import Path
 
     from core.briefs import BriefRow
-    from frontend.briefs_panel import _render_read_mode
 
-    brief = BriefRow(
+    return BriefRow(
         brief_id="b1",
         slug="s",
         title="T",
@@ -55,17 +54,57 @@ async def test_brief_ref_chip_copies_its_content_id(clipboard):
         path=Path("b1_s.md"),
     )
 
+
+async def test_brief_ref_shows_url_and_id_chips_that_copy(clipboard):
+    from frontend.briefs_panel import _render_read_mode
+
     def root() -> None:
         _render_read_mode(
-            brief, on_enter_edit=lambda: None, on_status_change=lambda _s: None
+            _brief(),
+            ref_urls={"kp_queue::377d130d": "https://example.com/a"},
+            on_enter_edit=lambda: None,
+            on_status_change=lambda _s: None,
         )
 
     async with user_simulation(root) as user:
         await user.open("/")
+        user.find("https://example.com/a").click()
+        await user.should_see("URL copied")
         user.find("kp_queue::377d130d").click()
         await user.should_see("Content ID copied")
 
-    assert clipboard == ["kp_queue::377d130d"]
+    assert clipboard == ["https://example.com/a", "kp_queue::377d130d"]
+
+
+async def test_briefs_panel_resolves_ref_urls_from_the_corpus(monkeypatch):
+    """Briefs store content ids but no URLs; selecting one looks them up."""
+    from frontend import data
+    from frontend.briefs_panel import build_briefs_panel
+
+    brief = _brief()
+
+    async def _list_briefs(**_kw):
+        return [brief]
+
+    async def _read_brief(_brief_id):
+        return brief
+
+    async def _urls_for_content_ids(ids):
+        return {"kp_queue::377d130d": "https://example.com/a"}
+
+    monkeypatch.setattr(data, "list_briefs", _list_briefs)
+    monkeypatch.setattr(data, "read_brief", _read_brief)
+    monkeypatch.setattr(
+        data, "urls_for_content_ids", _urls_for_content_ids, raising=False
+    )
+
+    async def root() -> None:
+        await build_briefs_panel().reload()
+
+    async with user_simulation(root) as user:
+        await user.open("/")
+        user.find(ui.card).click()
+        await user.should_see("https://example.com/a")
 
 
 def _note(url: str = "https://example.com/a"):
@@ -99,11 +138,9 @@ async def test_note_detail_shows_and_copies_both_url_and_content_id(clipboard):
 
     async with user_simulation(root) as user:
         await user.open("/")
-        await user.should_see("https://example.com/a")
-        await user.should_see("kp_queue::377d130d")
-        user.find(marker="copy-url").click()
+        user.find("https://example.com/a").click()
         await user.should_see("URL copied")
-        user.find(marker="copy-content-id").click()
+        user.find("kp_queue::377d130d").click()
         await user.should_see("Content ID copied")
 
     assert clipboard == ["https://example.com/a", "kp_queue::377d130d"]

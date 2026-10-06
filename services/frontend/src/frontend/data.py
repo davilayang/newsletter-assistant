@@ -201,6 +201,17 @@ async def content_id_for_url(url: str) -> str | None:
     return row.content_id if row else None
 
 
+async def urls_for_content_ids(content_ids: list[str]) -> dict[str, str]:
+    """Corpus URL per content id (briefs store ids but no URLs); ids not in
+    this corpus, or stored without a URL, are left out."""
+
+    def _lookup() -> dict[str, str]:
+        rows = (store.get_content_by_id(cid) for cid in content_ids)
+        return {r.content_id: r.url for r in rows if r and r.url}
+
+    return await _io(_lookup)
+
+
 async def set_note_promote(note_id: str, promote: bool) -> _notes.NoteRow | None:
     """Flip a note's promote flag; thin facade over `core.notes.set_note_promote`."""
     return await run.io_bound(_notes.set_note_promote, note_id, promote)

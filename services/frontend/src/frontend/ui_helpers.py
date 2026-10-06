@@ -38,8 +38,7 @@ def drawer_section(title: str) -> None:
 
 
 def copyable[E: ui.element](el: E, text: str, what: str = "ID") -> E:
-    """Make *el* copy *text* to the clipboard on click (or Enter when focused),
-    with a toast naming *what*.
+    """Make *el* copy *text* to the clipboard on click, with a toast naming *what*.
 
     *text* may differ from what *el* displays (e.g. a full id behind a short
     one, or a value the display ellipsises). The Clipboard API needs a secure
@@ -52,30 +51,20 @@ def copyable[E: ui.element](el: E, text: str, what: str = "ID") -> E:
 
     if isinstance(el, ui.chip):
         el.props("clickable")  # QChip emits no click event without it
-    el.classes("cursor-pointer").tooltip("Click to copy")
-    el.on("click", _copy).on("keydown.enter", _copy)
+    el.classes("cursor-pointer").tooltip("Click to copy").on("click", _copy)
     return el
 
 
-def meta_row(label: str, value: str, *, mono: bool = False, what: str = "") -> ui.row:
-    """One-line labelled metadata row (e.g. URL, content ID) whose whole area
-    copies the full *value*; the displayed value is ellipsised by CSS.
-
-    The row carries the marker ``copy-<what>`` (lower-cased, dashed) so tests
-    and callers can find the click target rather than its inner label.
-    """
-    what = what or label
-    row = (
-        ui.row()
-        .classes("meta-row items-center no-wrap w-full")
-        .props(f'role=button tabindex=0 aria-label="Copy {what}"')
-        .mark("copy-" + what.lower().replace(" ", "-"))
+def copy_chip(text: str, *, icon: str = "article", what: str = "Content ID") -> ui.chip:
+    """Quiet outline chip showing *text* (ellipsised when long) that copies it
+    on click. The one style for ids and URLs across content, notes and briefs."""
+    return copyable(
+        ui.chip(text, icon=icon, color=None)
+        .classes("brief-status-chip brief-ref-chip copy-chip")
+        .props("dense outline"),
+        text,
+        what,
     )
-    with row:
-        ui.label(label).classes("meta-label")
-        ui.label(value).classes("meta-value" + (" meta-mono" if mono else ""))
-        ui.icon("content_copy").classes("meta-icon").props("aria-hidden=true")
-    return copyable(row, value, what)
 
 
 def confirm_delete_dialog(

@@ -23,9 +23,9 @@ from .ui_helpers import (
     ENTER_TO_SEND_JS,
     add_chat_message,
     confirm_delete_dialog,
+    copy_chip,
     copyable,
     drawer_section,
-    meta_row,
     parse_flexible_date,
     scroll_to_bottom,
 )
@@ -579,16 +579,14 @@ async def main_page() -> None:
     with ui.dialog() as content_edit_dlg, ui.card().classes("content-card").style(
         "max-width: min(480px, 90vw); width: 100%"
     ):
-        ui.label("Edit Content").classes("text-subtitle1 text-weight-medium q-mb-md")
-        # Rebuilt per open: URL row only when the item has one.
-        edit_meta = ui.column().classes("w-full gap-1 q-mb-sm")
-        ui.separator().classes("q-mb-md")
-        with ui.column().classes("w-full gap-3"):
-            edit_title = ui.input("Title").classes("w-full").props("outlined dense")
-            edit_author = ui.input("Author").classes("w-full").props("outlined dense")
-            edit_date = (
-                ui.date_input("Content Date").classes("w-full").props("outlined dense")
-            )
+        ui.label("Edit Content").classes("text-subtitle1 q-mb-sm")
+        # URL + content-id chips, rebuilt per open (no URL chip when absent).
+        edit_refs = ui.row().classes("items-center gap-2 w-full")
+        edit_title = ui.input("Title").classes("w-full").props("outlined dense")
+        edit_author = ui.input("Author").classes("w-full").props("outlined dense")
+        edit_date = (
+            ui.date_input("Content Date").classes("w-full").props("outlined dense")
+        )
         edit_date.picker.props("minimal")
 
         async def _do_content_save() -> None:
@@ -613,7 +611,7 @@ async def main_page() -> None:
             ui.notify("Saved", type="positive")
             await refresh_contents()
 
-        with ui.row().classes("w-full q-mt-md justify-end gap-2"):
+        with ui.row().classes("w-full q-mt-sm justify-end gap-2"):
             ui.button("Cancel", on_click=content_edit_dlg.close).props("flat")
             ui.button("Save", on_click=_do_content_save).props(
                 f"unelevated color={theme.component('btn_save')}"
@@ -676,13 +674,11 @@ async def main_page() -> None:
 
                         async def _open_edit(c=item) -> None:
                             _edit_cid["id"] = c.content_id
-                            edit_meta.clear()
-                            with edit_meta:
+                            edit_refs.clear()
+                            with edit_refs:
                                 if c.url:
-                                    meta_row("URL", c.url)
-                                meta_row(
-                                    "ID", c.content_id, mono=True, what="Content ID"
-                                )
+                                    copy_chip(c.url, icon="link", what="URL")
+                                copy_chip(c.content_id)
                             edit_title.set_value(c.title or "")
                             edit_author.set_value(c.author or "")
                             edit_date.set_value(
