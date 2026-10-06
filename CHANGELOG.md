@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **A voice session now rejoins its room after a network drop instead of dying.** livekit-client retries a broken connection for about 48s and then emits a terminal `Disconnected`; the widget used to stop there, so the agent sat out its 300s idle timer and shut down (prod agent logs 2026-09-30 to 2026-10-06: 5 `User disconnected`, 0 `User reconnected`). The widget now retries the saved room with backoff (2s, 4s, 8s, 16s, then 30s) for 240s, under the agent's 300s idle timer, and retries at once when the browser comes back online; after 240s it clears the session, stops the Android foreground service and shows "Session expired". It does not retry on `DUPLICATE_IDENTITY` (another tab took the seat), so two tabs cannot evict each other forever. Connect rejoins the saved room instead of starting a second agent, one guard keeps the retry timer, the online event, Connect and page restore from racing, and the 5s "no agent after rejoin" timer is now cancelled when the agent appears, so a stale timer cannot disconnect a rejoined room. Verified locally with Playwright offline emulation: after LiveKit gave up, the client rejoined the same room and identity once back online and the agent logged `User reconnected`; End afterwards cleared the session with no further retries. The 240s expiry path and Android are not yet exercised. (`services/frontend/src/frontend/livekit_widget.py`)
+
 ---
 
 ## [0.54.1] — 2026-10-06
