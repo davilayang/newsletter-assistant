@@ -56,17 +56,13 @@ def _thread_tail(context: RunContext) -> list[str]:
 
 @function_tool()
 async def start_apply_coaching(context: RunContext, user_ask: str) -> str:
-    """Use this only when the user explicitly asks to be coached on applying the
-    content — to be asked questions until they work out the application
-    themselves. Never offer it.
+    """Hand the conversation to a coach who asks the user questions until they work
+    out for themselves how to apply the content to their own work; the coach never
+    supplies the answer. It returns the user's target and mapping; continue from that.
 
-    The test is the kind of reply they asked for, not whose work it is about.
-    Wanting to apply the content, and asking to be guided through applying it,
-    is a request to be shown how — an answer, even when it is about their own
-    project: answer it yourself.
-
-    The coach takes over the conversation for a few turns and returns the user's
-    target and mapping; continue from that.
+    Select it only on an explicit request to be coached or questioned, such as
+    "coach me on applying this" or "ask me questions so I work it out". A request
+    to be shown or told how is not one.
 
     Args:
         user_ask: The user's coaching request, verbatim.
