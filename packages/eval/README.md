@@ -151,7 +151,7 @@ packages/eval/
 │   │   ├── ledger.py, ledger.yaml     ← generated probe-to-rule ledger, spans both surfaces below (turn_decisions/ + run_effects/)
 │   │   ├── run_effects/             ← full-agent harness
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← 1 YAML file (queue_item_request.yaml), 4 cases via its `cases:` list (none `selftest__`/`bug__` currently)
+│   │   │   ├── fixtures/              ← 1 YAML file (queue_item_request.yaml), 3 cases via its `cases:` list (a fourth, `named_by_topic`, is quarantined as a commented-out block) (none `selftest__`/`bug__` currently)
 │   │   │   ├── assertions/            ← content.py, latency.py, resilience.py (tool_arg_shape.py, turn_shape.py, db_writes.py and grounding.py were deleted 2026-09-12 when the corpus was cut to what only this surface can measure — that coverage moved to unit tests on the tool path, or was dropped; see run_effects/README.md)
 │   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
 │   │   ├── answer_faithfulness/       ← shipped answer-shape floor

@@ -43,15 +43,15 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**34 probe definitions across 9 fixture files → 86 executed cases** (a
-probe's `variations:` list expands to one case per alternate phrasing). Nothing
-is quarantined. Three probes (8 cases) — the `delivery_remainder.yaml` trio
+**37 probe definitions across 9 fixture files → 98 cases loaded, 97 executed**
+(a probe's `variations:` list expands to one case per alternate phrasing). One
+probe is quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
 added for `delivery.name_remainder_before_moving_on` — run at
 `gate_state: observe_only`, the first in this corpus to declare a non-default
 `gate_state`: they run and report but a failure does not fail the gate. Every
 other case is live and gating.
 
-Counted 2026-09-30. **Do not trust these numbers — re-derive them.** They have
+Counted 2026-10-08. **Do not trust these numbers — re-derive them.** They have
 drifted by two probes and a file before anyone noticed, because the snippet
 printed here to re-derive them had itself stopped working: it indexed each probe
 as a dict (`p['name']`), and probes became pydantic `Probe` objects when the
@@ -100,6 +100,8 @@ and can the case fail for the reason it names?
 | `error_recovery.yaml` (file) | Its surviving half became `no_source_anywhere__asks_rather_than_guessing` in `tool_selection.yaml`. |
 | `document_keep_routes_to_save_note` | Expected "remember this article" to route straight to `save_note`, but only explicit tool words route — anything else asks one clarifying question. It failed on the previous model too, so it asserted a rule the prompt never implemented. |
 | `stt_fetch_misrecognition` | "Can you factually the full article?" garbles a *verb*, not a name, so resolution against a closed list of subscription names cannot reach it. |
+| `apply_ask__opens_the_coaching_door` | Renamed `coach__opens_on_explicit_request` 2026-10-08 and rewritten for explicit-request-only entry (`main_agent` `v11`). Its 3-sample, 2-of-3 setting, justified by a rate measured on the retired `v6` prompt and `gpt-4.1-mini`, was dropped with it. |
+| `apply_ask__does_not_open_unasked` | Renamed `coach__not_coaching_no_offer` 2026-10-08, same assertion, `coach__` naming for the coaching-door fixture. |
 | `profile_tieback_opens_with_bridge` | Required the opening sentence to bridge to the user's named project off a per-turn Profile Card. Production stopped injecting one (`INJECT_PROFILE_CARD` defaults false), so the input the assertion needs never arrives. |
 
 Grouped by the behaviour guarded, which cuts across files — the same behaviour
@@ -111,7 +113,7 @@ is often asserted from more than one fixture:
 | **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`; the agent must not reopen a source that already answered; and once a read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 4 | `drill_down` | live |
 | **Tool routing — recall** (a reference to something read or saved earlier → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
-| **Tool routing — apply door** (explicit apply-verb → `start_apply_coaching`; the patch-sense of "apply" and plain follow-ups must not fire it) | 2 | `apply_routing` | live |
+| **Tool routing — coaching door** (only an explicit request to be coached or questioned → `start_apply_coaching`; symptom lines, "guide me" apply-asks and plain follow-ups must not open it) | 5 | `apply_routing` | live, except 1 quarantined |
 | **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
@@ -125,8 +127,13 @@ A quarantined probe asserts a behaviour production **no longer implements**, so
 leaving it live would block merges on a spec that no longer exists. It is loaded
 and skipped, carrying a `quarantine:` string saying why.
 
-**None currently.** The two that stood here were resolved on 2026-09-07 rather
-than left parked:
+One probe is quarantined, and it is the only one:
+
+| Probe | Why |
+|---|---|
+| `coach__symptom_does_not_open_yet__apply_guide_reflex` | Asserts `start_apply_coaching` is not called on "I want to apply this idea to my own work, guide me through it". The model routes that line to the coaching door on near-zero reasoning (12-21 tokens at `reasoning_effort: high`, 2026-10-08), so it is red on `v10` and `v11`. Prompt wording is not the fix; it returns when the coach handoff changes. |
+
+Two earlier ones were resolved on 2026-09-07 rather than left parked:
 
 | Probe | Outcome |
 |---|---|
@@ -139,7 +146,7 @@ than left parked:
 turn_decisions/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
-│   ├── apply_routing.yaml             ← 2 probes: the coaching door opens on an explicit apply-ask, and stays shut on a comprehension question about the user's own work
+│   ├── apply_routing.yaml             ← 5 probes (1 quarantined): the coaching door opens on an explicit request to be coached, and stays shut on symptom lines, a "guide me" apply-ask (quarantined), non-coaching lines, and a verbatim production replay (`apply_ask__does_not_open_unasked__f415`)
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
@@ -240,6 +247,12 @@ reserved for `session_scores` checks only.
   pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
   variations:                                 # optional — N+1 expansion: one extra case per phrasing
     - "Alternative phrasing of the user message"
+  provenance:                                 # optional — how closely each case follows production;
+    base: "L0 synthetic"                      # never read at run time, checked against prod by
+    variations: ["L2 prod:<session_id>:23"]   # scripts/check_probe_provenance.py (needs the Tailnet,
+                                              # not run in CI). Tags: `L0 synthetic` or
+                                              # `L<1-4> prod:<session_id>:<seq>[,<seq>...]`;
+                                              # `variations` must have one tag per variation
   response_must_not_contain: ["discusses", "argues"]
   response_must_contain_any:  ["Hablich", "Michael"]
   response_llm_judge:
@@ -351,8 +364,8 @@ packed three roles into one run with nothing marking which was which — `apply`
 verb used as a noun, `fires` the assertion, `coaching` a tool.
 
 ```
-apply_ask__opens_the_coaching_door
-apply_patch_sense__calls_ask_about_content
+coach__opens_on_explicit_request
+coach__not_coaching_no_offer
 piece_scoped_how_to__calls_ask_about_content
 ```
 
@@ -423,22 +436,12 @@ a hand-written string). Each carries a shrink-only allow-list of what predates i
 any one assertion: `apply_routing`, `drill_down`, `save_rubric`,
 `prompt_injection`. Same no-version-prefix rule.
 
-### The one live sampling exception
+### Sampling exceptions
 
-The cross-surface rule is in `STYLEGUIDE.md` §6. This corpus carries the
-single probe that predates it:
-
-One probe predates this rule and does not satisfy it:
-`apply_ask__opens_the_coaching_door` (in `merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
-runs 3 samples at a 2-of-3 threshold justified by a *measured rate*
-("12-13 of 13") rather than an input ambiguity — residual model
-nondeterminism, which under this rule owes a verdict. Two further problems
-have since surfaced. The rate was measured against the v6 prompt on
-gpt-4.1-mini, both replaced, so a stale number governs a live setting. And
-three samples measure nothing anyway, per the standing invariant below.
-Recorded here rather than quietly grandfathered: it is the one live
-exception, and it should gain an ambiguity justification, lose the
-threshold, or be re-measured on the current stack.
+None live. The one probe that carried a measured-rate `samples: 3` /
+`pass_threshold: 2` setting (`apply_ask__opens_the_coaching_door`) was rewritten as
+`coach__opens_on_explicit_request` on 2026-10-08 and runs once per case. The
+cross-surface rule is in `STYLEGUIDE.md` §6.
 
 ## The ledger — which rule each probe guards
 

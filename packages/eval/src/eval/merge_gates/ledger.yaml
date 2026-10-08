@@ -4,7 +4,7 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 58 rules anchored in main_agent/v10.md · 28 guarded · 30 not.
+# 58 rules anchored in main_agent/v11.md · 28 guarded · 30 not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
 # `run_effects/` (assertions across several of the agent's own steps). The file
@@ -243,11 +243,10 @@ grounding.no_web_access_claim:
   rule: >-
     You have no web access — never claim to have searched, and never present recalled general
     knowledge as something the source said. ## Exit ramps (three doors — coaching, note,
-    brief) Three different outcomes, and the user picks which. Work the idea into their
-    own project now with `start_apply_coaching` — the loop makes *them* articulate it, you
-    do not deliver the application; lead from the load-bearing claim they reacted to. Keep
-    the content itself to re-read with `save_note`. Park an unresolved question for a later
-    session at the keyboard with `save_brief`
+    brief) Three different outcomes, and the user picks which. Hand over with `start_apply_coaching`
+    only when they ask to be coached — the loop makes *them* articulate it. Keep the content
+    itself to re-read with `save_note`. Park an unresolved question for a later session
+    at the keyboard with `save_brief`
   probes: {}
 
 grounding.read_source_when_absent:
@@ -298,10 +297,9 @@ routing.ask_subscription_only_when:
 
 routing.coaching_vs_drilldown:
   rule: >-
-    Coaching is the case the cheap/costly split misses — it is not a stored change, but
-    it takes over the conversation. What it competes with is the drill-down, and the object
-    of the request settles it: their work is coaching, the piece is the source. Ask once
-    only when the object is genuinely unclear
+    Coaching is reached only when they explicitly ask for it — the tool's description says
+    what counts. Never hand over on your own reading of what they want. When it is unclear
+    whether they want to be shown or to be coached, ask once which
   probes:
     coach__opens_on_explicit_request: turn_decisions/apply_routing.yaml
     coach__symptom_does_not_open_yet: turn_decisions/apply_routing.yaml
