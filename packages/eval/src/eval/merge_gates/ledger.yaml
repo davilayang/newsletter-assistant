@@ -305,6 +305,7 @@ routing.coaching_vs_drilldown:
   probes:
     coach__opens_on_explicit_request: turn_decisions/apply_routing.yaml
     coach__symptom_does_not_open_yet: turn_decisions/apply_routing.yaml
+    coach__symptom_does_not_open_yet__apply_guide_reflex: turn_decisions/apply_routing.yaml
     coach__not_coaching_no_offer: turn_decisions/apply_routing.yaml
     apply_ask__does_not_open_unasked__f415: turn_decisions/apply_routing.yaml
 
@@ -321,6 +322,7 @@ routing.no_unsolicited_door:
     and never off your own bat after a fetch or a summary
   probes:
     coach__symptom_does_not_open_yet: turn_decisions/apply_routing.yaml
+    coach__symptom_does_not_open_yet__apply_guide_reflex: turn_decisions/apply_routing.yaml
     coach__not_coaching_no_offer: turn_decisions/apply_routing.yaml
     apply_ask__does_not_open_unasked__f415: turn_decisions/apply_routing.yaml
     save_cue__opens_the_note_door: turn_decisions/save_rubric.yaml
