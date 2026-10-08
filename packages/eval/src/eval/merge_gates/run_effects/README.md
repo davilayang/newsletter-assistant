@@ -334,6 +334,7 @@ reported as a finding about the agent — it would pass vacuously.
 The corpus went from 12 fixtures to 1 probe with 4 cases, and `ASSERTION_KEYS`
 from 8 to 3. Recorded here because old references survive in git history and in
 planning docs, and because the removal reasons generalise.
+One case, `named_by_topic`, has since been quarantined as a commented-out block, so 3 run today.
 
 **Assertions deleted — each unable to fire on its stated subject:**
 
