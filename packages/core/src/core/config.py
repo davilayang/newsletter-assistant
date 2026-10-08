@@ -127,23 +127,24 @@ class Settings(BaseSettings):
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
     main_agent_prompt_label: str = Field(
-        default="v10",
+        default="v11",
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
-            "requires process restart. Default moved v9 -> v10. Two changes: "
-            "`delivery.name_remainder_before_moving_on` is new — when the user "
-            "asks to move on and the piece is part-delivered, the agent names "
-            "what is being left, offers it, and waits for an answer before "
-            "fetching; and `turn.end_on_full_stop` is removed, because the new "
-            "rule ends on a question by design. That removal is being OBSERVED, "
-            "not assumed safe: under v9 with the ban, 14% of substantive "
-            "assistant turns ended on a question; under v6-v8 without it, "
-            "42-53%. If v10 climbs back toward 40% the ban was load-bearing and "
-            "should return as a rule the new one declares an exception to. "
-            "v10 keeps v9's delivery-unit contract, so it REQUIRES "
-            "`reasoning_effort: high` in config/models.yaml; at low effort "
-            "these rules measure worse than the baseline. Set v9 to A/B."
+            "requires process restart. Default moved v10 -> v11. v11 forks v10 with one "
+            "change: apply coaching (`start_apply_coaching`) opens only when the "
+            "user explicitly asks to be coached or questioned; the agent never "
+            "offers it, and the tool description owns which words select it. "
+            "Requests for a walkthrough or worked example are answered by the "
+            "main agent. v11 inherits v10's removal of `turn.end_on_full_stop`, "
+            "which is being OBSERVED, not assumed safe: under v9 with the ban, "
+            "14% of substantive assistant turns ended on a question; under "
+            "v6-v8 without it, 42-53%. If the rate climbs back toward 40% the "
+            "ban was load-bearing and should return as a rule the "
+            "name-the-remainder rule declares an exception to. v11 keeps v9's "
+            "delivery-unit contract, so it REQUIRES `reasoning_effort: high` in "
+            "config/models.yaml; at low effort these rules measure worse than "
+            "the baseline. Set v10 to A/B."
         ),
     )
     session_summary_prompt_label: str = Field(
