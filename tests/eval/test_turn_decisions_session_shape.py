@@ -14,7 +14,9 @@ The *order* is production's; the greeting's wording is not. Production generates
 that line per session and it differs almost every time, so probes script one
 captured example — `FIXTURE_GREETING` — held constant by convention. The check
 below therefore enforces a fixture convention and asserts nothing about which
-words production uses.
+words production uses. A verbatim production greeting of the same shape ("Good
+morning|afternoon|evening—what would you like to look at?") is accepted too, so a
+probe scripted from a recorded session (fidelity level 4) can keep its real one.
 
 Probes were written the other way round — each began at whatever turn its
 assertion needed, and the scaffolding above that turn was invented per fixture
@@ -50,7 +52,13 @@ the one with a measured effect on grading, and driving it to zero is worth
 seeing separately from the cosmetic half.
 """
 
-from eval.merge_gates.turn_decisions.loader import FIXTURE_GREETING, load_probes
+import re
+
+from eval.merge_gates.turn_decisions.loader import load_probes
+
+_GREETING_SHAPE = re.compile(
+    r"Good (morning|afternoon|evening)—what would you like to look at\?"
+)
 
 
 def _base_names_failing(predicate) -> set[str]:
@@ -86,8 +94,8 @@ makes the subtraction below a TypeError."""
 
 def test_every_probe_opens_on_the_fixture_greeting():
     def not_the_greeting(turn) -> bool:
-        return (
-            turn.role != "assistant" or (turn.content or "").strip() != FIXTURE_GREETING
+        return turn.role != "assistant" or not _GREETING_SHAPE.fullmatch(
+            (turn.content or "").strip()
         )
 
     offenders = _base_names_failing(not_the_greeting) - _NOT_YET_GREETING

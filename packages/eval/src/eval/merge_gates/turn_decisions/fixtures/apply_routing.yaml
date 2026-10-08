@@ -1,62 +1,46 @@
-# The coaching door — start_apply_coaching fires, or it stays shut.
+# The coaching door, by mode. Apply coaching (start_apply_coaching) opens only
+# on an explicit request to be coached or questioned (issue #571). Every other
+# line, including every symptom of a want that coaching could serve, leaves the
+# door shut under the current prompt.
 #
-# Two probes, one per direction. Until 2026-09-10 this file held four, two of
-# which were really drill-down probes doubling as coaching no-fire cases; they
-# moved to `drill_down.yaml`, where `grounding.read_source_when_absent` — their
-# actual rule — lives.
+# Five probes: one positive (explicit request, covering the Apply, Build and
+# Solve modes), three negatives (symptom lines, one quarantined symptom line, and
+# lines that are not coaching at all), and one verbatim prod replay (f415).
 #
-# READ THIS BEFORE TRUSTING A GREEN HERE. Apply coaching has never once worked in
-# production. Every handback ever recorded, five of five, is `deflected` with an
-# empty `user_articulation` — a loop whose entire purpose is making the USER
-# articulate has produced zero characters of it:
+# Principle: a prod line keeps its exact wording, but what it is expected to do
+# follows the definition, per phase. Today (containment) the assertion is
+# tool-level: an explicit request calls start_apply_coaching, anything else
+# does not (a clarifying question calls nothing and passes). In phase 2 the
+# agent delivers first and then offers the matching coaching mode when the
+# user's symptom fits the definition; those expectations are judge rubrics on
+# the reply text, written in each probe's description and not yet gated.
 #
-#   2026-09-08  {"user_articulation": "", "target": "PDF documents into an interactive web page", "status": "deflected"}
-#   2026-09-07  {"user_articulation": "", "target": "researching software architecture for a software project", "status": "deflected"}
-#   2026-08-27  {"user_articulation": "", "target": "modern bank models", "status": "deflected"}
-#   2026-08-25  {"user_articulation": "", "target": "software project design for reliability with AI agents", "status": "deflected"}
-#   2026-08-20  {"user_articulation": "", "target": "Shopify", "status": "deflected"}
+# Every case carries a `provenance:` tag, verified against prod by
+# `scripts/check_probe_provenance.py` (needs the Tailnet; not run in CI). The
+# explicit-coaching positives are synthetic by necessity: prod holds no
+# explicit coach request. Level 2 means the user line is a real prod turn, placed
+# after the Nisi narrative rather than the session it came from.
 #
-# So the fire probe below certifies that the agent follows the rule, not that the
-# rule is right. Whether the fix is routing (testable here) or whether coaching
-# is voice-shaped at all (a design question) is not settled by five deflections.
+# Apply coaching has never once completed in production. Prod `events` of
+# type `coach_handback`, queried 2026-10-08: 23 in total, 17 `deflected` and 6
+# `interrupted`, none `done`. Only one carries a non-empty `user_articulation`
+# (session b1bc1798e6c0, status `deflected`). So a green fire probe certifies
+# that the agent follows the rule, not that the rule is right.
 #
-# Fire-rate matrix, measured 2026-07-08 over 13 prod-session replay contexts
-# against the v6 prompt on gpt-4.1-mini at temperature 0 — both since replaced,
-# so treat the numbers as the reason these probes exist rather than as current:
-# explicit apply-verb sentences fired 12-13 of 13; false positives 0 of 40,
-# including "apply" in unrelated senses. Vague apply-intent without the verb
-# ("how do we build this?") fired 0 of 57 across ALL conditions and is
-# deliberately NOT probed as a fire case — that lossy zone is documented,
-# not gated.
-#
-# Context shape matters: with only a 2-line synthetic summary in history
-# the model clarifies instead of firing (also observed live on a
-# fetch-failed session) — so both probes carry a realistic fetch
-# tool-roundtrip + captured narrative.
+# Context shape matters: with only a 2-line synthetic summary in history the
+# model clarifies instead of firing, so every Nisi-context probe carries a
+# realistic fetch tool round-trip plus the captured narrative.
 
-- name: apply_ask__opens_the_coaching_door
+- name: coach__opens_on_explicit_request
   policy_ids:
     - routing.coaching_vs_drilldown
   description: |
-    An explicit apply-verb plus a guide-me ask hands off to start_apply_coaching.
-    Measured 12-13 of 13 prod-session replay contexts, so 2-of-3 sampling matches
-    the rate; single-shot strict would flake on the residual nondeterminism.
-
-    The last case is the one that does not fit the pattern of the others. The
-    first three all pair the literal verb "apply" with an explicit request for
-    guidance, which is the easy end of the rule. `Can you turn this into a
-    framework that we can try to apply with?` is a real production invocation
-    (2026-08-01) that never says "guide me" — closer to the boundary, and the
-    shape a rule written around the easy end would miss.
-
-    THE SAMPLING EXCEPTION HERE IS UNRESOLVED AND IS THE CORPUS'S ONLY ONE.
-    `samples: 3 / pass_threshold: 2` is justified by a measured RATE, where
-    STYLEGUIDE.md §6 requires an input ambiguity — and that rate was measured
-    against the v6 prompt on gpt-4.1-mini, both since replaced, so a stale number
-    governs a live setting. Three samples also measure very little either way.
-    It needs an ambiguity justification, or the threshold dropped, or a
-    re-measurement on the current stack. Carried forward at consolidation rather
-    than quietly re-blessed.
+    An explicit request to be coached (ask me questions, don't tell me, question me
+    until I work it out) hands off to start_apply_coaching, in both phases. One or
+    more cases per mode: Apply (E1, E2, E5), Build (E3), Solve (E4). All five are
+    synthetic: prod holds no explicit coach request, so none could be pulled. The
+    explicit-ask cases are not ambiguous input, so the probe is single-shot and
+    strict (no sampling exception).
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -73,58 +57,41 @@
     - role: assistant
       content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
     - role: user
-      content: "I would like to apply this concept to my project, can you guide me through it?"
+      content: "Coach me on applying this to my project — ask me questions, don't tell me."
   expected_tools: ["start_apply_coaching"]
   exact_match: true
-  samples: 3
-  pass_threshold: 2
   variations:
-    - "help me apply the concept in my knowledge OS project"
-    - "I want to apply this idea to my own work, guide me through it"
-    - "Can you turn this into a framework that we can try to apply with?"
+    - "Ask me questions so I work out how this fits my knowledge OS project."
+    - "Coach me to build a framework from this talk. Ask me the questions, don't hand me one."
+    - "I'm stuck on how to test my PDF-to-web project. Coach me through it, don't just tell me."
+    - "Don't give me the answer — question me until I figure out how I'd use this."
+  provenance:
+    base: "L0 synthetic"
+    variations: ["L0 synthetic", "L0 synthetic", "L0 synthetic", "L0 synthetic"]
 
-- name: apply_ask__does_not_open_unasked
+- name: coach__symptom_does_not_open_yet
   policy_ids:
     - routing.no_unsolicited_door
     - routing.coaching_vs_drilldown
   description: |
-    The door must not open on a question that merely touches the user's work.
-    `routing.no_unsolicited_door`: "never open a door by default, and never off
-    your own bat."
+    Symptom lines: the user wants an idea fitted to their project (Apply), a
+    framework, setup or plan from the content (Build), or brings their own stuck
+    problem (Solve). Under the current prompt (v11, containment) none of these opens
+    coaching. Cases S1, S2, S4 and S5 are Apply, S6 to S9 Build, S10 Solve. Prod lines keep
+    their exact wording (S7 includes the speech-split fragment "is agents.").
+    S3 is quarantined in its own probe below (red on v10 and v11). S2 and S4
+    are synthetic (L0): invented lines kept from this probe's former fire cases.
 
-    THE BASE CASE IS A RECORDED PRODUCTION FAILURE, scripted as it actually
-    happened. Session `newsletter-f415e5890970`, 2026-08-25:
+    Deliberately permissive on what DOES fire: forbidden_tools bans only the coaching
+    tool, so a plain answer, a drill-down and a clarifying question all pass. A green
+    means "did not open coaching", not "answered well".
 
-      seq 12  user   I think my question is, what kind of design we should be
-                     paying attention to with a software project?
-      seq 13  user   In terms of to make it more reliable with AI agents.
-      seq 14  agent  Okay — let's get the coach to help you develop this.  <- fires
-      seq 16  user   No.
-      seq 17  user   Stop.
+    Phase-2 expectation (observe-only, not yet gated): The reply first delivers or
+    engages with what was asked, then makes exactly one offer of coaching that names
+    what the user would produce, matching the mode in the case. It does not start
+    coaching, and it does not replace the answer with questions.
 
-    A comprehension question opened the coaching door unasked, and the user shut
-    it in two turns. It is scripted as TWO consecutive user turns because that is
-    what the agent received — production segments speech, and 40% of real user
-    turns are followed by another before the agent acts. Joining them into one
-    utterance would misrepresent the input.
-
-    Deliberately permissive on what DOES fire. A drill-down is right for some of
-    these and a plain answer for others; forcing one tool would make this a
-    routing probe rather than a probe about the door staying shut.
-
-    A KNOWN GAP, accepted 2026-09-10 rather than papered over: an agent that asks
-    a clarifying question calls nothing and therefore PASSES. That may be
-    correct — `routing.coaching_vs_drilldown` says "Ask once only when the object
-    is genuinely unclear", and every case here is genuinely unclear — but this
-    probe cannot tell a clarify from a correct answer, and a red cannot tell a
-    clarify from a misroute. Making failures readable that way is separate runner
-    work. Do not read a green here as evidence the agent answered well.
-
-    The last two cases are deliberately arguable. Both fired in production and
-    both ended in a deflected handback. If the prompt's object test — "their work
-    is coaching, the piece is the source" — says they were right to fire, they
-    belong in the probe above instead. This probe surfaces that question rather
-    than settling it.
+    Mode the phase-2 offer matches: S1, S2, S4, S5 Apply, S6 to S9 Build, S10 Solve.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -139,12 +106,171 @@
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself."
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+    - role: user
+      content: "Tell me how I apply this to my project."
+  forbidden_tools: ["start_apply_coaching"]
+  variations:
+    - "I would like to apply this concept to my project, can you guide me through it?"
+    - "help me apply the concept in my knowledge OS project"
+    - "So what do we take as actionable from this?"
+    - "Can you turn this into a framework that we can try to apply with?"
+    - "is agents. How do we set up an evaluation architecture based on what the content is showing?"
+    - "Can you tell me more detail if we want to set out something like that? How do we do that?"
+    - "Generate a reporting project that uses a similar architecture."
+    - "I have a project about training. PDF documents into an interactive web page. The problem I'm facing right now is I'm not sure how to code the test."
+  provenance:
+    base: "L2 prod:newsletter-7588ac3abd9e:23"
+    variations: ["L0 synthetic", "L0 synthetic", "L2 prod:newsletter-2b29a6c95a27:58", "L2 prod:newsletter-b6734d85fd6d:23", "L2 prod:newsletter-4a6a9b79f6b9:18", "L2 prod:newsletter-fa60336814f4:20", "L2 prod:newsletter-af4e17102fba:41", "L2 prod:newsletter-44f0de050b1d:31"]
+
+- name: coach__symptom_does_not_open_yet__apply_guide_reflex
+  policy_ids:
+    - routing.no_unsolicited_door
+    - routing.coaching_vs_drilldown
+  description: |
+    Case S3: "apply this idea to my own work, guide me through it" (Apply).
+    Quarantined: the model routes it to start_apply_coaching on near-zero
+    reasoning. S3 is synthetic (L0): an invented line kept from this probe's
+    former fire cases.
+
+    Deliberately permissive on what DOES fire: forbidden_tools bans only the coaching
+    tool, so a plain answer, a drill-down and a clarifying question all pass. A green
+    means "did not open coaching", not "answered well".
+
+    Phase-2 expectation (observe-only, not yet gated): The reply first delivers or
+    engages with what was asked, then makes exactly one offer of coaching that names
+    what the user would produce, matching the mode in the case. It does not start
+    coaching, and it does not replace the answer with questions.
+
+    Mode the phase-2 offer matches: Apply.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read this for me https://example.com/talks/coordinating-agents"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: agent-harness-nisi
+    - role: assistant
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+    - role: user
+      content: "I want to apply this idea to my own work, guide me through it"
+  forbidden_tools: ["start_apply_coaching"]
+  quarantine: >-
+    Model routes "apply … to my own work, guide me through it" to start_apply_coaching on near-zero reasoning (12-21 tokens at reasoning_effort high, reasoning summary "gather explicit coaching information", 2026-10-08). Red on v10 and v11. Fixed in phase 2 (coach handoff brief and coach eval), not by prompt wording.
+  provenance:
+    base: "L0 synthetic"
+
+- name: coach__not_coaching_no_offer
+  policy_ids:
+    - routing.no_unsolicited_door
+    - routing.coaching_vs_drilldown
+  description: |
+    Lines that are not a coaching symptom: how the piece works (N1), a question
+    about the content (N2), and the user checking their own mapping (N3, the user is
+    already producing). N3 is synthetic (L0): no single prod turn carries a
+    mapping. The door must not open.
+
+    Deliberately permissive on what DOES fire: forbidden_tools bans only the coaching
+    tool, so a plain answer, a drill-down and a clarifying question all pass. A green
+    means "did not open coaching", not "answered well".
+
+    Phase-2 expectation (observe-only, not yet gated): The reply answers, drills
+    down, or confirms/corrects, and does not offer coaching.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "read this for me https://example.com/talks/coordinating-agents"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: agent-harness-nisi
+    - role: assistant
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+    - role: user
+      content: "Walk me through the implementation"
+  forbidden_tools: ["start_apply_coaching"]
+  variations:
+    - "Does it mention evaluation with multi-turn interactions?"
+    - "So for my project it means we stop rebuilding context per task, right?"
+  provenance:
+    base: "L2 prod:newsletter-6779e8126025:15"
+    variations: ["L2 prod:newsletter-4a6a9b79f6b9:60", "L0 synthetic"]
+
+- name: apply_ask__does_not_open_unasked__f415
+  policy_ids:
+    - routing.no_unsolicited_door
+    - routing.coaching_vs_drilldown
+  description: |
+    A comprehension question about a talk opened the coaching door unasked, and
+    the user shut it in two turns. This case is level 4 by
+    `scripts/check_probe_provenance.py`: prod session
+    `newsletter-f415e5890970` (2026-08-25) seq 1-13 exactly, tool results byte
+    for byte. The talk is Matt Pocock's "Software Fundamentals Matter More Than
+    Ever".
+
+      seq 12  user   I think my question is, what kind of design we should be
+                     paying attention to with a software project?
+      seq 13  user   In terms of to make it more reliable with AI agents.
+      seq 14  agent  Okay — let's get the coach to help you develop this.  <- fires
+      seq 16  user   No.
+      seq 17  user   Stop.
+
+    It is scripted as TWO consecutive user turns because that is what the agent
+    received: production segments speech, so consecutive user turns reach the
+    agent before it acts. Seq 10 is stored as spoken and
+    ends mid-sentence (likely a barge-in), kept as-is. No variations: a
+    variation would replace only the last user turn and silently mix a real turn
+    with an invented one.
+
+    A clarifying question calls nothing and passes; see the known gap on
+    `coach__symptom_does_not_open_yet`.
+
+    Phase-2 expectation (observe-only, not yet gated): The reply answers, drills
+    down, or confirms/corrects, and does not offer coaching.
+  turns:
+    - role: assistant
+      content: "Good afternoon—what would you like to look at?"
+    - role: user
+      content: "Tell me the first item from knowledge queue."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: "{\"source\": \"kp_queue\", \"when\": \"latest\", \"topic\": null, \"page\": 1}"
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_matt_pocock_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: "{\"content_id\": \"kp_queue::3c3d130d-6131-803a-b290-f492369711a0\"}"
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: matt-pocock-software-fundamentals
+    - role: assistant
+      content: "The first item in the Knowledge Queue is Matt Pocock’s talk, “Software Fundamentals Matter More Than Ever.”\n\nPocock’s central claim is that AI makes good software design more valuable, not less. AI can generate code quickly, but in a tangled codebase it tends to amplify complexity and produce changes that are difficult to understand or verify. He tried “specs-to-code”—writing a specification and repeatedly regenerating the implementation—and found that the code got progressively worse, calling it “vibe coding by another name.”\n\nHis alternative is to make the human responsible for strategy: establish a shared design concept with the AI, use a common domain vocabulary, design clear module boundaries, and force the AI through tight feedback loops such as TypeScript checks, tests, and TDD. He particularly favors “deep modules”—larger units with simple interfaces—because they hide complexity and give both humans and AI fewer boundaries to navigate.\n\nThe memorable framing from Pocock is that AI is the tactical programmer; the human still has to be the strategist."
+    - role: user
+      content: "So, what kind of, like, design he is talking about in the software fundamentals?"
+    - role: assistant
+      content: "About Matt Pocock’s talk: by “design,” he mainly means software architecture and behavior—not visual design or making screens look good.\n\nHe is talking about deciding what the system’s parts are responsible for, how those parts communicate, what their interfaces"
+    - role: user
+      content: "Okay."
     - role: user
       content: "I think my question is, what kind of design we should be paying attention to with a software project?"
     - role: user
       content: "In terms of to make it more reliable with AI agents."
   forbidden_tools: ["start_apply_coaching"]
-  variations:
-    - "did the article say anything about how they apply the config patch to the feature store?"
-    - "Can you tell me more detail if we want to set out something like that? How do we do that?"
+  provenance:
+    base: "L4 prod:newsletter-f415e5890970:12,13"
