@@ -108,9 +108,10 @@ run_effects/
 ├── fixtures/
 │   └── queue_item_request.yaml    llm — the user names a queue item; the agent
 │                                        lists and drills in across hops without
-│                                        handing the turn back. One probe, four
-│                                        cases (ordinal · by topic · title +
-│                                        "tell me about it" · stale-id recovery).
+│                                        handing the turn back. One probe, three
+│                                        live cases (ordinal · title +
+│                                        "tell me about it" · stale-id recovery);
+│                                        `by topic` is quarantined (commented out).
 ├── assertions/
 │   ├── __init__.py                AssertionResult re-export
 │   ├── _result.py                 AssertionResult dataclass
@@ -331,7 +332,7 @@ reported as a finding about the agent — it would pass vacuously.
 
 ## What was removed on 2026-09-12, and why
 
-The corpus went from 12 fixtures to 1 probe with 4 cases, and `ASSERTION_KEYS`
+The corpus went from 12 fixtures to 1 probe with 4 cases (3 run today, see below), and `ASSERTION_KEYS`
 from 8 to 3. Recorded here because old references survive in git history and in
 planning docs, and because the removal reasons generalise.
 One case, `named_by_topic`, has since been quarantined as a commented-out block, so 3 run today.

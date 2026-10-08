@@ -62,14 +62,14 @@ services/agent/
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
 │   │   ├── knowledge.py               ← save_note, save_brief, recall
 │   │   ├── profile.py                 ← update_profile (user facts)
-│   │   ├── coaching.py                ← start_apply_coaching (single door into ArticulationCoachTask)
+│   │   ├── coaching.py                ← start_apply_coaching (single door into ArticulationCoachTask; opens only on an explicit request to be coached or questioned)
 │   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted); the `<extraction>` boundary join (`wrap_extraction`, `format_tool_result`) lives in `core.extraction_format` and is imported here, not defined here
 │   └── evaluators/
 │       └── run.py                     ← evaluate_session() orchestrator + Langfuse posting
 │       (all versioned prompt families — `main_agent`, `session_summary`,
 │        `articulation`, `ask_about_content` — live in `packages/core/src/core/prompts/`
 │        and are loaded via `core.prompts.get_prompt(family, label)`. Active labels:
-│        `MAIN_AGENT_PROMPT_LABEL` (default `v9`),
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v11`),
 │        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`),
 │        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`),
 │        `ASK_ABOUT_CONTENT_PROMPT_LABEL` (default `v3`).)

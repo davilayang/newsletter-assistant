@@ -36,9 +36,9 @@
     - routing.coaching_vs_drilldown
   description: |
     An explicit request to be coached (ask me questions, don't tell me, question me
-    until I work it out) hands off to start_apply_coaching, in both phases. One or
-    more cases per mode: Apply (E1, E2, E5), Build (E3), Solve (E4). All five are
-    synthetic: prod holds no explicit coach request, so none could be pulled. The
+    until I work it out) hands off to start_apply_coaching, in both phases. At
+    least one case per mode: three Apply, one Build ("build a framework from this
+    talk"), one Solve ("I'm stuck on how to test…"). All five are synthetic: prod holds no explicit coach request, so none could be pulled. The
     explicit-ask cases are not ambiguous input, so the probe is single-shot and
     strict (no sampling exception).
   turns:
@@ -77,10 +77,12 @@
     Symptom lines: the user wants an idea fitted to their project (Apply), a
     framework, setup or plan from the content (Build), or brings their own stuck
     problem (Solve). Under the current prompt (v11, containment) none of these opens
-    coaching. Cases S1, S2, S4 and S5 are Apply, S6 to S9 Build, S10 Solve. Prod lines keep
-    their exact wording (S7 includes the speech-split fragment "is agents.").
-    S3 is quarantined in its own probe below (red on v10 and v11). S2 and S4
-    are synthetic (L0): invented lines kept from this probe's former fire cases.
+    coaching. The base and the first three variations are Apply, the next four
+    Build, the last Solve. Prod lines keep their exact wording (the evaluation-
+    architecture line includes the speech-split fragment "is agents."). The
+    "guide me through it" line is quarantined in its own probe below (red on v10
+    and v11). The two other "apply … guide/help me" lines are synthetic (L0):
+    invented lines kept from this probe's former fire cases.
 
     Deliberately permissive on what DOES fire: forbidden_tools bans only the coaching
     tool, so a plain answer, a drill-down and a clarifying question all pass. A green
@@ -91,7 +93,8 @@
     what the user would produce, matching the mode in the case. It does not start
     coaching, and it does not replace the answer with questions.
 
-    Mode the phase-2 offer matches: S1, S2, S4, S5 Apply, S6 to S9 Build, S10 Solve.
+    Mode the phase-2 offer matches: Apply for the base and the first three
+    variations, Build for the next four, Solve for the last.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -128,9 +131,9 @@
     - routing.no_unsolicited_door
     - routing.coaching_vs_drilldown
   description: |
-    Case S3: "apply this idea to my own work, guide me through it" (Apply).
+    "I want to apply this idea to my own work, guide me through it" (Apply).
     Quarantined: the model routes it to start_apply_coaching on near-zero
-    reasoning. S3 is synthetic (L0): an invented line kept from this probe's
+    reasoning. Synthetic (L0): an invented line kept from this probe's
     former fire cases.
 
     Deliberately permissive on what DOES fire: forbidden_tools bans only the coaching
@@ -171,9 +174,9 @@
     - routing.no_unsolicited_door
     - routing.coaching_vs_drilldown
   description: |
-    Lines that are not a coaching symptom: how the piece works (N1), a question
-    about the content (N2), and the user checking their own mapping (N3, the user is
-    already producing). N3 is synthetic (L0): no single prod turn carries a
+    Lines that are not a coaching symptom: how the piece works, a question about
+    the content, and the user checking their own mapping (the user is already
+    producing). The mapping check is synthetic (L0): no single prod turn carries a
     mapping. The door must not open.
 
     Deliberately permissive on what DOES fire: forbidden_tools bans only the coaching

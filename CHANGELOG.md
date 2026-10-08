@@ -7,26 +7,25 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
+---
 
-- **Apply coaching now opens only when the user explicitly asks for it.** `main_agent` `v11` (new default) routes by the kind of reply asked for, not by whose work the question is about: "walk me through it", "help me think through", "how do we set this up for my project" and "generate a project like this" are answered by the main agent, and only "coach me on applying this" or "ask me questions so I work it out" hands the session to the coach. The agent never hands over to the coach on its own reading; when it is unclear whether the user wants to be shown or to be coached, it asks once which, and that question may name coaching. The `start_apply_coaching` tool description now owns which words select the coach (the old "or to be walked through doing so" wording is gone), and its stale fire-rate header is replaced. Evidence (#571): of 19 `start_apply_coaching` calls in production between 2026-07-15 and 2026-09-30, 14 ended in a `deflected` handback and 3 in `interrupted`, none in `done`; a query on 2026-10-08 found 23 `coach_handback` events, 0 `done`, and the one non-empty articulation was the user's own ask copied back under a `deflected` status. Demonstration asks were still opening the coach under `v10`: on 2026-10-01, "Can you walk me through with an example to say how to build the verification for the project?" handed the session to the coach. The 2026-08-25 failure, a comprehension question that opened the coach unasked, is re-scripted verbatim as a probe.
-
-- **`MAIN_AGENT_PROMPT_LABEL` default moves `v10` -> `v11`.** `v11` forks `v10` with the routing rule, the coaching sentence of the exit-ramps line and the tool description as its only changes, and inherits `v10`'s delivery rules, including the still-open observation on the removed `turn.end_on_full_stop` and the `reasoning_effort: high` requirement. `v10` stays on disk as the A/B arm.
+## [0.55.0] — 2026-10-08
 
 ### Added
 
-- **`scripts/check_probe_provenance.py`** checks each probe case's claimed origin against production: a case tagged as a verbatim production turn must match a real `user_msg` in `sessions.db`. It needs Tailnet access to the production Datasette, so it does not run in CI.
+- **Apply-routing probes now group by coaching mode and pin the explicit-request rule.** Five explicit-request cases must open the coach, ten symptom cases must not (a clarifying question is allowed), three are not-coaching, and the 2026-08-25 failure (a comprehension question that opened the coach unasked, under v9) is re-scripted verbatim. On `v11` 17 coaching probes pass and 1 is quarantined; on `v10` 9 of the same 18 cases fail. A phase-2 expectation (offer coaching after delivering) is recorded in each description but not gated, because `gate_state: observe_only` xfails a whole probe, tool assertions included. The quarantined probe, "I want to apply this idea to my own work, guide me through it", has its own `quarantine:` note: the model calls `start_apply_coaching` on 12-21 reasoning tokens at `reasoning_effort: high`, red on `v10` and `v11`, and the fix belongs to later coach-handoff work. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
 
-- **The apply-routing probes are rewritten by coaching mode** (Apply, Build, Solve) instead of by whose work is involved: five explicit-request cases that must open the coach, ten symptom cases that must not (a clarifying question is allowed; one is quarantined, below), three not-coaching cases, and the 2026-08-25 production failure re-scripted verbatim. Each case carries its provenance tag and a phase-2 expectation (offer coaching after delivering) recorded in the description but not yet gated, because `gate_state: observe_only` xfails a whole probe, tool assertions included.
+- **A checker verifies each probe case's declared provenance against production.** A case tagged as a verbatim production turn must match a real turn via the Datasette API over Tailscale; it exits 1 on a false claim and 2 when Datasette is unreachable, and it does not run in CI. (`scripts/check_probe_provenance.py`, `packages/eval/src/eval/merge_gates/turn_decisions/loader.py`, `tests/eval/test_probe_provenance.py`)
 
-### Fixed
+### Changed
 
-- **The session-shape greeting test accepts verbatim production greetings**, not only the synthetic wording it was written against.
+- **Apply coaching now opens only on an explicit request to be coached or questioned.** `main_agent` `v11` routes by the kind of reply asked for: "walk me through it", "help me think through" and "generate a project like this" are answered by the main agent, and the agent never hands over on its own reading. When it is unclear whether the user wants to be shown or coached, it asks once, and that question may name coaching; the `start_apply_coaching` tool description owns which words select the coach, and its stale fire-rate header is replaced. Evidence (#571): of 19 `start_apply_coaching` calls in production from 2026-07-15 to 2026-09-30, 14 handbacks were deflected, 3 interrupted and 0 done; a query on 2026-10-08 found 23 `coach_handback` events, 0 done, and the one non-empty `user_articulation` was the user's own ask copied back under a deflected status. Under `v10` on 2026-10-01, "Can you walk me through with an example to say how to build the verification for the project?" still handed the session to the coach. (`packages/core/src/core/prompts/main_agent/v11.md`, `services/agent/src/agent/tools/coaching.py`)
 
-### Known quarantines
+- **`MAIN_AGENT_PROMPT_LABEL` default moves from `v10` to `v11`.** `v11` inherits `v10`'s delivery rules and its `reasoning_effort: high` requirement; `v10` stays on disk for A/B. (`packages/core/src/core/config.py`, `packages/core/src/core/prompts/main_agent/v11.md`)
 
-- **`coach__symptom_does_not_open_yet__apply_guide_reflex`** ("I want to apply this idea to my own work, guide me through it") sits in its own probe with a `quarantine:` note. The model routes it to `start_apply_coaching` on 12-21 reasoning tokens at `reasoning_effort: high` (2 of 2 diagnostic runs, red on both `v10` and `v11`), a reflex on the wording rather than a weighed rule. The fix belongs to the coach handoff and coach evaluation work in phase 2, not to prompt wording.
-- **`named_by_topic`** in `queue_item_request.yaml` is commented out, not deleted. With the new tool description it failed 5 of 6 runs (old description: 0 of 4), because the model is torn between `recall` and `kp_queue` when the source is unnamed. Restore a "questions about the piece go to ask_about_content" line in the description, or add a listing to the fixture's context, then uncomment.
+- **The `named_by_topic` run_effects case is commented out, not deleted.** With the new tool description it fails 5 of 6 runs (0 of 4 with the old one), because the model is torn between `recall` and `kp_queue` when the source is unnamed; restore it once the description or the fixture's context disambiguates. (`packages/eval/src/eval/merge_gates/run_effects/fixtures/queue_item_request.yaml`)
+
+- **The session-shape greeting test accepts verbatim production greetings,** not only its synthetic wording. (`tests/eval/test_turn_decisions_session_shape.py`)
 
 ---
 
