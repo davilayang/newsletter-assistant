@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **A voice turn now waits 1.2s after a fragment that sounds finished, not 0.5s.** LiveKit's default endpointing `min_delay` committed a turn after about 1s of silence (0.55s VAD plus 0.5s) whenever the turn detector scored the text as complete, and `gpt-transcribe` punctuates each fragment as a full sentence. From 2026-09-01 to 2026-10-09, 298 of 752 voice user turns (about 40%) directly followed another user turn, 114 of them within 3s; each early commit starts an LLM call the next fragment then interrupts. The 4.0s `max_delay` is unchanged and applies only while the detector scores the turn unfinished. Cost: about 0.7s more before replying to a finished turn, against a p50 reply time of about 5.2s. (#584, `services/agent/src/agent/agent.py`, `tests/agent/test_turn_handling.py`)
+
 ---
 
 ## [0.55.0] — 2026-10-08
