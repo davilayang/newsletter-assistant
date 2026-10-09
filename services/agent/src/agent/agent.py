@@ -359,12 +359,10 @@ def build_turn_handling(turn_detector: object) -> TurnHandlingOptions:
     things invisible here — `interruption.mode` in particular comes from
     process launch mode, so leaving it unset makes dev and prod disagree.
 
-    `max_delay` 4.0s covers this user's dominant 2-3s mid-sentence pauses
-    (3.0s default cut them off); it applies only while the detector scores
-    the turn unfinished. `min_delay` is the wait once it scores it finished:
-    the 0.5s default committed fragments after ~1s of silence, and the STT
-    punctuates each fragment as a full sentence. The detector is required:
-    VAD silence alone fragments one thought into several turns.
+    `max_delay` (wait while the detector says unfinished) 4.0s covers this
+    user's 2-3s mid-sentence pauses. `min_delay` (wait once it says finished)
+    1.2s: the 0.5s default split one thought into several turns (#584). The
+    detector is required: VAD silence alone fragments turns.
     """
     return TurnHandlingOptions(
         turn_detection=turn_detector,  # type: ignore[typeddict-item]

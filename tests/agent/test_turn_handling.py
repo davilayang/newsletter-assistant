@@ -25,11 +25,8 @@ def test_endpointing_keeps_the_four_second_ceiling() -> None:
 
 
 def test_endpointing_waits_past_a_short_pause_before_committing() -> None:
-    """At LiveKit's 0.5s default, a fragment the detector scores as finished
-    commits after ~1s of silence (0.55s VAD + 0.5s), splitting one spoken
-    thought into several turns: ~40% of voice user turns from 2026-09-01 to
-    2026-10-09 directly followed another user turn. 1.2s sits inside the
-    1.0-1.5s band where short replies ("Yes.") still feel prompt."""
+    """LiveKit's 0.5s default committed a turn after ~1s of silence, splitting
+    one spoken thought into several turns (#584)."""
     assert build_turn_handling(MagicMock())["endpointing"]["min_delay"] == 1.2
 
 
