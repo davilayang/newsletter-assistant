@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.55.1] — 2026-10-09
+
+### Changed
+
+- **Voice turns wait 1.2s after a fragment that sounds finished, up from LiveKit's 0.5s default.** At 0.5s a turn committed after about 1s of silence, splitting one spoken thought into several turns: 298 of 752 voice user turns from 2026-09-01 to 2026-10-09 directly followed another user turn. Costs about 0.7s per reply. See #584. (`services/agent/src/agent/agent.py`)
+
+---
+
 ## [0.55.0] — 2026-10-08
 
 ### Added

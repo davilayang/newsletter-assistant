@@ -24,6 +24,12 @@ def test_endpointing_keeps_the_four_second_ceiling() -> None:
     assert build_turn_handling(MagicMock())["endpointing"]["max_delay"] == 4.0
 
 
+def test_endpointing_waits_past_a_short_pause_before_committing() -> None:
+    """LiveKit's 0.5s default committed a turn after ~1s of silence, splitting
+    one spoken thought into several turns (#584)."""
+    assert build_turn_handling(MagicMock())["endpointing"]["min_delay"] == 1.2
+
+
 def test_turn_detection_uses_the_supplied_detector() -> None:
     """The semantic end-of-utterance model must be wired in: without it, VAD
     silence (~0.55s) alone fragments one user thought into several turns."""
