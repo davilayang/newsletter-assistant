@@ -35,6 +35,7 @@ def _fetch(
     tool: str = "fetch_subscription_item",
     ok: bool = True,
     prefix: str = "",
+    is_error: bool = False,
 ) -> None:
     # Arguments carry the id, so `tool_calls.content_id` is filled even when the
     # fetch failed, as in production; only a successful result has the marker.
@@ -44,6 +45,7 @@ def _fetch(
         tool_name=tool,
         arguments=json.dumps({"content_id": cid}),
         result=result,
+        is_error=is_error,
         db_path=db,
     )
 
@@ -72,6 +74,14 @@ def test_failed_fetch_is_skipped(db: Path):
     _session(db, "prev", 1)
     _fetch(db, "prev", "kp_queue::a")
     _fetch(db, "prev", "kp_queue::stale", ok=False)
+    _session(db, "current", 2)
+    assert ss.get_resume_target("current", db_path=db) == ("kp_queue::a", "prev")
+
+
+def test_errored_call_is_skipped_even_with_a_marker(db: Path):
+    _session(db, "prev", 1)
+    _fetch(db, "prev", "kp_queue::a")
+    _fetch(db, "prev", "kp_queue::b", is_error=True)
     _session(db, "current", 2)
     assert ss.get_resume_target("current", db_path=db) == ("kp_queue::a", "prev")
 
