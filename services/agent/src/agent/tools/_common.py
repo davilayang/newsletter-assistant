@@ -86,17 +86,27 @@ _SUBSCRIPTION_KEYS = tuple(load_subscriptions().keys())
 SubscriptionSource = Literal[*_SUBSCRIPTION_KEYS]  # type: ignore[valid-type]
 
 
-def _prior_discussion_offer(content_id: str, session_id: str | None) -> str:
-    """Resume block from the tail of a prior session's talk about this content."""
+def _prior_discussion_offer(
+    content_id: str, session_id: str | None, *, resume: bool = False
+) -> str:
+    """`[resume]` block: what was said about this content in the last earlier
+    session that discussed it. `resume=True` is the session-start offer the user
+    accepted, so it asks for the undelivered beats; otherwise a skippable offer."""
     turns = session_store.get_prior_discussion(content_id, session_id)
     if not turns:
         return ""
-    tail = "\n".join(f"{role}: {text}" for role, text in turns)
+    said = "\n".join(f"{role}: {text}" for role, text in turns)
+    if resume:
+        ask = (
+            "The user asked to pick this back up. Compare what was said with the "
+            "piece's delivery beats below (its load bearing claims if it has no "
+            "beats): name at most two that were not spoken, offer them, and stop.\n\n"
+        )
+    else:
+        ask = "Offer to pick up where it left off — don't force it.\n\n"
     return (
-        "[resume] You discussed this in an earlier session that ended "
-        "mid-conversation. The tail of it:\n"
-        f"{tail}\n"
-        "Offer to pick up where it left off — don't force it.\n\n"
+        "[resume] Everything said about this piece in an earlier session:\n"
+        f"{said}\n" + ask
     )
 
 
