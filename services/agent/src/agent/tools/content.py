@@ -24,6 +24,7 @@ from agent.subscriptions._handlers import get_handler
 
 from ._common import (
     extract_content,
+    get_resume_pin,
     open_precomputed_extraction,
     persist_topic_card,
     spawn_publish_followups,
@@ -239,6 +240,26 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
         content_type=content_type_for_source(source_key_for_url(stub_url)),
         context=context,
     )
+
+
+@function_tool()
+async def resume_last_piece(context: RunContext) -> str | None:
+    """Reopen the piece the session-start greeting offered to pick back up.
+
+    Call only when the user accepts that offer ("yes", "pick it up", "carry on
+    with that one"). Takes no arguments. Returns the same structured extraction
+    as the fetch tools, preceded by what was said about the piece last time.
+    """
+    content_id = get_resume_pin(tracing._session_id)
+    if content_id is None:
+        return "There is nothing to resume in this session."
+    loop = asyncio.get_running_loop()
+    row = await loop.run_in_executor(None, store.get_content_by_id, content_id)
+    if row is None:
+        return "That piece is no longer available to reopen."
+    if row.source_key in subscriptions.SUBSCRIPTIONS:
+        return await _fetch_via_subscription_handler(context, row)
+    return await fetch_user_content._func(context, url=row.url)
 
 
 @function_tool()

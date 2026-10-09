@@ -7,6 +7,7 @@ import logging
 import sqlite3
 import uuid
 
+from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
@@ -41,6 +42,7 @@ from . import tracing
 from .help import is_help_request, load_help
 from .input import normalize_stt_input
 from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
+from .memory.context import resume_greeting
 from .model_factory import (
     build_agent_llm,
     build_agent_stt,
@@ -60,10 +62,12 @@ from .tools import (
     fetch_user_content,
     list_subscription_sources,
     recall,
+    resume_last_piece,
     save_brief,
     save_note,
     start_apply_coaching,
 )
+from .tools._common import pin_resume_target
 
 _MAIN_AGENT_PROMPT_LABEL = settings.main_agent_prompt_label
 _MAIN_AGENT_PROMPT_SOURCE = get_prompt("main_agent", _MAIN_AGENT_PROMPT_LABEL)
@@ -78,6 +82,7 @@ _ALL_TOOLS = [
     save_note,
     save_brief,
     recall,
+    resume_last_piece,
     # TODO: Unregistered for now, added when main prompt enables it
     # update_profile,
     start_apply_coaching,
@@ -417,6 +422,48 @@ server = AgentServer(
 )  # type: ignore[call-arg]
 
 
+async def _greet(
+    agent_session: AgentSession, session_id: str, *, is_rejoin: bool, hour: int
+) -> None:
+    # Pin on rejoin too: the pin lives in process memory, lost on agent restart.
+    resume_row = pin_resume_target(session_id)
+    if is_rejoin:
+        await agent_session.generate_reply(
+            instructions=dedent(
+                """\
+                The user has reconnected after a page refresh.
+                Briefly acknowledge you're still here and ready to continue.
+            """
+            )
+        )
+    elif resume_row is not None:
+        await agent_session.say(
+            resume_greeting(resume_row.title, resume_row.author, hour)
+        )
+    else:
+        has_history = session_store.get_last_session_summary() is not None
+        if has_history:
+            await agent_session.generate_reply(
+                instructions=dedent(
+                    """\
+                    One short line only. Greet the user for the time of day
+                    and ask what they'd like to look at. No memory-recap, no
+                    multi-clause sentence — keep it to under ten words.
+                """
+                )
+            )
+        else:
+            await agent_session.generate_reply(
+                instructions=dedent(
+                    """\
+                    One short line only. Greet the user for the time of day
+                    and ask which newsletter they'd like to start with. Keep
+                    it to under fifteen words.
+                """
+                )
+            )
+
+
 @server.rtc_session(agent_name="newsletter")
 async def session(ctx: JobContext):
     # Use room name as session_id so the frontend can restore transcripts by room.
@@ -747,37 +794,9 @@ async def session(ctx: JobContext):
         ),
     )
 
-    if is_rejoin:
-        await agent_session.generate_reply(
-            instructions=dedent(
-                """\
-                The user has reconnected after a page refresh.
-                Briefly acknowledge you're still here and ready to continue.
-            """
-            )
-        )
-    else:
-        has_history = session_store.get_last_session_summary() is not None
-        if has_history:
-            await agent_session.generate_reply(
-                instructions=dedent(
-                    """\
-                    One short line only. Greet the user for the time of day
-                    and ask what they'd like to look at. No memory-recap, no
-                    multi-clause sentence — keep it to under ten words.
-                """
-                )
-            )
-        else:
-            await agent_session.generate_reply(
-                instructions=dedent(
-                    """\
-                    One short line only. Greet the user for the time of day
-                    and ask which newsletter they'd like to start with. Keep
-                    it to under fifteen words.
-                """
-                )
-            )
+    await _greet(
+        agent_session, session_id, is_rejoin=is_rejoin, hour=datetime.now().hour
+    )
 
     # Fallback: if shutdown happens without idle timeout (e.g. room close),
     # still end the session and spawn summary generation.

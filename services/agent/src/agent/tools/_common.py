@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 from core.config_loaders import load_subscriptions
 from core.extraction.schemas import Followups, TopicCard
 from core.extraction_format import format_tool_result, wrap_extraction
-from knowledge import session_store
+from knowledge import session_store, store
 from livekit.agents import RunContext, ToolError
 from pydantic import ValidationError
 
@@ -61,6 +61,29 @@ def get_active_content_id(session_id: str | None) -> str | None:
 def clear_active_content_id(session_id: str | None) -> None:
     if session_id:
         _ACTIVE_CONTENT_ID_BY_SESSION.pop(session_id, None)
+
+
+# Piece the session-start greeting offered to resume, per session.
+_RESUME_PIN_BY_SESSION: dict[str, str] = {}
+
+
+def get_resume_pin(session_id: str | None) -> str | None:
+    if not session_id:
+        return None
+    return _RESUME_PIN_BY_SESSION.get(session_id)
+
+
+def pin_resume_target(session_id: str):
+    """Pin the previous session's last fetched piece; return its row, or None."""
+    target = session_store.get_resume_target(session_id)
+    if target is None:
+        return None
+    content_id, _ = target
+    row = store.get_content_by_id(content_id)
+    if row is None or not row.title:
+        return None
+    _RESUME_PIN_BY_SESSION[session_id] = content_id
+    return row
 
 
 # Below this length, skip extraction (also suppresses chip emission).
@@ -180,7 +203,11 @@ async def extract_content(
     from agent import tracing
 
     set_active_content_id(tracing._session_id, content_id)
-    offer = _prior_discussion_offer(content_id, tracing._session_id)
+    offer = _prior_discussion_offer(
+        content_id,
+        tracing._session_id,
+        resume=get_resume_pin(tracing._session_id) == content_id,
+    )
 
     if len(content) < MIN_EXTRACTION_CHARS:
         logger.info(
@@ -349,7 +376,11 @@ def open_precomputed_extraction(content_id: str, narrative_md: str) -> str:
     from agent import tracing
 
     set_active_content_id(tracing._session_id, content_id)
-    offer = _prior_discussion_offer(content_id, tracing._session_id)
+    offer = _prior_discussion_offer(
+        content_id,
+        tracing._session_id,
+        resume=get_resume_pin(tracing._session_id) == content_id,
+    )
     # wrap_extraction, as the sub-agent path does: the prompt's security clause
     # only marks <untrusted_content>/<extraction> text as data, and this
     # narrative is model output derived from a third-party article (verbatim
