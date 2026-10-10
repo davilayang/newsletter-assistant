@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The Kokoro TTS image is pinned by digest instead of the moving `:main` tag.** A redeploy could otherwise pull a different server without notice. The pin is the build prod ran on 2026-10-10 (Kokoros rev `29e99ad`), whose `kokoro-v1.0.onnx` matches the upstream release byte for byte. See #590. (`docker-compose.yml`)
+
 ---
 
 ## [0.56.0] — 2026-10-10
