@@ -1,26 +1,13 @@
-"""Check that a Kokoros TTS server still honours the contract the agent relies on.
+"""Check a Kokoros TTS server against what the agent relies on; run before bumping
+the pinned image digest in docker-compose.yml.
 
-Run it before bumping the pinned Kokoros image digest in docker-compose.yml:
-
-    # against a running server (prod: on the host, port 8880)
     uv run python scripts/check_kokoros.py --url http://127.0.0.1:8880/v1
+    uv run python scripts/check_kokoros.py --image <ref>   # starts, checks, removes
 
-    # against a candidate image, started and removed by the script
-    uv run python scripts/check_kokoros.py --image ghcr.io/lucasjinreal/kokoros@sha256:<digest>
-
-Checks:
-  1. every Kokoro voice in config/models.yaml (`tts.voice`, `coach_voice.kokoro`)
-     returns real speech, not the short fixed scrap a voice that fails
-     phonemisation still answers with HTTP 200
-  2. `"stream": true` answers `audio/pcm`, and the first audio of a multi-clause
-     sentence arrives well before the last (the agent's clause streaming)
-  3. the PCM's speech rate is plausible at the 24 kHz the LiveKit openai plugin
-     assumes, so a sample-rate change shows up as too-fast or too-slow speech
-
-Timings are printed for information. They only mean something on the prod
-host: a laptop or CI runner has a different CPU.
-
-Exit 0 = all checks pass, 1 = a check failed, 2 = server unreachable.
+Checks: configured voices (`tts.voice`, `coach_voice.kokoro`) return real speech,
+not a short scrap at HTTP 200; `stream:true` answers `audio/pcm` clause by clause;
+speech rate fits the 24 kHz the LiveKit openai plugin assumes. Timings only mean
+something on the prod host. Exit 0 pass, 1 check failed, 2 unreachable.
 """
 
 import argparse

@@ -82,14 +82,9 @@ tts_fallback:
 # fallback shape stay identical to tts/tts_fallback above. Omit a key (or
 # the whole block) to fall back to the main voices.
 coach_voice:
-  # British (b*) Kokoro voices work on the Kokoros build pinned in
-  # docker-compose.yml: on 2026-10-10 bf_emma, bf_isabella, bm_george and
-  # bm_lewis each spoke a 16-word sentence in full, and gpt-transcribe returned
-  # it word for word. Older Kokoros builds mapped 'b' to an undefined espeak-ng
-  # id ("en-gb"), so phonemization returned empty and the server answered a
-  # fixed ~7 KB audio scrap with HTTP 200, which never trips the TTS
-  # FallbackAdapter. Run scripts/check_kokoros.py after changing this voice or
-  # the image; it fails on that scrap.
+  # b* (British) voices work on the pinned Kokoros build (2026-10-10); older builds
+  # answered them with a ~7 KB scrap at HTTP 200, which FallbackAdapter never catches.
+  # Run scripts/check_kokoros.py after changing this voice or the image.
   kokoro: am_onyx
   openai: onyx
 

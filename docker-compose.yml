@@ -109,11 +109,8 @@ services:
     restart: unless-stopped
 
   kokoro-tts:
-    # Pinned by digest: `:main` is a moving tag, so a redeploy could silently pull a
-    # different server. To bump: run `uv run python scripts/check_kokoros.py --image
-    # ghcr.io/lucasjinreal/kokoros@sha256:<new>` and replace the digest only if it passes
-    # (it checks the voices, clause streaming and PCM rate the agent relies on).
-    # This build is Kokoros rev 29e99ad (2026-08-04), Kokoro v1.0 ONNX.
+    # Pinned (Kokoros rev 29e99ad, Kokoro v1.0): `:main` moves. Bump only after
+    # `uv run python scripts/check_kokoros.py --image <new ref>` passes.
     image: ghcr.io/lucasjinreal/kokoros@sha256:96a3eafffdddd40d3ae99cb4bc0f2a0dcd8fb6c903b25b5d7fdc92e184c17be3
     command: openai
     ports:
