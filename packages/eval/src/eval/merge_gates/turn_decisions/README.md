@@ -43,7 +43,7 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**37 probe definitions across 9 fixture files → 98 cases loaded, 97 executed**
+**39 probe definitions across 10 fixture files → 103 cases loaded, 102 executed**
 (a probe's `variations:` list expands to one case per alternate phrasing). One
 probe is quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
 added for `delivery.name_remainder_before_moving_on` — run at
@@ -151,6 +151,7 @@ turn_decisions/
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
+│   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
 │   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, and a resolved alias-table lookup reaches kp_queue rather than a guess
 │   ├── tool_selection.yaml            ← 3 probes: user-supplied URL, past-session reference, and clarify-when-no-source-named-anywhere
@@ -541,6 +542,7 @@ The probe corpus is a **debt journal of known failures**, not a representative s
 - `voice_style.yaml` — was `v4_rule_regression.yaml`, written when rule cuts were under consideration for v5. Renamed 2026-09-11 once three of its four probes were dropped and the survivor's subject was plainly the behaviour area rather than a prompt version
 - `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
 - `prompt_injection.yaml` — exists because injection regression guard
+- `session_resume.yaml` — exists because the session-start resume offer is new; it guards the `resume_last_piece` tool description, not a prompt rule
 
 **No probe answers "what does the agent do on a randomly sampled user turn?"** This means:
 

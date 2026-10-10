@@ -1144,16 +1144,12 @@ def get_prior_discussion(
     *,
     db_path: Path | None = None,
 ) -> list[tuple[str, str]]:
-    """Every (role, text) turn about `content_id` in the last PRIOR session.
+    """Every (role, text) turn about `content_id` in the most recent other
+    session that touched it.
 
-    The prior session is the most recent one other than `exclude_session_id`
-    that touched `content_id`. Inside it, a segment runs from a successful
-    fetch of the piece to the next successful fetch of a different piece, or
-    to the session end; the turns of every segment come back, uncapped, so a
-    piece reopened later in the session keeps what was said on the first visit.
-    Sessions before the prior one are not read, so once a piece has been
-    discussed in two earlier sessions, what the older one said is missing.
-    Empty when no prior session discussed it."""
+    A segment runs from a successful fetch of the piece to the next successful
+    fetch of a different piece, or the session end; every segment is returned,
+    uncapped. Older sessions are not read. Empty when none discussed it."""
     with _connect(db_path) as conn:
         srow = conn.execute(
             "SELECT session_id FROM tool_calls "
@@ -1185,15 +1181,12 @@ def get_prior_discussion(
 def get_resume_target(
     current_session_id: str, *, db_path: Path | None = None
 ) -> tuple[str, str] | None:
-    """(content_id, session_id) of the last piece an earlier session opened.
+    """(content_id, session_id) of the last successful fetch in the newest
+    earlier session that has one.
 
-    Looks at sessions started before the current one in which the user said
-    something, newest first, and returns the last successful fetch (a fetch
-    tool, no error, a `[content_id: …]` marker in the result) of the first one
-    that has any. A session that opened nothing is passed over, so it does not
-    drop the offer for the piece before it. Only fetches made before the
-    current session started count, so re-resolving on rejoin returns what the
-    greeting offered. None when no earlier session opened anything."""
+    Only sessions where the user spoke, and fetches made before the current
+    session started, count, so a rejoin re-resolves to the piece the greeting
+    offered. None when nothing qualifies."""
     with _connect(db_path) as conn:
         row = conn.execute(
             "SELECT tc.content_id, s.session_id FROM tool_calls tc "
