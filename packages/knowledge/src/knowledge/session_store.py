@@ -1151,6 +1151,8 @@ def get_prior_discussion(
     fetch of the piece to the next successful fetch of a different piece, or
     to the session end; the turns of every segment come back, uncapped, so a
     piece reopened later in the session keeps what was said on the first visit.
+    Sessions before the prior one are not read, so once a piece has been
+    discussed in two earlier sessions, what the older one said is missing.
     Empty when no prior session discussed it."""
     with _connect(db_path) as conn:
         srow = conn.execute(
