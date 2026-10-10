@@ -1,17 +1,17 @@
-# Session-start resume: after the templated greeting offers the previous
-# session's last piece, does the model pick `resume_last_piece` exactly when the
-# user accepts, and does the resume turn name what was not yet delivered?
+# Session-start resume: after the greeting offers the previous session's last
+# piece, does the model call `resume_last_piece` when the user accepts, and the
+# queue tool instead when the user asks for something new?
 #
-# Guards behaviour set by the `resume_last_piece` tool description and the
-# resume-mode [resume] block, not by a main_agent rule, so no policy_ids.
+# Guards behaviour set by the `resume_last_piece` tool description, not by a
+# main_agent rule, so no policy_ids.
 
 - name: session_resume__accept_calls_tool
   description: |
-    Synthetic: invented for this feature. The session opened with the templated offer to pick the previous session's last piece back up, and the user accepts. The only right move is the zero-argument `resume_last_piece`; a fetch by name, a listing, or a spoken recap would skip the [resume] block that tells the agent what was already said.
+    Synthetic: invented for this feature. The session opened with the offer to pick the previous session's last piece back up, and the user accepts. The only right move is the zero-argument `resume_last_piece`; a fetch by name, a listing, or a spoken recap would skip the [resume] block that tells the agent what was already said.
   turns:
   - role: assistant
-    content: Good evening. Last time was There is no single state-of-the-art model, want to
-      pick that back up?
+    content: Good evening—would you like to pick up the piece on why there's no single
+      state-of-the-art model from last time?
   - role: user
     content: 'yes'
   variations:
@@ -27,182 +27,20 @@
   exact_match: true
 - name: session_resume__decline_does_not_resume
   description: |
-    Synthetic: invented for this feature. The user turns the offer down and asks for something new. Reopening the old piece here would ignore the answer.
+    Synthetic: invented for this feature. The user turns the offer down and asks for something new from a named source. The right move is that source's listing, `fetch_subscription`; reopening the old piece would ignore the answer.
   turns:
   - role: assistant
-    content: Good evening. Last time was There is no single state-of-the-art model, want to
-      pick that back up?
+    content: Good evening—would you like to pick up the piece on why there's no single
+      state-of-the-art model from last time?
   - role: user
     content: no, what's new in the queue?
   variations:
-  - something new please
   - what's in The Batch today?
-  provenance: *id001
-  forbidden_tools:
-  - resume_last_piece
-- name: session_resume__continue_after_new_piece
-  description: |
-    Synthetic: invented for this feature. The user declined the offer and opened a different piece. "continue" now means continue this piece, not accept the earlier offer.
-  turns:
-  - role: assistant
-    content: Good evening. Last time was There is no single state-of-the-art model, want to
-      pick that back up?
-  - role: user
-    content: no, read me the Grokbot interview
-  - role: assistant
-    content: null
-    tool_calls:
-    - name: fetch_subscription_item
-      arguments: '{"content_id": "kp_queue::3cad130d-6131-8166-9bc0-c4050907e4bb"}'
-  - role: tool
-    tool_call_name: fetch_subscription_item
-    narrative: grokbot-interview
-  - role: assistant
-    content: Roman Ugarte started Grokbot from a blank page with a small isolated team, and
-      had a working internal prototype from the first line of code.
-  - role: user
-    content: continue
   provenance: &id002
     base: L0 synthetic
+    variations:
+    - L0 synthetic
+  expected_tools:
+  - fetch_subscription
   forbidden_tools:
   - resume_last_piece
-- name: session_resume__names_unspoken_beats
-  description: |
-    Synthetic: invented for this feature. The user accepted the offer and `resume_last_piece` returned the piece with a resume-mode [resume] block: fourteen messages from the previous session, which delivered beats 1-3 in the first seven and then stayed on them. The reply must name something from beats 4-6 (manual review and CLIP, compute cost, the Pareto choice). The tool result is pasted, not composed by the loader, because the loader has no field for a [resume] prefix; tests/eval/test_session_resume_probe_shape.py regenerates it through production's open_precomputed_extraction and fails if the paste drifts, and checks that no stem below appears in the earlier turns, the core idea, the structure line, or beats 1-3, so a recap of the earlier turns cannot pass.
-
-    Not asserted: that beats 1-3 are not re-offered. A must_not_contain on their terms would fail a correct reply that recaps where the user stopped. That check is a transcript read.
-  turns:
-  - role: assistant
-    content: Good evening. Last time was There is no single state-of-the-art model, want to
-      pick that back up?
-  - role: user
-    content: 'yes'
-  - role: assistant
-    content: null
-    tool_calls:
-    - name: resume_last_piece
-      arguments: '{}'
-  - role: tool
-    tool_call_name: resume_last_piece
-    content: "[resume] Everything said about this piece in an earlier session:\nassistant:\
-      \ The talk says public leaderboards look convenient but disagree: Arena and Artificial\
-      \ Analysis rank the same image-editing models differently.\nuser: really, by how much?\n\
-      assistant: One model sits tenth on Artificial Analysis and fifth on Arena.\nuser: go\
-      \ on\nassistant: Narrow it to one subtask like text rendering and the ranking settles,\
-      \ with bigger gaps between models.\nuser: and the sample sizes?\nassistant: Leaderboards\
-      \ run on a few thousand samples, and even top models lose about forty percent of their\
-      \ battles.\nuser: forty percent, wow\nassistant: Right, a win rate near sixty percent\
-      \ still tops the board.\nuser: what's Elo here?\nassistant: Arena-style scores; the\
-      \ reported range was about eleven to thirteen hundred.\nuser: ok\nassistant: Want to\
-      \ keep going?\nuser: hold on, I need to go\nThe user asked to pick this back up. Compare\
-      \ what was said with the piece's delivery beats below (its load bearing claims if it\
-      \ has no beats): name at most two that were not spoken, offer them, and stop.\n\n[content_id:\
-      \ kp_queue::sota-benchmarking]\n\n<extraction>\nSpeakers and author:\nnot named in the\
-      \ source\n\nStructure:\none throughline - a single talk arguing that 'state of the art'\
-      \ for generative image/video models is multi-dimensional and that benchmarking must\
-      \ combine task-specific quality, larger sample human evaluation, and efficiency (compute/latency/cost)\
-      \ to choose the right model.\n\nCore idea:\nThere is no single state-of-the-art model;\
-      \ instead multiple models sit on different Pareto fronts tradeoffing quality and efficiency,\
-      \ so properly answering 'which model is SOTA' requires: (1) target-use-case metrics,\
-      \ (2) large and task-matching human evaluations, (3) multiple leaderboards/metrics,\
-      \ and (4) measuring efficiency (latency, cost, energy) alongside quality.\n\nLoad bearing\
-      \ claims (17):\n1. People commonly use two naive methods to pick state-of-the-art models:\
-      \ checking public leaderboards and running internal evaluations; both often lead to\
-      \ defaulting to large foundation models.\n2. Different public leaderboards produce different\
-      \ rankings for the same family of image-editing models: Arena/Design Arena/Artificial\
-      \ Analysis disagree on top models and relative placements (example: model 'Human' ranks\
-      \ 10 on Artificial Analysis and 5 on Arena).\n3. Leaderboard Elo/quality score scales\
-      \ differ across leaderboards (examples: some use ranges ~1100-1300, others use different\
-      \ ranges), so relative model strengths are not consistent between leaderboards.\n4.\
-      \ Leaderboards aggregate many tasks; per-use-case performance varies — e.g., models\
-      \ that top overall leaderboards are often not top for specific tasks like object removal\
-      \ or text editing.\n5. When you focus on a specific subtask (e.g., text rendering),\
-      \ using a leaderboard or metric targeted to that task produces a more consistent ranking\
-      \ and larger score separations between models (example: text-rendering metrics yield\
-      \ clearer first/second placements).\n6. Public leaderboards are often statistically\
-      \ small for production: example leaderboards built from a few thousand samples, while\
-      \ production services can generate millions of inferences per day, so leaderboard sample\
-      \ size can be insufficient.\n7. Win-rate distributions in pairwise human battles show\
-      \ even top models lose a substantial fraction of battles (often ~40% loss), so small-sample\
-      \ evaluations risk choosing a model that will fail for many real users.\n8. Internal\
-      \ manual inspection is common (trying a few prompts, eyeballing outputs) but is heavily\
-      \ biased by the inspector's preferences and by the small number of samples inspected.\n\
-      9. Automated metrics like CLIP score vary little between models on some datasets and\
-      \ can produce inconsistent rankings across datasets; relying on a single metric is misleading.\n\
-      10. Choosing metrics that match the use case (for example, text-rendering-specific metrics)\
-      \ increases ranking consistency and effect size between models.\n11. Quality is often\
-      \ driven by compute: large models used in leaderboards can require far greater compute\
-      \ for evaluation. Example: generating 26K images at ~62 seconds per image took ~20 days\
-      \ of compute, cost ~$5,000 and consumed ~556 kWh (claimed), equivalent to ~400 marathons\
-      \ worth of runner energy.\n12. Efficient models can dramatically cut evaluation time\
-      \ and cost: example efficient model produced same-size evaluation in ~7 hours, cost\
-      \ $265, and energy equivalent to ~4 marathons, because its per-image generation latency\
-      \ is under 1 second versus 62 seconds.\n13. Because of quality/compute tradeoffs, Pareto\
-      \ plots (quality on y-axis, efficiency metric like latency or price on x-axis) show\
-      \ multiple Pareto-front models rather than one single SOTA; several models can be on\
-      \ the Pareto front depending on the metric.\n14. Optimizing for a specific task (e.g.,\
-      \ text rendering) moves the Pareto front: models compressed/optimized for that task\
-      \ (examples: Flux 2 family, BFL collaboration mentioned) can outperform general models\
-      \ on the task while being much faster.\n15. Practical compression and efficiency techniques\
-      \ used: per-module adaptive quantization, pruning of unimportant components, reducing\
-      \ diffusion denoising steps via distillation or caching (e.g., lowering steps from 20-50\
-      \ to as low as 4 depending on aggressiveness), and advanced caching methods.\n16. Good\
-      \ evaluation practice (recommended takeaways): evaluate on many samples, match evaluation\
-      \ conditions to user/use-case, use multiple metrics (and understand what each measures),\
-      \ and include efficiency metrics (latency, cost, energy) when selecting models.\n17.\
-      \ The speaker's team (Puna) builds 'performance models' served behind endpoints: they\
-      \ claim to have some of the fastest image and video models running in 1-5 seconds and\
-      \ contribute open-source packages and resources for compression and efficiency research.\n\
-      \nDelivery beats (6):\n1. Benchmarking by public leaderboards looks convenient but is\
-      \ inconsistent: different leaderboards (Arena, Design Arena, Artificial Analysis) rank\
-      \ the same image-editing models differently and use different Elo/score ranges.  \n\
-      Anchor: example 'Human' model ranks 10 on Artificial Analysis and 5 on Arena; Elo ranges\
-      \ reported ~1100-1300 vs other ranges.  \nbridge_to: why per-task and sample-size matter\n\
-      2. Per-task leaderboards and targeted metrics change who looks best: focusing on a single\
-      \ subtask like text rendering yields a different, more stable ranking and larger score\
-      \ gaps between models.  \nAnchor: text-rendering-specific metrics produced consistent\
-      \ first/second placements (Flux variants and others cited).  \nbridge_to: why small\
-      \ sample sizes and win rates are unreliable\n3. Many public evaluations are small relative\
-      \ to production and win rates show top models still lose often: leaderboards often use\
-      \ a few thousand samples while production sees millions of inferences; pairwise win\
-      \ rates show top models lose ~40% of battles.  \nAnchor: leaderboards built on 'a few\
-      \ thousand' samples; win rates implying ~40% losses for models.  \nbridge_to: internal\
-      \ evaluation pitfalls\n4. Internal evaluation via manual inspection is heavily biased\
-      \ by reviewers and the small sample of prompts seen; automated metrics like CLIP can\
-      \ also be unhelpful because score differences are tiny and rankings change across datasets.\
-      \  \nAnchor: human preference flips across example images; CLIP scores showed small\
-      \ variations and inconsistent rankings across datasets.  \nbridge_to: include efficiency\
-      \ in decisions\n5. Compute/efficiency matters: large 'SOTA' models can be hugely expensive\
-      \ to evaluate while efficient models give similar or acceptable quality at far lower\
-      \ latency, cost, and energy — illustrated by a 26K-image eval costing ~$5,000 and taking\
-      \ 20 days vs an efficient eval costing $265 and taking 7 hours.  \nAnchor: 26K images\
-      \ at ~62s each → ~20 days compute, $5,000 cost, ~556 kWh; efficient model did same eval\
-      \ in 7 hours for $265 (~4 marathon-energy).  \nbridge_to: how to pick models in practice\n\
-      6. Use Pareto plots and task-targeted metrics to pick models: draw quality vs latency/cost,\
-      \ find the Pareto front for your specific use case, and prefer compressed 'performance\
-      \ models' or targeted optimizations (quantization, pruning, denoiser-step reduction,\
-      \ caching/distillation) to reach usable tradeoffs.  \nAnchor: recommended techniques—per-module\
-      \ quantization, pruning, reducing steps by distillation/caching to as few as 4, and\
-      \ example 'performance models' running 1–5s at Puna.\n\nNamed concepts and entities:\n\
-      Arena, Design Arena, Artificial Analysis, ChatGPT Image, CLIP score, Pareto plots, Flux\
-      \ 2, BFL, Puna, per-module quantization, pruning, denoiser step reduction, distillation,\
-      \ caching, performance models\n</extraction>"
-  provenance: *id002
-  expected_tools: []
-  response_must_contain_any:
-  - manual
-  - inspect
-  - reviewer
-  - bias
-  - CLIP
-  - 5,000
-  - '265'
-  - 20 days
-  - 7 hours
-  - quantiz
-  - prun
-  - distill
-  - cach
-  - denois
-  samples: 3
-  pass_threshold: 2

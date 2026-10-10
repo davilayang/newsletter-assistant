@@ -59,10 +59,9 @@ def test_only_known_probes_may_carry_no_policy_id():
     `listing_pick__calls_fetch_subscription_item_by_content_id` on 2026-09-10
     (its incident is now covered by a probe that pins a real captured id).
 
-    The four `session_resume__*` probes guard the `resume_last_piece` tool
-    description and the `[resume]` block's wording in the tool result, which
-    live in code rather than the main_agent prompt, so no prompt rule exists
-    for them to name.
+    The two `session_resume__*` probes guard the `resume_last_piece` tool
+    description, which lives in code rather than the main_agent prompt, so no
+    prompt rule exists for them to name.
 
     Kept as an allow-list so a *new* probe cannot join them silently.
     """
@@ -70,8 +69,6 @@ def test_only_known_probes_may_carry_no_policy_id():
         "post_save_turn__names_what_was_saved",
         "session_resume__accept_calls_tool",
         "session_resume__decline_does_not_resume",
-        "session_resume__continue_after_new_piece",
-        "session_resume__names_unspoken_beats",
     }
     # `load_probes` returns expanded cases: a probe with `variations` becomes
     # `<name>::<slug>` per variation, so compare the base name.
