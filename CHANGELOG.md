@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.56.2] — 2026-10-10
+
 ### Changed
 
-- **Kokoro TTS streams clause by clause, so long sentences start speaking sooner.** The agent sends Kokoros `"stream": true` and plays PCM: a 38-word, 3-clause sentence starts in 1.7s instead of 4.0s; single-clause sentences are unchanged. Comma pauses grow from about 0.5s to 0.8s, and a Kokoro failure mid-sentence now drops the rest of that sentence instead of replaying it on OpenAI. (`services/agent/src/agent/model_factory.py`)
+- **Kokoro TTS streams clause by clause, so long sentences start sooner.** A 38-word, 3-clause sentence starts in 1.7s instead of 4.0s; single-clause ones are unchanged. Comma pauses grow from about 0.5s to 0.8s, and a Kokoro failure mid-sentence drops the rest of that sentence instead of re-reading it on OpenAI. (`services/agent/src/agent/model_factory.py`)
 
 ---
 

@@ -342,9 +342,7 @@ def test_build_agent_stt_openai_kwargs_bind_to_the_real_plugin_signature() -> No
 async def test_kokoro_backend_requests_streamed_pcm(
     tts_cfg: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Kokoros only streams audio clause by clause when the body carries
-    `"stream": true`, and then it answers raw PCM — without the flag it
-    renders the whole sentence before the first byte."""
+    """Kokoros streams clause by clause only when asked (`stream: true`, PCM)."""
     from aiohttp import web
 
     bodies: list[dict] = []
@@ -362,8 +360,7 @@ async def test_kokoro_backend_requests_streamed_pcm(
     port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
     monkeypatch.setenv("TTS_BASE_URL", f"http://127.0.0.1:{port}/v1")
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    # tts-1 is what config/models.yaml ships; any other model name makes the
-    # plugin ask for SSE, which Kokoros does not speak.
+    # Shipped model; other names make the plugin request SSE, which Kokoros lacks.
     monkeypatch.setitem(model_factory.model_config["tts"], "model", "tts-1")
     try:
         with patch("agent.model_factory._local_tts_alive", return_value=True):

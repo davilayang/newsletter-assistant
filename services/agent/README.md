@@ -26,7 +26,7 @@ Configured via `config/models.yaml`; each step has a fallback chain.
 ```
 STT:  OpenAI gpt-transcribe               — from config/models.yaml
 LLM:  OpenAI gpt-5.6-luna (8s attempt) → Ollama gemma4:31b
-TTS:  Kokoro (via Kokoros server at localhost:3000) → OpenAI gpt-4o-mini-tts
+TTS:  Kokoro (via Kokoros server at localhost:3000, streamed clause by clause as PCM) → OpenAI gpt-4o-mini-tts
 VAD:  silero via livekit-local-inference (AgentSession's bundled default)
 ```
 
