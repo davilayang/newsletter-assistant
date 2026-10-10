@@ -1185,31 +1185,27 @@ def get_prior_discussion(
 def get_resume_target(
     current_session_id: str, *, db_path: Path | None = None
 ) -> tuple[str, str] | None:
-    """(content_id, session_id) of the piece the previous session last opened.
+    """(content_id, session_id) of the last piece an earlier session opened.
 
-    The previous session is the latest one started before the current one in
-    which the user said something. Its last successful fetch (a fetch tool, no
-    error, a `[content_id: …]` marker in the result) is the target; None when
-    it opened nothing. Never reaches further back than that one session."""
+    Looks at sessions started before the current one in which the user said
+    something, newest first, and returns the last successful fetch (a fetch
+    tool, no error, a `[content_id: …]` marker in the result) of the first one
+    that has any. A session that opened nothing is passed over, so it does not
+    drop the offer for the piece before it. None when no earlier session opened
+    anything."""
     with _connect(db_path) as conn:
-        prev = conn.execute(
-            "SELECT s.session_id FROM sessions s JOIN sessions cur "
-            "ON cur.session_id = ? AND s.started_at < cur.started_at "
-            "WHERE EXISTS (SELECT 1 FROM events e "
-            "WHERE e.session_id = s.session_id AND e.type = 'user_msg') "
-            "ORDER BY s.started_at DESC LIMIT 1",
-            (current_session_id,),
-        ).fetchone()
-        if prev is None:
-            return None
         row = conn.execute(
-            "SELECT content_id FROM tool_calls WHERE session_id = ? "
-            "AND tool_name IN (?, ?, ?) AND content_id IS NOT NULL "
-            "AND is_error = 0 AND result LIKE '%[content_id:%' "
-            "ORDER BY id DESC LIMIT 1",
-            (prev["session_id"], *_FETCH_TOOLS),
+            "SELECT tc.content_id, s.session_id FROM tool_calls tc "
+            "JOIN sessions s ON s.session_id = tc.session_id "
+            "JOIN sessions cur ON cur.session_id = ? AND s.started_at < cur.started_at "
+            "WHERE tc.tool_name IN (?, ?, ?) AND tc.content_id IS NOT NULL "
+            "AND tc.is_error = 0 AND tc.result LIKE '%[content_id:%' "
+            "AND EXISTS (SELECT 1 FROM events e "
+            "WHERE e.session_id = s.session_id AND e.type = 'user_msg') "
+            "ORDER BY s.started_at DESC, tc.id DESC LIMIT 1",
+            (current_session_id, *_FETCH_TOOLS),
         ).fetchone()
-    return (row["content_id"], prev["session_id"]) if row else None
+    return (row["content_id"], row["session_id"]) if row else None
 
 
 def get_core_llm_calls(

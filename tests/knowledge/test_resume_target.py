@@ -126,20 +126,27 @@ def test_none_when_no_earlier_session_has_a_user_message(db: Path):
     assert ss.get_resume_target("current", db_path=db) is None
 
 
-def test_none_when_previous_session_fetched_nothing(db: Path):
+def test_a_later_session_that_opened_nothing_does_not_drop_the_offer(db: Path):
     _session(db, "older", 1)
     _fetch(db, "older", "kp_queue::a")
     _session(db, "prev", 2)
     _session(db, "current", 3)
-    assert ss.get_resume_target("current", db_path=db) is None
+    assert ss.get_resume_target("current", db_path=db) == ("kp_queue::a", "older")
 
 
-def test_none_when_previous_session_only_failed(db: Path):
+def test_a_later_session_whose_fetch_failed_does_not_drop_the_offer(db: Path):
     _session(db, "older", 1)
     _fetch(db, "older", "kp_queue::a")
     _session(db, "prev", 2)
     _fetch(db, "prev", "kp_queue::stale", ok=False)
     _session(db, "current", 3)
+    assert ss.get_resume_target("current", db_path=db) == ("kp_queue::a", "older")
+
+
+def test_none_when_no_earlier_session_opened_anything(db: Path):
+    _session(db, "prev", 1)
+    _fetch(db, "prev", "kp_queue::stale", ok=False)
+    _session(db, "current", 2)
     assert ss.get_resume_target("current", db_path=db) is None
 
 
