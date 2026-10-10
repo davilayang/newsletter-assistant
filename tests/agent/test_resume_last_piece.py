@@ -29,45 +29,6 @@ def _context() -> MagicMock:
     return ctx
 
 
-# --- greeting ---------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "hour,author,expected",
-    [
-        (
-            8,
-            "Priya Rao",
-            "Good morning. Last time was Why RAG evals lie by Priya Rao, want to pick that back up?",
-        ),
-        (
-            14,
-            "Priya Rao",
-            "Good afternoon. Last time was Why RAG evals lie by Priya Rao, want to pick that back up?",
-        ),
-        (
-            20,
-            "Priya Rao",
-            "Good evening. Last time was Why RAG evals lie by Priya Rao, want to pick that back up?",
-        ),
-        (
-            20,
-            None,
-            "Good evening. Last time was Why RAG evals lie, want to pick that back up?",
-        ),
-        (
-            20,
-            "",
-            "Good evening. Last time was Why RAG evals lie, want to pick that back up?",
-        ),
-    ],
-)
-def test_greeting_text(hour, author, expected):
-    from agent.memory.context import resume_greeting
-
-    assert resume_greeting("Why RAG evals lie", author, hour) == expected
-
-
 # --- pin --------------------------------------------------------------------
 
 
@@ -289,16 +250,22 @@ def _agent_session() -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_new_session_with_a_target_speaks_the_template_not_the_llm(monkeypatch):
+@pytest.mark.parametrize("author", ["Priya Rao", None])
+async def test_new_session_with_a_target_generates_an_offer_naming_the_piece(
+    monkeypatch, author
+):
     from agent import agent as agent_mod
-    from agent.memory.context import resume_greeting
 
-    row = _row("kp_queue::rao", "kp_queue")
+    row = _row("kp_queue::rao", "kp_queue", author=author)
     monkeypatch.setattr(agent_mod, "pin_resume_target", lambda sid: row)
     s = _agent_session()
-    await agent_mod._greet(s, "sess-g1", is_rejoin=False, hour=20)
-    s.say.assert_awaited_once_with(resume_greeting(row.title, row.author, 20))
-    s.generate_reply.assert_not_awaited()
+    await agent_mod._greet(s, "sess-g1", is_rejoin=False)
+    s.say.assert_not_awaited()
+    s.generate_reply.assert_awaited_once()
+    instructions = s.generate_reply.await_args.kwargs["instructions"]
+    assert "Why RAG evals lie" in instructions
+    assert ("Priya Rao" in instructions) is (author is not None)
+    assert "pick" in instructions and "yes" in instructions
 
 
 @pytest.mark.asyncio
@@ -316,7 +283,7 @@ async def test_new_session_without_a_target_keeps_todays_greeting(
         agent_mod.session_store, "get_last_session_summary", lambda: summary
     )
     s = _agent_session()
-    await agent_mod._greet(s, "sess-g2", is_rejoin=False, hour=20)
+    await agent_mod._greet(s, "sess-g2", is_rejoin=False)
     s.say.assert_not_awaited()
     s.generate_reply.assert_awaited_once()
     assert phrase in s.generate_reply.await_args.kwargs["instructions"]
@@ -333,7 +300,7 @@ async def test_rejoin_re_pins_without_repeating_the_offer(monkeypatch):
         lambda sid: pinned.append(sid) or _row("x", "kp_queue"),
     )
     s = _agent_session()
-    await agent_mod._greet(s, "sess-g3", is_rejoin=True, hour=20)
+    await agent_mod._greet(s, "sess-g3", is_rejoin=True)
     assert pinned == ["sess-g3"]
     s.say.assert_not_awaited()
     s.generate_reply.assert_awaited_once()
@@ -360,7 +327,7 @@ async def test_a_failing_resume_lookup_falls_back_to_todays_greeting(
     )
     s = _agent_session()
     with patch("knowledge.store.get_content_by_id", side_effect=boom):
-        await agent_mod._greet(s, "sess-g4", is_rejoin=False, hour=20)
+        await agent_mod._greet(s, "sess-g4", is_rejoin=False)
     s.say.assert_not_awaited()
     s.generate_reply.assert_awaited_once()
     assert _common.get_resume_pin("sess-g4") is None

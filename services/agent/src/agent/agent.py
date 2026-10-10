@@ -7,7 +7,6 @@ import logging
 import sqlite3
 import uuid
 
-from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
@@ -42,7 +41,6 @@ from . import tracing
 from .help import is_help_request, load_help
 from .input import normalize_stt_input
 from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
-from .memory.context import resume_greeting
 from .model_factory import (
     build_agent_llm,
     build_agent_stt,
@@ -423,7 +421,7 @@ server = AgentServer(
 
 
 async def _greet(
-    agent_session: AgentSession, session_id: str, *, is_rejoin: bool, hour: int
+    agent_session: AgentSession, session_id: str, *, is_rejoin: bool
 ) -> None:
     # Pin on rejoin too: the pin lives in process memory, lost on agent restart.
     resume_row = pin_resume_target(session_id)
@@ -437,8 +435,16 @@ async def _greet(
             )
         )
     elif resume_row is not None:
-        await agent_session.say(
-            resume_greeting(resume_row.title, resume_row.author, hour)
+        byline = f" by {resume_row.author}" if resume_row.author else ""
+        await agent_session.generate_reply(
+            instructions=dedent(
+                f"""\
+                One short line only. Greet the user for the time of day and
+                offer to pick up the piece from last time: "{resume_row.title}"{byline}.
+                Name it briefly and end on one yes-or-no question about picking
+                it back up. Mention nothing else.
+            """
+            )
         )
     else:
         has_history = session_store.get_last_session_summary() is not None
@@ -794,9 +800,7 @@ async def session(ctx: JobContext):
         ),
     )
 
-    await _greet(
-        agent_session, session_id, is_rejoin=is_rejoin, hour=datetime.now().hour
-    )
+    await _greet(agent_session, session_id, is_rejoin=is_rejoin)
 
     # Fallback: if shutdown happens without idle timeout (e.g. room close),
     # still end the session and spawn summary generation.

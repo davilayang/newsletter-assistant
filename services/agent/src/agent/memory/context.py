@@ -228,10 +228,3 @@ def inject_per_turn(
         topic_card_message=topic_card_message,
         profile_card_message=profile_card_message,
     )
-
-
-def resume_greeting(title: str, author: str | None, hour: int) -> str:
-    """Templated session-start offer to pick the previous session's piece back up."""
-    part = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
-    byline = f" by {author}" if author else ""
-    return f"Good {part}. Last time was {title}{byline}, want to pick that back up?"

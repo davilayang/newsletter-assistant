@@ -13,7 +13,7 @@ import json
 import sqlite3
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -71,8 +71,8 @@ def _row() -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_half_delivered_piece_is_offered_and_reopened(tmp_path, monkeypatch):
+    from agent import agent as agent_mod
     from agent import tracing
-    from agent.memory.context import resume_greeting
     from agent.tools import _common, content
     from core.extraction.schemas import Followups
     from knowledge.fetcher.kp_queue import KpExtractionArtifacts
@@ -89,11 +89,12 @@ async def test_half_delivered_piece_is_offered_and_reopened(tmp_path, monkeypatc
         pinned = _common.pin_resume_target("current")
     assert pinned is row
 
-    line = resume_greeting(pinned.title, pinned.author, 20)
-    assert line == (
-        "Good evening. Last time was Why RAG evals lie by Priya Rao, "
-        "want to pick that back up?"
-    )
+    session = MagicMock()
+    session.generate_reply = AsyncMock()
+    with patch.object(agent_mod, "pin_resume_target", return_value=pinned):
+        await agent_mod._greet(session, "current", is_rejoin=False)
+    offer = session.generate_reply.await_args.kwargs["instructions"]
+    assert "Why RAG evals lie" in offer and "Priya Rao" in offer
 
     ctx = MagicMock()
     with (
