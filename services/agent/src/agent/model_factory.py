@@ -228,14 +228,10 @@ def build_coach_tts() -> TTSFallbackAdapter:
 
 
 class _KokorosStreamTransport(httpx.AsyncHTTPTransport):
-    """Add `"stream": true` to every /audio/speech body sent to Kokoros.
-
-    Kokoros renders a whole sentence before its first byte unless the body
-    carries `stream`, which makes it answer raw PCM one clause at a time
-    (prod, 2026-10-10: a 38-word, 3-clause sentence went from 3.9-5.6s to
-    ~1.4s first audio; a single-clause sentence gains nothing). The LiveKit
-    openai plugin exposes no way to send extra body fields, so the flag is
-    added here at the HTTP layer.
+    """Add `"stream": true` to Kokoros /audio/speech bodies so it answers PCM clause
+    by clause instead of after the whole sentence; the LiveKit openai plugin can't
+    send extra body fields. Trade-off: if Kokoro fails mid-sentence, FallbackAdapter
+    drops the rest of that sentence rather than replaying it on OpenAI.
     """
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
@@ -280,10 +276,8 @@ def _build_tts_chain(primary_voice: str, fallback_voice: str) -> TTSFallbackAdap
         client=AsyncClient(
             base_url=tts_url or None,
             max_retries=0,
-            http_client=httpx.AsyncClient(
-                transport=_KokorosStreamTransport(),
-                timeout=httpx.Timeout(connect=15.0, read=5.0, write=5.0, pool=5.0),
-            ),
+            http_client=httpx.AsyncClient(transport=_KokorosStreamTransport()),
         ),
     )
+    primary._owns_client = True  # plugin closes only clients it owns; ours leaked
     return TTSFallbackAdapter([primary, fallback])
