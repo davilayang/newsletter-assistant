@@ -7,6 +7,7 @@ Available Tools:
   - fetch_subscription        — get the latest from a subscription (listing or content)
   - fetch_subscription_item   — fetch one URL from a fetch_subscription listing
   - fetch_user_content        — fetch content from any user URL (article, podcast, YouTube)
+  - resume_last_piece         — reopen the piece the session-start greeting offered
   - ask_about_content         — answer follow-up questions about a fetched item
   - save_note                 — append a note about an article to today's notes file
   - save_brief                — save an unresolved question as an exit-ramp brief
@@ -15,7 +16,7 @@ Available Tools:
 """
 
 from .coaching import start_apply_coaching
-from .content import ask_about_content, fetch_user_content
+from .content import ask_about_content, fetch_user_content, resume_last_piece
 from .knowledge import recall, save_brief, save_note
 from .profile import update_profile
 from .subscriptions import (
@@ -30,6 +31,7 @@ __all__ = [
     "fetch_subscription_item",
     "fetch_user_content",
     "ask_about_content",
+    "resume_last_piece",
     "save_note",
     "save_brief",
     "recall",

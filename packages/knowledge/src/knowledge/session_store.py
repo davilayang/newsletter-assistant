@@ -1182,6 +1182,34 @@ def get_prior_discussion(
     return turns
 
 
+def get_resume_target(
+    current_session_id: str, *, db_path: Path | None = None
+) -> tuple[str, str] | None:
+    """(content_id, session_id) of the last piece an earlier session opened.
+
+    Looks at sessions started before the current one in which the user said
+    something, newest first, and returns the last successful fetch (a fetch
+    tool, no error, a `[content_id: …]` marker in the result) of the first one
+    that has any. A session that opened nothing is passed over, so it does not
+    drop the offer for the piece before it. Only fetches made before the
+    current session started count, so re-resolving on rejoin returns what the
+    greeting offered. None when no earlier session opened anything."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT tc.content_id, s.session_id FROM tool_calls tc "
+            "JOIN sessions s ON s.session_id = tc.session_id "
+            "JOIN sessions cur ON cur.session_id = ? AND s.started_at < cur.started_at "
+            "WHERE tc.tool_name IN (?, ?, ?) AND tc.content_id IS NOT NULL "
+            "AND tc.is_error = 0 AND tc.result LIKE '%[content_id:%' "
+            "AND tc.timestamp < cur.started_at "
+            "AND EXISTS (SELECT 1 FROM events e "
+            "WHERE e.session_id = s.session_id AND e.type = 'user_msg') "
+            "ORDER BY s.started_at DESC, tc.id DESC LIMIT 1",
+            (current_session_id, *_FETCH_TOOLS),
+        ).fetchone()
+    return (row["content_id"], row["session_id"]) if row else None
+
+
 def get_core_llm_calls(
     session_id: str,
     *,

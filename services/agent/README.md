@@ -58,7 +58,7 @@ services/agent/
 │   │   ├── _identity.py               ← make_subscription_content_id(source_key, url)
 │   │   └── _pagination.py             ← shared header builder for paginated listings (binary "more available" / "this is all" signal, no page index)
 │   ├── tools/                         ← LLM @function_tool registrations
-│   │   ├── content.py                 ← fetch_user_content, ask_about_content (grounding primitives live in core.grounding — see the note below the tree)
+│   │   ├── content.py                 ← fetch_user_content, ask_about_content, resume_last_piece (grounding primitives live in core.grounding — see the note below the tree)
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
 │   │   ├── knowledge.py               ← save_note, save_brief, recall
 │   │   ├── profile.py                 ← update_profile (user facts)

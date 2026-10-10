@@ -60,10 +60,12 @@ from .tools import (
     fetch_user_content,
     list_subscription_sources,
     recall,
+    resume_last_piece,
     save_brief,
     save_note,
     start_apply_coaching,
 )
+from .tools._common import pin_resume_target
 
 _MAIN_AGENT_PROMPT_LABEL = settings.main_agent_prompt_label
 _MAIN_AGENT_PROMPT_SOURCE = get_prompt("main_agent", _MAIN_AGENT_PROMPT_LABEL)
@@ -78,6 +80,7 @@ _ALL_TOOLS = [
     save_note,
     save_brief,
     recall,
+    resume_last_piece,
     # TODO: Unregistered for now, added when main prompt enables it
     # update_profile,
     start_apply_coaching,
@@ -417,6 +420,56 @@ server = AgentServer(
 )  # type: ignore[call-arg]
 
 
+async def _greet(
+    agent_session: AgentSession, session_id: str, *, is_rejoin: bool
+) -> None:
+    # Pin on rejoin too: the pin lives in process memory, lost on agent restart.
+    resume_row = pin_resume_target(session_id)
+    if is_rejoin:
+        await agent_session.generate_reply(
+            instructions=dedent(
+                """\
+                The user has reconnected after a page refresh.
+                Briefly acknowledge you're still here and ready to continue.
+            """
+            )
+        )
+    elif resume_row is not None:
+        byline = f" by {resume_row.author}" if resume_row.author else ""
+        await agent_session.generate_reply(
+            instructions=dedent(
+                f"""\
+                One short line only. Greet the user for the time of day and
+                offer to pick up the piece from last time: "{resume_row.title}"{byline}.
+                Name it briefly and end on one yes-or-no question about picking
+                it back up. Mention nothing else.
+            """
+            )
+        )
+    else:
+        has_history = session_store.get_last_session_summary() is not None
+        if has_history:
+            await agent_session.generate_reply(
+                instructions=dedent(
+                    """\
+                    One short line only. Greet the user for the time of day
+                    and ask what they'd like to look at. No memory-recap, no
+                    multi-clause sentence — keep it to under ten words.
+                """
+                )
+            )
+        else:
+            await agent_session.generate_reply(
+                instructions=dedent(
+                    """\
+                    One short line only. Greet the user for the time of day
+                    and ask which newsletter they'd like to start with. Keep
+                    it to under fifteen words.
+                """
+                )
+            )
+
+
 @server.rtc_session(agent_name="newsletter")
 async def session(ctx: JobContext):
     # Use room name as session_id so the frontend can restore transcripts by room.
@@ -747,37 +800,7 @@ async def session(ctx: JobContext):
         ),
     )
 
-    if is_rejoin:
-        await agent_session.generate_reply(
-            instructions=dedent(
-                """\
-                The user has reconnected after a page refresh.
-                Briefly acknowledge you're still here and ready to continue.
-            """
-            )
-        )
-    else:
-        has_history = session_store.get_last_session_summary() is not None
-        if has_history:
-            await agent_session.generate_reply(
-                instructions=dedent(
-                    """\
-                    One short line only. Greet the user for the time of day
-                    and ask what they'd like to look at. No memory-recap, no
-                    multi-clause sentence — keep it to under ten words.
-                """
-                )
-            )
-        else:
-            await agent_session.generate_reply(
-                instructions=dedent(
-                    """\
-                    One short line only. Greet the user for the time of day
-                    and ask which newsletter they'd like to start with. Keep
-                    it to under fifteen words.
-                """
-                )
-            )
+    await _greet(agent_session, session_id, is_rejoin=is_rejoin)
 
     # Fallback: if shutdown happens without idle timeout (e.g. room close),
     # still end the session and spawn summary generation.

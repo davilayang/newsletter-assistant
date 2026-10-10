@@ -12,6 +12,7 @@ from agent.tools import (
     fetch_user_content,
     list_subscription_sources,
     recall,
+    resume_last_piece,
     save_brief,
     save_note,
     start_apply_coaching,
@@ -74,6 +75,7 @@ def all_tools() -> list:
         save_note,
         save_brief,
         recall,
+        resume_last_piece,
         start_apply_coaching,
     ]
 
