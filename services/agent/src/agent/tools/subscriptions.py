@@ -162,9 +162,7 @@ async def fetch_subscription(
                 # refuses with "no content is open yet" and the resume offer is
                 # skipped — the same defect that helper was written to close on
                 # the precomputed path. `fetch_subscription` is also absent
-                # from session_store's `_FETCH_TOOLS`, so the session-start
-                # resume resolver never targets an issue opened here and the
-                # prior-discussion lookup does not treat it as a new piece.
+                # from `_FETCH_TOOLS`, so session-start resume ignores these issues.
                 #
                 # Left as-is: `the_batch` and `boring_cash_cow` are the only
                 # email_content sources and both are on a deprecating path. If
