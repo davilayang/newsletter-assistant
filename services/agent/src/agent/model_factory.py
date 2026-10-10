@@ -1,6 +1,7 @@
 # src/agent/model_factory.py
 # Factory functions for building LLM and TTS fallback chains.
 
+import json
 import logging
 import os
 
@@ -16,6 +17,7 @@ from livekit.agents.llm import FallbackAdapter as LLMFallbackAdapter
 from livekit.agents.stt import STT
 from livekit.agents.tts import FallbackAdapter as TTSFallbackAdapter
 from livekit.plugins import groq, openai
+from openai import AsyncClient
 from openai.types.shared import Reasoning
 
 logger = logging.getLogger(__name__)
@@ -225,6 +227,32 @@ def build_coach_tts() -> TTSFallbackAdapter:
     )
 
 
+class _KokorosStreamTransport(httpx.AsyncHTTPTransport):
+    """Add `"stream": true` to every /audio/speech body sent to Kokoros.
+
+    Kokoros renders a whole sentence before its first byte unless the body
+    carries `stream`, which makes it answer raw PCM one clause at a time
+    (prod, 2026-10-10: a 38-word, 3-clause sentence went from 3.9-5.6s to
+    ~1.4s first audio; a single-clause sentence gains nothing). The LiveKit
+    openai plugin exposes no way to send extra body fields, so the flag is
+    added here at the HTTP layer.
+    """
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/audio/speech"):
+            body = json.loads(request.content)
+            body["stream"] = True
+            headers = {
+                k: v
+                for k, v in request.headers.items()
+                if k.lower() != "content-length"
+            }
+            request = httpx.Request(
+                request.method, request.url, headers=headers, json=body
+            )
+        return await super().handle_async_request(request)
+
+
 def _build_tts_chain(primary_voice: str, fallback_voice: str) -> TTSFallbackAdapter:
     tts_cfg = model_config["tts"]
     tts_fb = model_config["tts_fallback"]
@@ -248,6 +276,14 @@ def _build_tts_chain(primary_voice: str, fallback_voice: str) -> TTSFallbackAdap
     primary = openai.TTS(
         model=tts_cfg["model"],
         voice=primary_voice,
-        base_url=tts_url or None,  # type: ignore[arg-type]
+        response_format="pcm",
+        client=AsyncClient(
+            base_url=tts_url or None,
+            max_retries=0,
+            http_client=httpx.AsyncClient(
+                transport=_KokorosStreamTransport(),
+                timeout=httpx.Timeout(connect=15.0, read=5.0, write=5.0, pool=5.0),
+            ),
+        ),
     )
     return TTSFallbackAdapter([primary, fallback])

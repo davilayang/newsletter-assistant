@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Kokoro TTS streams audio one clause at a time, so long sentences start speaking sooner.** The agent now sends Kokoros `"stream": true` and plays raw PCM. Through the real LiveKit TTS chain against prod Kokoros, a 38-word, 3-clause sentence started in 1.7s instead of 4.0s; a 16-word, single-clause sentence is unchanged at about 1.5s. Trade-off: each comma pause grows from about 0.5s to about 0.8s, because every clause is synthesised separately. Prod `tts_node_ttfb` was p50 1.92s / p90 4.35s from 2026-09-10 to 2026-10-10. See #591. (`services/agent/src/agent/model_factory.py`)
+
 ---
 
 ## [0.56.1] — 2026-10-10

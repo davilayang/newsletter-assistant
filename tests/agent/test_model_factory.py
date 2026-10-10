@@ -334,3 +334,45 @@ def test_build_agent_stt_openai_kwargs_bind_to_the_real_plugin_signature() -> No
             model_factory.build_agent_stt()
     sig = inspect.signature(lk_openai.STT.__init__)
     sig.bind_partial(None, **mock_stt.call_args.kwargs)
+
+
+# ── Kokoro request shape ─────────────────────────────────────────────────────
+
+
+async def test_kokoro_backend_requests_streamed_pcm(
+    tts_cfg: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Kokoros only streams audio clause by clause when the body carries
+    `"stream": true`, and then it answers raw PCM — without the flag it
+    renders the whole sentence before the first byte."""
+    from aiohttp import web
+
+    bodies: list[dict] = []
+
+    async def speech(request: web.Request) -> web.Response:
+        bodies.append(await request.json())
+        return web.Response(body=b"\x00\x00" * 24000, content_type="audio/pcm")
+
+    app = web.Application()
+    app.router.add_post("/v1/audio/speech", speech)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+    monkeypatch.setenv("TTS_BASE_URL", f"http://127.0.0.1:{port}/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    # tts-1 is what config/models.yaml ships; any other model name makes the
+    # plugin ask for SSE, which Kokoros does not speak.
+    monkeypatch.setitem(model_factory.model_config["tts"], "model", "tts-1")
+    try:
+        with patch("agent.model_factory._local_tts_alive", return_value=True):
+            adapter = model_factory.build_agent_tts()
+        kokoro = adapter._tts_instances[0]
+        frames = [ev async for ev in kokoro.synthesize("Hello there.")]
+    finally:
+        await runner.cleanup()
+
+    assert bodies[0]["stream"] is True
+    assert bodies[0]["response_format"] == "pcm"
+    assert frames, "PCM response produced no audio frames"
