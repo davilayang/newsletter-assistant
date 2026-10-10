@@ -259,6 +259,8 @@ async def resume_last_piece(context: RunContext) -> str | None:
         return "That piece is no longer available to reopen."
     if row.source_key in subscriptions.SUBSCRIPTIONS:
         return await _fetch_via_subscription_handler(context, row)
+    # ponytail: a removed source re-derives the id from the URL, so resume mode
+    # is skipped; pass the pinned id through if sources get retired.
     return await fetch_user_content._func(context, url=row.url)
 
 
