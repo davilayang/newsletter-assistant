@@ -9,6 +9,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.56.1] — 2026-10-10
+
+### Changed
+
+- **Kokoro TTS image pinned by digest instead of `:main`.** A redeploy can no longer pull a different server unnoticed. Bump with `scripts/check_kokoros.py --image <ref>`, which checks that configured voices speak, `stream:true` returns PCM clause by clause, and the speech rate fits 24 kHz. (`docker-compose.yml`, `scripts/check_kokoros.py`)
+- **British (`b*`) Kokoro voices work on the pinned build.** Four tested voices spoke a sentence in full and transcribed word for word, so the "voice must start with `a`" rule is retired. (`config/models.yaml`)
+
+---
+
 ## [0.56.0] — 2026-10-10
 
 ### Added

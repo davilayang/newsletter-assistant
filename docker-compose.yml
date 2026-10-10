@@ -109,7 +109,9 @@ services:
     restart: unless-stopped
 
   kokoro-tts:
-    image: ghcr.io/lucasjinreal/kokoros:main
+    # Pinned (Kokoros rev 29e99ad, Kokoro v1.0): `:main` moves. Bump only after
+    # `uv run python scripts/check_kokoros.py --image <new ref>` passes.
+    image: ghcr.io/lucasjinreal/kokoros@sha256:96a3eafffdddd40d3ae99cb4bc0f2a0dcd8fb6c903b25b5d7fdc92e184c17be3
     command: openai
     ports:
       - "${APP_HOST:-127.0.0.1}:8880:3000"
