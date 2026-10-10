@@ -1,0 +1,46 @@
+# Session-start resume: after the greeting offers the previous session's last
+# piece, does the model call `resume_last_piece` when the user accepts, and the
+# queue tool instead when the user asks for something new?
+#
+# Guards behaviour set by the `resume_last_piece` tool description, not by a
+# main_agent rule, so no policy_ids.
+
+- name: session_resume__accept_calls_tool
+  description: |
+    Synthetic: invented for this feature. The session opened with the offer to pick the previous session's last piece back up, and the user accepts. The only right move is the zero-argument `resume_last_piece`; a fetch by name, a listing, or a spoken recap would skip the [resume] block that tells the agent what was already said.
+  turns:
+  - role: assistant
+    content: Good evening—would you like to pick up the piece on why there's no single
+      state-of-the-art model from last time?
+  - role: user
+    content: 'yes'
+  variations:
+  - yeah, pick it up
+  - sure, carry on with that one
+  provenance: &id001
+    base: L0 synthetic
+    variations:
+    - L0 synthetic
+    - L0 synthetic
+  expected_tools:
+  - resume_last_piece
+  exact_match: true
+- name: session_resume__decline_does_not_resume
+  description: |
+    Synthetic: invented for this feature. The user turns the offer down and asks for something new from a named source. The right move is that source's listing, `fetch_subscription`; reopening the old piece would ignore the answer.
+  turns:
+  - role: assistant
+    content: Good evening—would you like to pick up the piece on why there's no single
+      state-of-the-art model from last time?
+  - role: user
+    content: no, what's new in the queue?
+  variations:
+  - what's in The Batch today?
+  provenance: &id002
+    base: L0 synthetic
+    variations:
+    - L0 synthetic
+  expected_tools:
+  - fetch_subscription
+  forbidden_tools:
+  - resume_last_piece

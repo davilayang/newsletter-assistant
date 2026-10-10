@@ -17,6 +17,9 @@ below therefore enforces a fixture convention and asserts nothing about which
 words production uses. A verbatim production greeting of the same shape ("Good
 morning|afternoon|evening—what would you like to look at?") is accepted too, so a
 probe scripted from a recorded session (fidelity level 4) can keep its real one.
+When an earlier session opened a piece, production generates an offer to resume
+it instead; probes of that opening script one captured shape ("Good
+evening—would you like to pick up <piece> from last time?"), held the same way.
 
 Probes were written the other way round — each began at whatever turn its
 assertion needed, and the scaffolding above that turn was invented per fixture
@@ -57,7 +60,8 @@ import re
 from eval.merge_gates.turn_decisions.loader import load_probes
 
 _GREETING_SHAPE = re.compile(
-    r"Good (morning|afternoon|evening)—what would you like to look at\?"
+    r"Good (morning|afternoon|evening)(—what would you like to look at\?"
+    r"|—would you like to pick up .+ from last time\?)"
 )
 
 
