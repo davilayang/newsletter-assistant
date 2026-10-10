@@ -36,6 +36,7 @@ def _fetch(
     ok: bool = True,
     prefix: str = "",
     is_error: bool = False,
+    at: str | None = None,
 ) -> None:
     # Arguments carry the id, so `tool_calls.content_id` is filled even when the
     # fetch failed, as in production; only a successful result has the marker.
@@ -48,6 +49,16 @@ def _fetch(
         is_error=is_error,
         db_path=db,
     )
+    # Stamp the call half an hour into its session unless `at` says otherwise,
+    # since the recorder uses the wall clock and sessions here start on fixed days.
+    with sqlite3.connect(db) as conn:
+        start = conn.execute(
+            "SELECT started_at FROM sessions WHERE session_id = ?", (sid,)
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE tool_calls SET timestamp = ? WHERE id = (SELECT MAX(id) FROM tool_calls)",
+            (at or start.replace("T09:00", "T09:30"),),
+        )
 
 
 def test_returns_last_piece_of_previous_session(db: Path):
@@ -174,3 +185,13 @@ def test_ignores_sessions_started_after_current(db: Path):
     _session(db, "later", 3)
     _fetch(db, "later", "kp_queue::b")
     assert ss.get_resume_target("current", db_path=db) == ("kp_queue::a", "prev")
+
+
+def test_a_fetch_made_after_the_current_session_started_is_ignored(db: Path):
+    # Rejoin re-resolves; what the greeting offered at the session's start
+    # must still be the answer if the earlier session fetched something since.
+    _session(db, "prev", 1)
+    _fetch(db, "prev", "kp_queue::offered")
+    _session(db, "current", 2)
+    _fetch(db, "prev", "kp_queue::later", at="2026-10-02T09:15:00+00:00")
+    assert ss.get_resume_target("current", db_path=db) == ("kp_queue::offered", "prev")

@@ -47,6 +47,8 @@ def _seed(db: Path) -> None:
         result=f"[content_id: {CID}]\n\n{NARRATIVE}",
         db_path=db,
     )
+    with sqlite3.connect(db) as conn:  # the recorder stamps the wall clock
+        conn.execute("UPDATE tool_calls SET timestamp = '2026-10-08T20:01:00+00:00'")
     talk = [FIRST_BEAT, "how did she test that?", "beat two", "go on", "beat three"]
     talk += [f"follow-up {i}" for i in range(9)]
     for i, text in enumerate(talk):

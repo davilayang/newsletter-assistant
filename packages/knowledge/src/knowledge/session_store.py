@@ -1191,8 +1191,9 @@ def get_resume_target(
     something, newest first, and returns the last successful fetch (a fetch
     tool, no error, a `[content_id: …]` marker in the result) of the first one
     that has any. A session that opened nothing is passed over, so it does not
-    drop the offer for the piece before it. None when no earlier session opened
-    anything."""
+    drop the offer for the piece before it. Only fetches made before the
+    current session started count, so re-resolving on rejoin returns what the
+    greeting offered. None when no earlier session opened anything."""
     with _connect(db_path) as conn:
         row = conn.execute(
             "SELECT tc.content_id, s.session_id FROM tool_calls tc "
@@ -1200,6 +1201,7 @@ def get_resume_target(
             "JOIN sessions cur ON cur.session_id = ? AND s.started_at < cur.started_at "
             "WHERE tc.tool_name IN (?, ?, ?) AND tc.content_id IS NOT NULL "
             "AND tc.is_error = 0 AND tc.result LIKE '%[content_id:%' "
+            "AND tc.timestamp < cur.started_at "
             "AND EXISTS (SELECT 1 FROM events e "
             "WHERE e.session_id = s.session_id AND e.type = 'user_msg') "
             "ORDER BY s.started_at DESC, tc.id DESC LIMIT 1",
