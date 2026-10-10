@@ -13,6 +13,7 @@ Deployment, migration, and utility scripts. Run from the project root via `uv ru
 | `setup-tailscale.sh` | Configure Tailscale on deploy target |
 | `setup-youtube-proxy.sh` | Install microsocks SOCKS5 proxy on Pi for YouTube transcript fetching |
 | `generate-local-ca-cert.sh` | Generate local CA cert for HTTPS dev (Caddy) |
+| `check_kokoros.py` | Check a Kokoros TTS server against the contract the agent relies on (configured voices return real speech, `stream:true` answers `audio/pcm` clause by clause, 24 kHz speech rate). Run before bumping the pinned image digest: `uv run python scripts/check_kokoros.py --image <ref>` (starts and removes the container) or `--url http://127.0.0.1:8880/v1`. Exits 1 on a failed check, 2 if unreachable. Timings are only meaningful on the prod host. |
 
 ## Setup / configuration
 
