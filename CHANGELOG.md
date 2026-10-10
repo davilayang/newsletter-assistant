@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The `[resume]` block now carries everything said about a piece in the earlier session, not the last 6 messages.** `get_prior_discussion` returns every user and assistant turn in every segment about the piece (a successful fetch of it up to the next successful fetch of a different piece), uncapped; listing calls, failed or errored fetches and `ask_about_content` calls do not end a segment. The 6-message tail hid early material: of 190 pieces opened in production from 2026-07-01, 68 (36%) had more than 6 messages before the next fetch or session end, the longest 49 messages and 10.7K characters. The block no longer claims the earlier session "ended mid-conversation", which nothing checked, and gains a resume mode that asks the agent to compare the turns with the piece's delivery beats and name at most two unspoken ones; no caller uses that mode yet. It still reads only the most recent earlier session about the piece: when two earlier sessions each covered part of it, the older one's turns are missing, which a live run showed as a beat delivered two sessions back being offered as still ahead. (`packages/knowledge/src/knowledge/session_store.py`, `services/agent/src/agent/tools/_common.py`)
+
 ---
 
 ## [0.55.1] — 2026-10-09

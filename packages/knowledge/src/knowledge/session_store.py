@@ -1133,25 +1133,27 @@ def append_core_llm_call(
         )
 
 
+# Tools whose successful result opens a piece. A listing call and a failed
+# fetch (no `[content_id: …]` marker in the result) do not.
+_FETCH_TOOLS = ("fetch_subscription_item", "fetch_user_content", "resume_last_piece")
+
+
 def get_prior_discussion(
     content_id: str,
     exclude_session_id: str | None,
     *,
-    max_turns: int = 6,
     db_path: Path | None = None,
 ) -> list[tuple[str, str]]:
-    """Tail of the last PRIOR session's conversation about `content_id`.
+    """Every (role, text) turn about `content_id` in the last PRIOR session.
 
-    Returns up to `max_turns` (role, text) conversation turns that came after
-    `content_id` was fetched in the most-recent session other than
-    `exclude_session_id`. Empty when no prior session discussed it, or when
-    that session had no post-fetch conversation.
-
-    Selection is by fetch boundary, not per-turn content attribution: it takes
-    turns after `content_id` was opened. If that prior session fetched this
-    content early then moved on to other content, the tail can be dominated by
-    — or entirely about — the later content. Bounded by the cap; acceptable for
-    the raw MVP (the caller frames the resume as a skippable offer)."""
+    The prior session is the most recent one other than `exclude_session_id`
+    that touched `content_id`. Inside it, a segment runs from a successful
+    fetch of the piece to the next successful fetch of a different piece, or
+    to the session end; the turns of every segment come back, uncapped, so a
+    piece reopened later in the session keeps what was said on the first visit.
+    Sessions before the prior one are not read, so once a piece has been
+    discussed in two earlier sessions, what the older one said is missing.
+    Empty when no prior session discussed it."""
     with _connect(db_path) as conn:
         srow = conn.execute(
             "SELECT session_id FROM tool_calls "
@@ -1161,26 +1163,23 @@ def get_prior_discussion(
         ).fetchone()
         if srow is None:
             return []
-        sid = srow["session_id"]
-        frow = conn.execute(
-            "SELECT MIN(e.seq) AS seq FROM events e "
-            "JOIN tool_calls tc ON e.tool_call_ref = tc.id "
-            "WHERE e.session_id = ? AND tc.content_id = ?",
-            (sid, content_id),
-        ).fetchone()
-        if frow is None or frow["seq"] is None:
-            return []
         rows = conn.execute(
-            "SELECT type, content FROM events "
-            "WHERE session_id = ? AND seq > ? "
-            "AND type IN ('user_msg', 'assistant_msg') "
-            "ORDER BY seq",
-            (sid, frow["seq"]),
+            "SELECT e.type, e.content, tc.content_id AS opened FROM events e "
+            "LEFT JOIN tool_calls tc ON e.tool_call_ref = tc.id "
+            "AND tc.tool_name IN (?, ?, ?) AND tc.is_error = 0 "
+            "AND tc.result LIKE '%[content_id:%' "
+            "WHERE e.session_id = ? ORDER BY e.seq",
+            (*_FETCH_TOOLS, srow["session_id"]),
         ).fetchall()
-    turns = [
-        ("user" if r["type"] == "user_msg" else "assistant", r["content"]) for r in rows
-    ]
-    return turns[-max_turns:]
+    turns: list[tuple[str, str]] = []
+    current = None
+    for r in rows:
+        if r["opened"] is not None:
+            current = r["opened"]
+        elif current == content_id and r["type"] in ("user_msg", "assistant_msg"):
+            role = "user" if r["type"] == "user_msg" else "assistant"
+            turns.append((role, r["content"]))
+    return turns
 
 
 def get_core_llm_calls(
