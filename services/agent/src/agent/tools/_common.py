@@ -74,12 +74,20 @@ def get_resume_pin(session_id: str | None) -> str | None:
 
 
 def pin_resume_target(session_id: str):
-    """Pin the previous session's last fetched piece; return its row, or None."""
-    target = session_store.get_resume_target(session_id)
-    if target is None:
+    """Pin the previous session's last fetched piece; return its row, or None.
+
+    A lookup that raises returns None, so session start falls back to the
+    ordinary greeting instead of failing.
+    """
+    try:
+        target = session_store.get_resume_target(session_id)
+        if target is None:
+            return None
+        content_id, _ = target
+        row = store.get_content_by_id(content_id)
+    except Exception:
+        logger.warning("resume target lookup failed", exc_info=True)
         return None
-    content_id, _ = target
-    row = store.get_content_by_id(content_id)
     if row is None or not row.title:
         return None
     _RESUME_PIN_BY_SESSION[session_id] = content_id

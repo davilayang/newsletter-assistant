@@ -338,3 +338,29 @@ async def test_rejoin_re_pins_without_repeating_the_offer(monkeypatch):
     s.say.assert_not_awaited()
     s.generate_reply.assert_awaited_once()
     assert "reconnected" in s.generate_reply.await_args.kwargs["instructions"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raising", ["resolver", "corpus"])
+async def test_a_failing_resume_lookup_falls_back_to_todays_greeting(
+    monkeypatch, raising
+):
+    from agent import agent as agent_mod
+
+    def boom(*a, **k):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(
+        _common.session_store,
+        "get_resume_target",
+        boom if raising == "resolver" else (lambda sid, **k: ("kp_queue::rao", "p")),
+    )
+    monkeypatch.setattr(
+        agent_mod.session_store, "get_last_session_summary", lambda: None
+    )
+    s = _agent_session()
+    with patch("knowledge.store.get_content_by_id", side_effect=boom):
+        await agent_mod._greet(s, "sess-g4", is_rejoin=False, hour=20)
+    s.say.assert_not_awaited()
+    s.generate_reply.assert_awaited_once()
+    assert _common.get_resume_pin("sess-g4") is None
