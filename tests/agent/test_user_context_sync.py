@@ -320,3 +320,45 @@ def test_a_page_made_current_by_another_sync_mid_run_is_not_closed(env) -> None:
     fake.data_sources.query.side_effect = query_then_rival_writes
     _sync()
     assert "page-rival" in _current(db)
+
+
+SIGNED = (
+    "https://prod-files-secure.s3.us-west-2.amazonaws.com/abc/def/design.pdf"
+    "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=0"
+)
+
+
+def _stored(env, markdown: str) -> str:
+    db, fake, _ = env
+    fake.bodies["page-kos"] = markdown
+    _sync()
+    return _current(db)["page-kos"]
+
+
+def test_an_external_image_becomes_a_placeholder(env) -> None:
+    body = _stored(env, "See ![the chart](https://example.com/chart.png) here.")
+    assert body == "See [image: the chart] here."
+
+
+def test_a_notion_file_tag_becomes_a_file_placeholder(env) -> None:
+    body = _stored(env, f'Spec: <file src="{SIGNED}">design.pdf</file> done')
+    assert body == "Spec: [file: design.pdf] done"
+    assert "prod-files-secure" not in body and "X-Amz" not in body
+
+
+def test_self_closing_and_image_tags_become_placeholders(env) -> None:
+    body = _stored(
+        env, f'<pdf src="{SIGNED}"/> and <image src="{SIGNED}">pic</image> end'
+    )
+    assert body == "[file] and [image: pic] end"
+
+
+def test_a_signed_url_with_parentheses_leaves_no_residue(env) -> None:
+    url = SIGNED.replace("design.pdf", "image(1).png")
+    body = _stored(env, f"A ![]({url}) B [note]({url}) C")
+    assert body == "A [image] B [file: note] C"
+
+
+def test_escaped_brackets_in_a_caption_are_handled(env) -> None:
+    body = _stored(env, f"![a\\]b]({SIGNED}) tail")
+    assert body == "[image: a\\]b] tail"

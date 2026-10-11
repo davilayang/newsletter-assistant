@@ -19,9 +19,14 @@ logger = logging.getLogger(__name__)
 
 _notion_client: NotionClient | None = None
 
-_FILE_URL = r"https://prod-files-secure\.s3\.[^)\s]*"
-_IMAGE_LINK = re.compile(rf"!\[([^\]]*)\]\({_FILE_URL}\)")
-_FILE_LINK = re.compile(rf"\[([^\]]*)\]\({_FILE_URL}\)")
+_URL = r"(?:[^()\s]|\([^()\s]*\))*"
+_CAPTION = r"((?:[^\]\\]|\\.)*)"
+_IMAGE_LINK = re.compile(rf"!\[{_CAPTION}\]\({_URL}\)")
+_FILE_LINK = re.compile(rf"\[{_CAPTION}\]\(https://prod-files-secure\.s3\.{_URL}\)")
+_FILE_TAG = re.compile(
+    r'<(\w+)\b[^>]*\bsrc="https://prod-files-secure\.s3\.[^"]*"[^>]*>'
+    r"(?:([^<]*)</\1>)?"
+)
 
 _MAX_REPLY_CHARS = 12_000
 _MAX_NAMES = 10
@@ -42,9 +47,16 @@ def _client() -> NotionClient:
     return _notion_client
 
 
+def _mark(kind: str, caption: str | None) -> str:
+    return f"[{kind}: {caption}]" if caption else f"[{kind}]"
+
+
 def _placeholders(md: str) -> str:
-    md = _IMAGE_LINK.sub(lambda m: f"[image: {m[1]}]" if m[1] else "[image]", md)
-    return _FILE_LINK.sub(lambda m: f"[file: {m[1]}]" if m[1] else "[file]", md)
+    md = _FILE_TAG.sub(
+        lambda m: _mark("image" if m[1] in ("image", "img") else "file", m[2]), md
+    )
+    md = _IMAGE_LINK.sub(lambda m: _mark("image", m[1]), md)
+    return _FILE_LINK.sub(lambda m: _mark("file", m[1]), md)
 
 
 def _plain(prop: dict, key: str) -> str:
