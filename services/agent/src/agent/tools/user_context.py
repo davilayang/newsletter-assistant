@@ -154,9 +154,11 @@ def tool_description(pages: list[ContextPageRow]) -> str:
     shown: list[str] = []
     for page in pages[:_MAX_NAMES]:
         entry = _entry(page)
-        if shown and len("; ".join([*shown, entry])) > _MAX_ENTRY_CHARS:
+        if len("; ".join([*shown, entry])) > _MAX_ENTRY_CHARS:
             break
         shown.append(entry)
+    if not shown:
+        return f"{base}\nPages exist for: {len(pages)} pages; call with no query to list them all."
     text = "; ".join(shown)
     left = len(pages) - len(shown)
     if left:
@@ -199,19 +201,17 @@ def _page_reply(page: ContextPageRow) -> str:
     tail = _TRUNCATED_MARK if page.truncated else ""
     body = page.body_md
     if len(head) + len(body) + len(tail) > _MAX_REPLY_CHARS:
-        # Reserve room for the marker, whose digit count is at most 6.
+        # The omitted count is at most len(body), so its digits bound the marker.
+        marker = "\n[page continues: {} more characters not shown]"
         room = (
             _MAX_REPLY_CHARS
             - len(head)
             - len(tail)
-            - len("\n[page continues: 999999 more characters not shown]")
+            - len(marker.format(len(body)))
         )
         cut = body.rfind("\n", 0, room + 1)
         body_shown = body[: cut if cut > 0 else room]
-        body = (
-            f"{body_shown}\n[page continues: {len(body) - len(body_shown)} "
-            "more characters not shown]"
-        )
+        body = body_shown + marker.format(len(body) - len(body_shown))
     return head + body + tail
 
 

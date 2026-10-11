@@ -293,3 +293,30 @@ async def test_a_partial_match_needs_whole_words(db) -> None:
     assert "No context page" in await _ask("Kostco")
     assert KOS_BODY in await _ask("my kos project")
     assert KOS_BODY in await _ask("knowledge")
+
+
+def test_a_first_entry_over_the_cap_lists_no_names(db) -> None:
+    long_aliases = ", ".join(f"spoken form number {j}" for j in range(30))
+    assert len(long_aliases) > 400
+    _page(db, "p1", "Only project", long_aliases)
+
+    description = _description()
+
+    assert description.endswith(
+        "Pages exist for: 1 pages; call with no query to list them all."
+    )
+    assert "Only project" not in description
+
+
+async def test_a_huge_truncated_page_still_fits_the_reply_cap(db) -> None:
+    body = "x" * 1_100_000
+    _page(db, "p1", "Knowledge OS", "kos", body, truncated=True)
+
+    out = await _ask("kos")
+
+    assert len(out) <= 12_000
+    shown = out.split("---\n", 1)[1].split("\n[page continues:")[0]
+    omitted = int(
+        re.search(r"\[page continues: (\d+) more characters not shown\]", out)[1]
+    )
+    assert omitted == len(body) - len(shown)
