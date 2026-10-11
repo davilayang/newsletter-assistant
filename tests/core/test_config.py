@@ -10,8 +10,10 @@ from pydantic import ValidationError
 # live API keys. pytest prints a Settings repr, or a ValidationError's
 # input_value, whenever an assertion or an unexpected raise touches one, so:
 # every test first checks the field names on the class, builds Settings only
-# through `_boot` (fails with the validator message alone), and asserts on
-# plain values, never on a Settings instance.
+# through `_boot` (a failure reports the validator message alone) or
+# `_rejects` (the expected error stays inside pytest.raises), and asserts on
+# plain values, never on a Settings instance. Not covered: the module-level
+# `settings` that `core.config` builds at import.
 _FIELDS = ("notion_lookup_token",)
 
 
