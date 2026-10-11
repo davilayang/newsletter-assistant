@@ -1,5 +1,5 @@
 -- data/user_model.db — durable user model (facts, facts_history,
--- profile_attrs), owned by knowledge.user_store. Never pruned. Existing rows
+-- profile_attrs, context_pages), owned by knowledge.user_store. Never pruned. Existing rows
 -- were moved out of sessions.db by scripts/migrate_user_model.py (Phase 2).
 -- Applied idempotently (CREATE IF NOT EXISTS) on first connect per DB file.
 -- Keep docs/schema/user_model.dbml in sync (verified by `poe schema-check`).
@@ -51,3 +51,18 @@ CREATE TABLE IF NOT EXISTS profile_attrs (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_profile_attrs_current
     ON profile_attrs(user_subject, attribute) WHERE valid_to IS NULL;
+
+CREATE TABLE IF NOT EXISTS context_pages (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    notion_page_id   TEXT NOT NULL,
+    name             TEXT NOT NULL,
+    aliases          TEXT NOT NULL DEFAULT '',
+    body_md          TEXT NOT NULL,
+    truncated        INTEGER NOT NULL DEFAULT 0,
+    notion_edited_at TEXT NOT NULL,
+    synced_at        TEXT NOT NULL,
+    valid_from       TEXT NOT NULL,
+    valid_to         TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_context_pages_current
+    ON context_pages(notion_page_id) WHERE valid_to IS NULL;

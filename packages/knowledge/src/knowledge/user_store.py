@@ -449,3 +449,127 @@ def apply_profile_diff(
                     "UPDATE profile_attrs SET valid_to = ? WHERE id = ?",
                     (now, old_id),
                 )
+
+
+# ── Context pages: versioned user-written pages synced from Notion ──────────
+
+
+@dataclass
+class ContextPageRow:
+    """The current edition of one Notion context page."""
+
+    notion_page_id: str
+    name: str
+    aliases: str
+    body_md: str
+    truncated: bool
+    notion_edited_at: str
+    synced_at: str
+    valid_from: str
+
+
+def _words(text: str) -> str:
+    return " ".join(text.split())
+
+
+def upsert_context_page(
+    notion_page_id: str,
+    *,
+    name: str,
+    aliases: str,
+    body_md: str,
+    truncated: bool,
+    notion_edited_at: str,
+    db_path: Path | None = None,
+) -> str:
+    """Record a page edition: "created" | "new_version" | "unchanged" | "stale".
+
+    Editions compare by words (whitespace runs collapsed). Never fires profile regen.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            "SELECT id, name, aliases, body_md, notion_edited_at FROM context_pages "
+            "WHERE notion_page_id = ? AND valid_to IS NULL",
+            (notion_page_id,),
+        ).fetchone()
+        if cur is not None:
+            if notion_edited_at < cur["notion_edited_at"]:
+                return "stale"
+            if (
+                _words(name) == _words(cur["name"])
+                and _words(aliases) == _words(cur["aliases"])
+                and _words(body_md) == _words(cur["body_md"])
+            ):
+                conn.execute(
+                    "UPDATE context_pages SET notion_edited_at = ?, synced_at = ? "
+                    "WHERE id = ?",
+                    (notion_edited_at, now, cur["id"]),
+                )
+                return "unchanged"
+            conn.execute(
+                "UPDATE context_pages SET valid_to = ? WHERE id = ?", (now, cur["id"])
+            )
+        had_history = cur is not None or (
+            conn.execute(
+                "SELECT 1 FROM context_pages WHERE notion_page_id = ? LIMIT 1",
+                (notion_page_id,),
+            ).fetchone()
+            is not None
+        )
+        conn.execute(
+            "INSERT INTO context_pages (notion_page_id, name, aliases, body_md, "
+            "truncated, notion_edited_at, synced_at, valid_from) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                notion_page_id,
+                name,
+                aliases,
+                body_md,
+                int(truncated),
+                notion_edited_at,
+                now,
+                now,
+            ),
+        )
+    return "new_version" if had_history else "created"
+
+
+def close_context_pages_except(
+    seen_notion_ids: set[str] | frozenset[str], *, db_path: Path | None = None
+) -> int:
+    """Close every current page whose id is not in `seen_notion_ids`; return the count."""
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT id, notion_page_id FROM context_pages WHERE valid_to IS NULL"
+        ).fetchall()
+        gone = [r["id"] for r in rows if r["notion_page_id"] not in seen_notion_ids]
+        conn.executemany(
+            "UPDATE context_pages SET valid_to = ? WHERE id = ?",
+            [(now, i) for i in gone],
+        )
+    return len(gone)
+
+
+def list_current_context_pages(*, db_path: Path | None = None) -> list[ContextPageRow]:
+    """Current pages, most recently edited first."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM context_pages WHERE valid_to IS NULL "
+            "ORDER BY notion_edited_at DESC, id DESC"
+        ).fetchall()
+    return [
+        ContextPageRow(
+            notion_page_id=r["notion_page_id"],
+            name=r["name"],
+            aliases=r["aliases"],
+            body_md=r["body_md"],
+            truncated=bool(r["truncated"]),
+            notion_edited_at=r["notion_edited_at"],
+            synced_at=r["synced_at"],
+            valid_from=r["valid_from"],
+        )
+        for r in rows
+    ]

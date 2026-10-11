@@ -86,3 +86,29 @@ Table profile_attrs {
     it derived from.
   '''
 }
+
+Table context_pages {
+  id INTEGER [pk, increment]
+  notion_page_id TEXT [not null]
+  name TEXT [not null]
+  aliases TEXT [not null, default: '']
+  body_md TEXT [not null]
+  truncated INTEGER [not null, default: 0]
+  notion_edited_at TEXT [not null]
+  synced_at TEXT [not null]
+  valid_from TEXT [not null]
+  valid_to TEXT
+
+  Indexes {
+    notion_page_id [unique, name: 'uq_context_pages_current', note: 'WHERE valid_to IS NULL']
+  }
+
+  Note: '''
+    knowledge/schema/user_model.sql (context_pages): user-written context pages synced from Notion.
+    One row per edition: user_store.upsert_context_page closes the current row
+    (valid_to) and inserts a new one when the words of name, aliases or body_md
+    change; rows are never deleted or edited. user_store.close_context_pages_except
+    closes pages that left Notion. Partial unique index uq_context_pages_current
+    enforces "one current row per notion_page_id".
+  '''
+}
