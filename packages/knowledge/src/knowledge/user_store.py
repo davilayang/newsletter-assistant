@@ -488,9 +488,10 @@ def upsert_context_page(
     "stale" means older than the newest edit of any row of the page; notion_edited_at
     is Notion's last_edited_time string, so strings compare as times.
     """
-    now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         conn.execute("BEGIN IMMEDIATE")
+        # Stamped under the write lock, so valid_from orders with other syncs' cutoffs.
+        now = datetime.now(tz=timezone.utc).isoformat()
         cur = conn.execute(
             "SELECT id, name, aliases, body_md, notion_edited_at FROM context_pages "
             "WHERE notion_page_id = ? AND valid_to IS NULL",
