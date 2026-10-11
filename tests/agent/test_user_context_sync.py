@@ -370,3 +370,46 @@ def test_the_sync_log_counts_pages_it_did_not_fetch(env, caplog) -> None:
     with caplog.at_level(logging.INFO):
         _sync()
     assert "2 not fetched" in caplog.text
+
+
+def test_a_page_made_current_just_before_the_closing_step_is_not_closed(env) -> None:
+    from knowledge import user_store
+
+    db, _, _ = env
+    real_close = user_store.close_context_pages_except
+
+    def rival_then_close(*args, **kwargs):
+        user_store.upsert_context_page(
+            "page-late-rival",
+            name="Late rival",
+            aliases="",
+            body_md="Written by an overlapping sync.",
+            truncated=False,
+            notion_edited_at=NEW,
+            db_path=db,
+        )
+        return real_close(*args, **kwargs)
+
+    with patch.object(user_store, "close_context_pages_except", rival_then_close):
+        _sync()
+    assert "page-late-rival" in _current(db)
+
+
+S3 = "https://prod-files-secure.s3.us-west-2.amazonaws.com/abc"
+SIG = "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=0"
+
+
+def _no_signed_link(body: str) -> None:
+    assert "prod-files-secure" not in body and "X-Amz" not in body
+
+
+def test_an_image_url_with_nested_parentheses_leaves_no_signed_link(env) -> None:
+    _no_signed_link(_stored(env, f"![chart]({S3}/a(b(c)).png{SIG}) end"))
+
+
+def test_an_image_with_a_title_leaves_no_signed_link(env) -> None:
+    _no_signed_link(_stored(env, f'![cap]({S3}/a.png{SIG} "title") end'))
+
+
+def test_a_data_src_tag_leaves_no_signed_link(env) -> None:
+    _no_signed_link(_stored(env, f'<div data-src="{S3}/a.png{SIG}">x</div> end'))

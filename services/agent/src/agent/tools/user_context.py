@@ -6,6 +6,7 @@ import logging
 import re
 import time
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from core.config import settings
@@ -27,6 +28,8 @@ _FILE_TAG = re.compile(
     r'<(\w+)\b[^>]*\bsrc="https://prod-files-secure\.s3\.[^"]*"[^>]*>'
     r"(?:([^<]*)</\1>)?"
 )
+
+_SIGNED_URL = re.compile(r"https://prod-files-secure\.s3[^\s\"'<>]*")
 
 _MAX_REPLY_CHARS = 12_000
 _MAX_NAMES = 10
@@ -56,7 +59,8 @@ def _placeholders(md: str) -> str:
         lambda m: _mark("image" if m[1] in ("image", "img") else "file", m[2]), md
     )
     md = _IMAGE_LINK.sub(lambda m: _mark("image", m[1]), md)
-    return _FILE_LINK.sub(lambda m: _mark("file", m[1]), md)
+    md = _FILE_LINK.sub(lambda m: _mark("file", m[1]), md)
+    return _SIGNED_URL.sub("[file link]", md)
 
 
 def _plain(prop: dict, key: str) -> str:
@@ -68,6 +72,7 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
     if not _configured():
         return
     started = time.monotonic()
+    started_at = datetime.now(timezone.utc).isoformat()
     try:
         current = {
             p.notion_page_id: p
@@ -119,12 +124,9 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
             )
             if outcome in counts:
                 counts[outcome] += 1
-        now_current = {
-            p.notion_page_id
-            for p in user_store.list_current_context_pages(db_path=db_path)
-        }
-        keep = seen | (now_current - current.keys())
-        closed = user_store.close_context_pages_except(keep, db_path=db_path)
+        closed = user_store.close_context_pages_except(
+            seen, current_before=started_at, db_path=db_path
+        )
     except Exception as exc:
         logger.warning(
             "user_context sync stopped part way: %s; pages written so far are kept",
@@ -206,6 +208,8 @@ def _page_reply(page: ContextPageRow) -> str:
         # The omitted count is at most len(body), so its digits bound the marker.
         marker = "\n[page continues: {} more characters not shown]"
         room = _MAX_REPLY_CHARS - len(head) - len(tail) - len(marker.format(len(body)))
+        if room <= 0:
+            return (head + tail)[:_MAX_REPLY_CHARS]
         cut = body.rfind("\n", 0, room + 1)
         body_shown = body[: cut if cut > 0 else room]
         body = body_shown + marker.format(len(body) - len(body_shown))

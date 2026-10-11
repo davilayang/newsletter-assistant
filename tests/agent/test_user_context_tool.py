@@ -320,3 +320,12 @@ async def test_a_huge_truncated_page_still_fits_the_reply_cap(db) -> None:
         re.search(r"\[page continues: (\d+) more characters not shown\]", out)[1]
     )
     assert omitted == len(body) - len(shown)
+
+
+async def test_a_page_whose_name_fills_the_cap_is_still_cut_to_it(db) -> None:
+    name = "N" * 12_500
+    _page(db, "p1", name, "", "y" * 50_000)
+
+    out = await _ask(name)
+
+    assert len(out) <= 12_000
