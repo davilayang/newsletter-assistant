@@ -8,7 +8,7 @@ Available Tools:
   - fetch_subscription_item   — fetch one URL from a fetch_subscription listing
   - fetch_user_content        — fetch content from any user URL (article, podcast, YouTube)
   - resume_last_piece         — reopen the piece the session-start greeting offered
-  - get_user_context          — look up the user's own Notion page about a project they name
+  - get_user_context          : look up the user's own Notion page about a project they name
   - ask_about_content         — answer follow-up questions about a fetched item
   - save_note                 — append a note about an article to today's notes file
   - save_brief                — save an unresolved question as an exit-ramp brief
