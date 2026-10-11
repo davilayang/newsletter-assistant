@@ -362,3 +362,11 @@ def test_a_signed_url_with_parentheses_leaves_no_residue(env) -> None:
 def test_escaped_brackets_in_a_caption_are_handled(env) -> None:
     body = _stored(env, f"![a\\]b]({SIGNED}) tail")
     assert body == "[image: a\\]b] tail"
+
+
+def test_the_sync_log_counts_pages_it_did_not_fetch(env, caplog) -> None:
+    _sync()
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        _sync()
+    assert "2 not fetched" in caplog.text

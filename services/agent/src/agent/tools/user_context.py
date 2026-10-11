@@ -83,7 +83,7 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
         return
     try:
         seen: set[str] = set()
-        counts = {"created": 0, "new_version": 0, "unchanged": 0}
+        counts = {"created": 0, "new_version": 0, "unchanged": 0, "not_fetched": 0}
         for row in rows:
             props = row["properties"]
             if not props["Is Active"]["checkbox"]:
@@ -97,6 +97,7 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
                 and edited <= stored.notion_edited_at
                 and edited[:16] < stored.synced_at[:16]
             ):
+                counts["not_fetched"] += 1
                 continue
             try:
                 page: dict = client.pages.retrieve_markdown(page_id=page_id)  # type: ignore[assignment]
@@ -131,9 +132,10 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
         )
         return
     logger.info(
-        "user_context sync: %d seen, %d new_version, %d created, %d unchanged, "
-        "%d closed (%.1fs)",
+        "user_context sync: %d seen, %d not fetched, %d new_version, %d created, "
+        "%d unchanged, %d closed (%.1fs)",
         len(seen),
+        counts["not_fetched"],
         counts["new_version"],
         counts["created"],
         counts["unchanged"],
