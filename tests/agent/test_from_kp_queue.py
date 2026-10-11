@@ -19,21 +19,22 @@ import httpx
 import pytest
 
 _NOTION_TOKEN = "secret_test"
-_DB_ID = "db-id"
 _DS_ID = "ds-id"
 
 
 @pytest.fixture
 def kp_env(monkeypatch):
-    """Populate the three Notion env vars on core.settings for the duration
+    """Populate the two kp_queue Notion settings on core.settings for the duration
     of one test, and clear the module-level Notion client cache so each
     test gets a fresh `NotionClient(...)` call (which `patch(NotionClient)`
     can intercept)."""
     from agent.subscriptions import from_kp_queue
-    from core.config import settings
+    from core.config import Settings, settings
 
-    monkeypatch.setattr(settings, "notion_integration_token", _NOTION_TOKEN)
-    monkeypatch.setattr(settings, "notion_queue_db_id", _DB_ID)
+    # Fail on a missing field before touching `settings`: a failed setattr
+    # on a pydantic Settings prints its repr, which carries live API keys.
+    assert "notion_lookup_token" in Settings.model_fields
+    monkeypatch.setattr(settings, "notion_lookup_token", _NOTION_TOKEN)
     monkeypatch.setattr(settings, "notion_queue_data_source_id", _DS_ID)
     monkeypatch.setattr(from_kp_queue._notion_queue, "_client", None)
     yield
@@ -97,7 +98,7 @@ async def test_fetch_kp_queue_subscription_returns_listing(kp_env):
         patch(
             "agent.subscriptions.from_kp_queue.NotionClient",
             return_value=fake_client,
-        ),
+        ) as built,
         patch(
             "agent.subscriptions.from_kp_queue.store.upsert_content_stub"
         ) as mock_upsert,
@@ -106,6 +107,8 @@ async def test_fetch_kp_queue_subscription_returns_listing(kp_env):
 
         result = await fetch_kp_queue_subscription("kp_queue", max_results=10)
 
+    assert built.call_args.kwargs["auth"] == _NOTION_TOKEN
+    assert fake_client.data_sources.query.call_args.kwargs["data_source_id"] == _DS_ID
     assert "Article One" in result
     assert "Paper Two" in result
     assert "[arXiv]" in result
@@ -161,17 +164,18 @@ async def test_fetch_kp_queue_subscription_empty(kp_env):
 @pytest.mark.asyncio
 async def test_fetch_kp_queue_subscription_missing_env(monkeypatch):
     """Missing Notion env vars → config-error string, no Notion call."""
-    from core.config import settings
+    from core.config import Settings, settings
 
-    monkeypatch.setattr(settings, "notion_integration_token", "")
-    monkeypatch.setattr(settings, "notion_queue_db_id", "")
+    assert "notion_lookup_token" in Settings.model_fields
+    monkeypatch.setattr(settings, "notion_lookup_token", "")
     monkeypatch.setattr(settings, "notion_queue_data_source_id", "")
 
     from agent.subscriptions.from_kp_queue import fetch_kp_queue_subscription
 
     result = await fetch_kp_queue_subscription("kp_queue")
     assert "not configured" in result
-    assert "NOTION_INTEGRATION_TOKEN" in result
+    assert "NOTION_LOOKUP_TOKEN" in result
+    assert "NOTION_QUEUE_DB_ID" not in result
 
 
 @pytest.mark.asyncio
@@ -351,10 +355,10 @@ def test_mark_consumed_swallows_errors(kp_env):
 
 def test_mark_consumed_no_env_is_noop(monkeypatch):
     from agent.subscriptions import from_kp_queue
-    from core.config import settings
+    from core.config import Settings, settings
 
-    monkeypatch.setattr(settings, "notion_integration_token", "")
-    monkeypatch.setattr(settings, "notion_queue_db_id", "")
+    assert "notion_lookup_token" in Settings.model_fields
+    monkeypatch.setattr(settings, "notion_lookup_token", "")
     monkeypatch.setattr(settings, "notion_queue_data_source_id", "")
     monkeypatch.setattr(from_kp_queue._notion_queue, "_client", None)
 
