@@ -296,3 +296,27 @@ def test_the_sync_logs_what_it_did(env, caplog) -> None:
         _sync()
     assert "user_context sync: 2 seen" in caplog.text
     assert "2 created" in caplog.text
+
+
+def test_a_page_made_current_by_another_sync_mid_run_is_not_closed(env) -> None:
+    from knowledge import user_store
+
+    db, fake, _ = env
+    real_query = fake.data_sources.query.side_effect
+
+    def query_then_rival_writes(**kwargs):
+        out = real_query(**kwargs)
+        user_store.upsert_context_page(
+            "page-rival",
+            name="Rival",
+            aliases="",
+            body_md="Written by an overlapping sync.",
+            truncated=False,
+            notion_edited_at=NEW,
+            db_path=db,
+        )
+        return out
+
+    fake.data_sources.query.side_effect = query_then_rival_writes
+    _sync()
+    assert "page-rival" in _current(db)

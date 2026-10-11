@@ -57,6 +57,10 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
         return
     started = time.monotonic()
     try:
+        current = {
+            p.notion_page_id: p
+            for p in user_store.list_current_context_pages(db_path=db_path)
+        }
         client = _client()
         rows = collect_paginated_api(
             client.data_sources.query,
@@ -66,10 +70,6 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
         logger.warning("user_context sync failed: %s; DB untouched", type(exc).__name__)
         return
     try:
-        current = {
-            p.notion_page_id: p
-            for p in user_store.list_current_context_pages(db_path=db_path)
-        }
         seen: set[str] = set()
         counts = {"created": 0, "new_version": 0, "unchanged": 0}
         for row in rows:
@@ -106,7 +106,12 @@ def sync_user_context(*, db_path: Path | None = None) -> None:
             )
             if outcome in counts:
                 counts[outcome] += 1
-        closed = user_store.close_context_pages_except(seen, db_path=db_path)
+        now_current = {
+            p.notion_page_id
+            for p in user_store.list_current_context_pages(db_path=db_path)
+        }
+        keep = seen | (now_current - current.keys())
+        closed = user_store.close_context_pages_except(keep, db_path=db_path)
     except Exception as exc:
         logger.warning(
             "user_context sync stopped part way: %s; pages written so far are kept",
