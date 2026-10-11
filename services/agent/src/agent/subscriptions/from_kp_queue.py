@@ -84,8 +84,10 @@ class NotionQueueClient:
 
     @property
     def is_configured(self) -> bool:
-        # All-or-nothing — partial config is rejected by Settings.
-        return bool(settings.notion_lookup_token)
+        # The token alone may serve only the user-context source.
+        return bool(
+            settings.notion_lookup_token and settings.notion_queue_data_source_id
+        )
 
     @property
     def client(self) -> NotionClient:

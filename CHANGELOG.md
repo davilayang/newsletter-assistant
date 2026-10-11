@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Groundwork for project context the user writes in Notion.** New setting `NOTION_CONTEXT_DATA_SOURCE_ID` names the Notion "Agent Context" database. It shares `NOTION_LOOKUP_TOKEN` with the `kp_queue` source, and neither needs the other: the boot check accepts the token with either data source id or both, and rejects the token alone or an id without the token. Setting only the context id leaves `kp_queue` off. Nothing reads the new setting yet. (`packages/core/src/core/config.py`, `services/agent/src/agent/subscriptions/from_kp_queue.py`)
+
 ---
 
 ## [0.57.0] — 2026-10-12

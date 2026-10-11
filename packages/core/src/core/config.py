@@ -189,10 +189,10 @@ class Settings(BaseSettings):
     notion_lookup_token: str = Field(
         default="",
         description=(
-            "kp_queue source: token of NA's own Notion integration (\"NA Agent "
-            "Lookup\"), separate from kp's. Required together with "
-            "notion_queue_data_source_id; partial config is rejected at boot "
-            "by _validate_notion_config."
+            'Token of NA\'s own Notion integration ("NA Agent Lookup"), '
+            "separate from kp's. Serves the kp_queue source and the user-context "
+            "sync: required when either data source id is set, rejected at boot "
+            "when set alone (_validate_notion_config)."
         ),
     )
     notion_queue_data_source_id: str = Field(
@@ -200,6 +200,14 @@ class Settings(BaseSettings):
         description=(
             "kp_queue source: Notion Queue data-source id (Notion 2025 API "
             "scopes queries to a data source under a database). See "
+            "notion_lookup_token."
+        ),
+    )
+    notion_context_data_source_id: str = Field(
+        default="",
+        description=(
+            'User-context source: data-source id of the Notion "Agent Context" '
+            "database, synced into user_model.db at session start. Requires "
             "notion_lookup_token."
         ),
     )
@@ -278,20 +286,24 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_notion_config(self) -> Self:
-        """Fail fast if the two Notion env vars are partially set.
+        """Fail fast on Notion settings that cannot work.
 
-        Both together → kp_queue source is fully wired.
-        Both empty → kp_queue source disables gracefully.
-        One without the other is a misconfig that would surface as a 401 /
-        404 at first listing instead of at boot; raise here so the env
-        gets fixed before the agent starts taking voice traffic.
+        The token serves two data sources, the kp_queue source and the
+        user-context sync, and each source needs the token. A source id
+        without the token would 401 at first use; a token with no source id
+        has no consumer. Raise here so the env gets fixed before the agent
+        starts taking voice traffic.
         """
-        notion_vars = (self.notion_lookup_token, self.notion_queue_data_source_id)
-        if any(notion_vars) and not all(notion_vars):
+        sources = (
+            self.notion_queue_data_source_id,
+            self.notion_context_data_source_id,
+        )
+        if bool(self.notion_lookup_token) != any(sources):
             raise ValueError(
-                "Notion env partially configured: set both "
-                "NOTION_LOOKUP_TOKEN and NOTION_QUEUE_DATA_SOURCE_ID, or unset "
-                "both to disable the kp_queue source."
+                "Notion env partially configured: NOTION_LOOKUP_TOKEN needs "
+                "NOTION_QUEUE_DATA_SOURCE_ID and/or "
+                "NOTION_CONTEXT_DATA_SOURCE_ID, and each of those needs the "
+                "token. Unset all three to disable Notion."
             )
         return self
 

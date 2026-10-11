@@ -10,7 +10,7 @@ from pydantic import ValidationError
 # Settings repr or a ValidationError input_value on failure. So build Settings
 # only via `_boot` / `_rejects` and assert on plain values. Not covered: the
 # module-level `settings` built at import.
-_FIELDS = ("notion_lookup_token",)
+_FIELDS = ("notion_lookup_token", "notion_context_data_source_id")
 
 
 @pytest.fixture(autouse=True)
@@ -38,12 +38,14 @@ class TestNotionQueueConfig:
     """The kp_queue source needs the lookup token and the queue data source
     id together. Either alone is a misconfig the boot validator rejects, so
     it is fixed before the agent takes traffic instead of surfacing as a
-    401 / 404 mid-call."""
+    401 / 404 mid-call. `notion_context_data_source_id=""` is passed
+    explicitly so a value in the developer's .env cannot change the case."""
 
     def test_all_empty_is_valid(self):
         got = _boot(
             notion_lookup_token="",
             notion_queue_data_source_id="",
+            notion_context_data_source_id="",
         )
         assert got["notion_lookup_token"] == ""
 
@@ -51,6 +53,7 @@ class TestNotionQueueConfig:
         got = _boot(
             notion_lookup_token="secret_tok",
             notion_queue_data_source_id="ds",
+            notion_context_data_source_id="",
         )
         assert got["notion_queue_data_source_id"] == "ds"
 
@@ -59,6 +62,7 @@ class TestNotionQueueConfig:
         msg = _rejects(
             notion_lookup_token=tok,
             notion_queue_data_source_id=ds,
+            notion_context_data_source_id="",
         )
         assert "Notion env partially configured" in msg
 
@@ -66,3 +70,39 @@ class TestNotionQueueConfig:
         fields = set(Settings.model_fields)
         assert "notion_integration_token" not in fields
         assert "notion_queue_db_id" not in fields
+
+
+class TestNotionUserContextConfig:
+    """The user-context data source shares the lookup token with the
+    kp_queue source but neither requires the other."""
+
+    def test_token_and_context_id_without_queue_id_boots(self):
+        got = _boot(
+            notion_lookup_token="secret_tok",
+            notion_queue_data_source_id="",
+            notion_context_data_source_id="ctx",
+        )
+        assert got["notion_context_data_source_id"] == "ctx"
+
+    def test_token_with_both_data_sources_boots(self):
+        got = _boot(
+            notion_lookup_token="secret_tok",
+            notion_queue_data_source_id="ds",
+            notion_context_data_source_id="ctx",
+        )
+        assert got["notion_queue_data_source_id"] == "ds"
+        assert got["notion_context_data_source_id"] == "ctx"
+
+    def test_context_id_without_token_raises(self):
+        _rejects(
+            notion_lookup_token="",
+            notion_queue_data_source_id="",
+            notion_context_data_source_id="ctx",
+        )
+
+    def test_queue_id_without_token_raises_with_context_id_set(self):
+        _rejects(
+            notion_lookup_token="",
+            notion_queue_data_source_id="ds",
+            notion_context_data_source_id="ctx",
+        )
