@@ -387,6 +387,7 @@ import time  # noqa: E402
 
 _PAGE = "page-kos"
 _EDITED = "2026-10-01T09:00:00.000Z"
+_NEWER = "2026-10-02T09:00:00.000Z"
 
 
 def _upsert(db: Path, **overrides):
@@ -580,6 +581,37 @@ def test_an_unchanged_upsert_moves_the_bookkeeping_forward(db: Path) -> None:
     assert after.notion_edited_at == later
     assert after.synced_at > before.synced_at
     assert after.body_md == before.body_md
+
+
+def test_reactivating_with_an_edition_older_than_the_history_is_stale(
+    db: Path,
+) -> None:
+    """A slow sync that read Notion before an edit, finishing after the page
+    was closed, must not bring the older text back."""
+    from knowledge.user_store import (
+        close_context_pages_except,
+        list_current_context_pages,
+    )
+
+    _upsert(db, body_md="Recall has six lanes.", notion_edited_at=_NEWER)
+    close_context_pages_except(set(), db_path=db)
+    before = [dict(r) for r in _all_rows(db)]
+
+    assert _upsert(db, body_md="Recall has five lanes.") == "stale"
+
+    assert [dict(r) for r in _all_rows(db)] == before
+    assert list_current_context_pages(db_path=db) == []
+
+
+def test_an_unchanged_upsert_refreshes_the_truncated_flag(db: Path) -> None:
+    from knowledge.user_store import list_current_context_pages
+
+    _upsert(db)
+    assert _upsert(db, truncated=True, notion_edited_at=_NEWER) == "unchanged"
+
+    [current] = list_current_context_pages(db_path=db)
+    assert current.truncated is True
+    assert len(_all_rows(db)) == 1
 
 
 def test_context_page_writes_never_trigger_profile_regeneration(
