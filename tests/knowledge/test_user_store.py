@@ -373,3 +373,258 @@ def test_user_store_owns_its_own_db_file():
     assert user_store.DB_PATH == settings.paths.user_model_db
     assert user_store.DB_PATH.name == "user_model.db"
     assert user_store.DB_PATH != session_store.DB_PATH
+
+
+# ── context_pages: versioned user-context pages synced from Notion ───────────
+#
+# Every edition of a page is kept; the agent reads only the current one
+# (valid_to IS NULL). An edition is (name, aliases, body); any word
+# change writes a new version, whitespace-only reflow does not.
+
+import sqlite3  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+_PAGE = "page-kos"
+_EDITED = "2026-10-01T09:00:00.000Z"
+
+
+def _upsert(db: Path, **overrides):
+    from knowledge.user_store import upsert_context_page
+
+    fields = dict(
+        name="Knowledge OS",
+        aliases="kos, knowledge os",
+        body_md="Voice agent plus pipeline.\n\nRecall has five lanes.",
+        truncated=False,
+        notion_edited_at=_EDITED,
+    )
+    fields.update(overrides)
+    page_id = fields.pop("notion_page_id", _PAGE)
+    return upsert_context_page(page_id, db_path=db, **fields)
+
+
+def _all_rows(db: Path, page_id: str = _PAGE) -> list[sqlite3.Row]:
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        return conn.execute(
+            "SELECT * FROM context_pages WHERE notion_page_id = ? ORDER BY id",
+            (page_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+
+def test_first_upsert_creates_the_current_edition(db: Path) -> None:
+    from knowledge.user_store import list_current_context_pages
+
+    assert _upsert(db) == "created"
+
+    [page] = list_current_context_pages(db_path=db)
+    assert page.name == "Knowledge OS"
+    assert page.aliases == "kos, knowledge os"
+    assert "five lanes" in page.body_md
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Voice agent plus pipeline.\n\nRecall has five lanes.",
+        "Voice agent  plus\npipeline.\n\n\nRecall has five   lanes.",
+    ],
+)
+def test_same_words_write_no_new_version(db: Path, body: str) -> None:
+    _upsert(db)
+
+    assert _upsert(db, body_md=body) == "unchanged"
+    assert len(_all_rows(db)) == 1
+
+
+@pytest.mark.parametrize(
+    "reflow", [{"name": "Knowledge  OS"}, {"aliases": "kos,  knowledge\nos"}]
+)
+def test_whitespace_in_name_or_aliases_writes_no_new_version(
+    db: Path, reflow: dict
+) -> None:
+    _upsert(db)
+
+    assert _upsert(db, **reflow) == "unchanged"
+    assert len(_all_rows(db)) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"body_md": "Voice agent plus pipeline.\n\nRecall has six lanes."},
+        {"aliases": "kos, knowledge os, k-os"},
+        {"name": "Knowledge-OS"},
+    ],
+)
+def test_any_word_change_writes_a_new_version_and_keeps_the_old(
+    db: Path, change: dict
+) -> None:
+    from knowledge.user_store import list_current_context_pages
+
+    _upsert(db)
+
+    assert _upsert(db, **change) == "new_version"
+
+    rows = _all_rows(db)
+    assert len(rows) == 2
+    assert rows[0]["valid_to"] is not None
+    assert rows[1]["valid_to"] is None
+    assert rows[0]["name"] == "Knowledge OS"
+    assert rows[0]["aliases"] == "kos, knowledge os"
+    assert rows[0]["body_md"] == "Voice agent plus pipeline.\n\nRecall has five lanes."
+    [current] = list_current_context_pages(db_path=db)
+    for key, value in change.items():
+        assert getattr(current, key) == value
+
+
+def test_concurrent_upserts_of_the_same_edit_write_one_version(db: Path) -> None:
+    # The race is timing-dependent, so it is run on five pages: a missing
+    # write lock loses at least one of them on almost every run.
+    for n in range(5):
+        page = f"page-race-{n}"
+        _upsert(db, notion_page_id=page)
+        results: list[str] = []
+        errors: list[BaseException] = []
+        start = threading.Barrier(4, timeout=10)
+
+        def worker(page: str = page) -> None:
+            start.wait()
+            try:
+                results.append(
+                    _upsert(db, notion_page_id=page, body_md="Recall has six lanes.")
+                )
+            except BaseException as exc:  # noqa: BLE001
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+        assert not any(t.is_alive() for t in threads), page
+
+        assert errors == [], page
+        assert sorted(results) == ["new_version"] + ["unchanged"] * 3, page
+        assert len(_all_rows(db, page)) == 2, page
+
+
+def test_closing_drops_unseen_pages_and_keeps_their_history(db: Path) -> None:
+    from knowledge.user_store import (
+        close_context_pages_except,
+        list_current_context_pages,
+    )
+
+    _upsert(db)
+    _upsert(db, notion_page_id="page-pricing", name="Pricing pipeline", aliases="")
+
+    close_context_pages_except({"page-pricing"}, db_path=db)
+
+    assert [p.name for p in list_current_context_pages(db_path=db)] == [
+        "Pricing pipeline"
+    ]
+    [closed] = _all_rows(db)
+    assert closed["valid_to"] is not None
+
+    assert _upsert(db) == "new_version"
+    assert len(_all_rows(db)) == 2
+    assert {p.name for p in list_current_context_pages(db_path=db)} == {
+        "Knowledge OS",
+        "Pricing pipeline",
+    }
+
+
+def test_an_older_edition_arriving_late_is_stale_and_writes_nothing(
+    db: Path,
+) -> None:
+    from knowledge.user_store import list_current_context_pages
+
+    newer = "2026-10-02T09:00:00.000Z"
+    _upsert(db, body_md="Recall has six lanes.", notion_edited_at=newer)
+    before = [dict(r) for r in _all_rows(db)]
+
+    # A slower sync that read Notion before the edit finishes last.
+    assert _upsert(db, body_md="Recall has five lanes.") == "stale"
+
+    assert [dict(r) for r in _all_rows(db)] == before
+    [current] = list_current_context_pages(db_path=db)
+    assert current.body_md == "Recall has six lanes."
+    assert current.notion_edited_at == newer
+
+
+def test_an_unchanged_upsert_moves_the_bookkeeping_forward(db: Path) -> None:
+    from knowledge.user_store import list_current_context_pages
+
+    _upsert(db)
+    [before] = list_current_context_pages(db_path=db)
+    later = "2026-10-02T09:00:00.000Z"
+    time.sleep(0.01)  # synced_at is wall-clock; make "later" observable
+
+    # Whitespace-only edit: same words, newer Notion timestamp.
+    assert (
+        _upsert(
+            db,
+            body_md="Voice agent plus pipeline.\nRecall has five lanes.",
+            notion_edited_at=later,
+        )
+        == "unchanged"
+    )
+
+    rows = _all_rows(db)
+    assert len(rows) == 1
+    [after] = list_current_context_pages(db_path=db)
+    assert after.notion_edited_at == later
+    assert after.synced_at > before.synced_at
+    assert after.body_md == before.body_md
+
+
+def test_context_page_writes_never_trigger_profile_regeneration(
+    db: Path, monkeypatch
+) -> None:
+    from knowledge import profile_processor
+    from knowledge.user_store import close_context_pages_except
+
+    calls: list = []
+    monkeypatch.setattr(
+        profile_processor, "schedule_regeneration", lambda p=None: calls.append(p)
+    )
+
+    _upsert(db)  # created
+    _upsert(db)  # unchanged
+    _upsert(db, body_md="Recall has six lanes.")  # new_version
+    _upsert(db, notion_edited_at="2026-09-01T09:00:00.000Z")  # stale
+    close_context_pages_except(set(), db_path=db)  # closed
+    _upsert(db)  # re-activated
+
+    assert calls == []
+
+
+def test_every_user_model_table_is_declared_in_the_dbml(tmp_path: Path) -> None:
+    """`poe schema-check` skips a DB file that does not exist, so on CI it
+    compares nothing. Build a fresh user_model.db from the shipped DDL and
+    hold it to docs/schema/user_model.dbml here instead."""
+    import re
+
+    from knowledge.user_store import list_facts
+
+    db = tmp_path / "user_model.db"
+    list_facts(db_path=db)  # first connect applies the DDL
+    conn = sqlite3.connect(db)
+    try:
+        live = {
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+                " AND name NOT LIKE 'sqlite_%'"
+            )
+        }
+    finally:
+        conn.close()
+    dbml = Path(__file__).parents[2] / "docs" / "schema" / "user_model.dbml"
+    declared = set(re.findall(r"^Table\s+(\w+)", dbml.read_text(), re.M))
+
+    assert live - declared == set()
