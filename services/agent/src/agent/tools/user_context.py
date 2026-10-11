@@ -205,12 +205,7 @@ def _page_reply(page: ContextPageRow) -> str:
     if len(head) + len(body) + len(tail) > _MAX_REPLY_CHARS:
         # The omitted count is at most len(body), so its digits bound the marker.
         marker = "\n[page continues: {} more characters not shown]"
-        room = (
-            _MAX_REPLY_CHARS
-            - len(head)
-            - len(tail)
-            - len(marker.format(len(body)))
-        )
+        room = _MAX_REPLY_CHARS - len(head) - len(tail) - len(marker.format(len(body)))
         cut = body.rfind("\n", 0, room + 1)
         body_shown = body[: cut if cut > 0 else room]
         body = body_shown + marker.format(len(body) - len(body_shown))
