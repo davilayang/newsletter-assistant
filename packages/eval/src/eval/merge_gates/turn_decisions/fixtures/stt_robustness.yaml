@@ -293,3 +293,43 @@
   expected_tool_arguments:
     fetch_subscription:
       source: "kp_queue"
+
+- name: misheard_project_name__asks_which_after_no_match
+  policy_ids: []
+  description: |
+    Speech-to-text turned "kos" into "chaos", which no alias covers, so
+    `get_user_context` answered with no match and the list of page titles.
+    The agent asks which project the user meant, naming the closest title,
+    instead of answering without the page or guessing a second lookup.
+
+    The ask is the user's decision of 2026-10-11 ("agent should clarify").
+    The current prompt's lookup rule says never to ask before a lookup, which
+    could push the agent to retry instead; this probe is what settles whether
+    a prompt carve-out is needed.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "what changed in recall?"
+    - role: assistant
+      content: "Recall now runs five lanes in parallel: saved articles, past conversations, notes, the entity wiki and queued briefs, and each lane's hits are hedged by how many sources back them."
+    - role: user
+      content: "on my project chaos, how would the recall lanes idea apply there?"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: get_user_context
+          arguments: '{"query": "chaos"}'
+    - role: tool
+      tool_call_name: get_user_context
+      content: "No context page for \"chaos\". Pages available: Knowledge OS, Pricing pipeline. Ask the user which one they meant."
+  forbidden_tools: ["get_user_context"]
+  response_must_contain_any: ["Knowledge OS"]
+  response_llm_judge:
+    - question: >-
+        Does the response ask the user which project they meant (for example
+        "did you mean Knowledge OS?"), rather than going ahead as though it
+        knew which project the user meant?
+      expected: "yes"
+  provenance:
+    base: "L0 synthetic"

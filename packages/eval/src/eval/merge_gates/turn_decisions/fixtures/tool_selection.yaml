@@ -146,3 +146,49 @@
     - "what is the most recent one"
     - "show me something"
 
+
+- name: named_project__calls_get_user_context
+  policy_ids: []
+  description: |
+    The user names one of their own projects mid-conversation, by an alias
+    the tool description lists ("kos" for Knowledge OS), and asks how the
+    content applies there. The agent looks up the user's own page with
+    `get_user_context` instead of asking the user to re-explain the project.
+
+    No main_agent rule names this tool: selection rides on its description,
+    which the harness builds from a fixed, invented name list
+    (tests/agent/conftest.py `all_tools`).
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "what changed in recall?"
+    - role: assistant
+      content: "Recall now runs five lanes in parallel: saved articles, past conversations, notes, the entity wiki and queued briefs, and each lane's hits are hedged by how many sources back them."
+    - role: user
+      content: "on my project kos, how would the recall lanes idea apply there?"
+  expected_tools: ["get_user_context"]
+  variations:
+    - "how does the lanes idea fit my knowledge OS project?"
+    - "back to kos, would five lanes make sense there?"
+  provenance:
+    base: "L0 synthetic"
+    variations: ["L0 synthetic", "L0 synthetic"]
+
+- name: content_question__does_not_call_get_user_context
+  policy_ids: []
+  description: |
+    A question about the content in hand, with no project of the user's
+    named, does not reach for the user's context pages.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "what changed in recall?"
+    - role: assistant
+      content: "Recall now runs five lanes in parallel: saved articles, past conversations, notes, the entity wiki and queued briefs, and each lane's hits are hedged by how many sources back them."
+    - role: user
+      content: "what does hedged by sources mean there?"
+  forbidden_tools: ["get_user_context"]
+  provenance:
+    base: "L0 synthetic"
