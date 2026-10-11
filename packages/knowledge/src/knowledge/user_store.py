@@ -543,18 +543,28 @@ def upsert_context_page(
 
 
 def close_context_pages_except(
-    seen_notion_ids: set[str] | frozenset[str], *, db_path: Path | None = None
+    seen_notion_ids: set[str] | frozenset[str],
+    *,
+    current_before: str | None = None,
+    db_path: Path | None = None,
 ) -> int:
-    """Close every current page whose id is not in `seen_notion_ids`; return the count."""
+    """Close every current page whose id is not in `seen_notion_ids`; return the count.
+
+    With `current_before` (an ISO timestamp), only rows made current earlier than
+    it are closed, so a page another sync made current meanwhile is spared.
+    """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
         seen = list(seen_notion_ids)
         not_in = (
             f" AND notion_page_id NOT IN ({','.join('?' * len(seen))})" if seen else ""
         )
+        before = " AND valid_from < ?" if current_before else ""
         cur = conn.execute(
-            "UPDATE context_pages SET valid_to = ? WHERE valid_to IS NULL" + not_in,
-            (now, *seen),
+            "UPDATE context_pages SET valid_to = ? WHERE valid_to IS NULL"
+            + not_in
+            + before,
+            (now, *seen, *((current_before,) if current_before else ())),
         )
     return cur.rowcount
 

@@ -660,3 +660,23 @@ def test_every_user_model_table_is_declared_in_the_dbml(tmp_path: Path) -> None:
     declared = set(re.findall(r"^Table\s+(\w+)", dbml.read_text(), re.M))
 
     assert live - declared == set()
+
+
+def test_closing_with_a_cutoff_spares_pages_made_current_after_it(db: Path) -> None:
+    from datetime import datetime, timezone
+
+    from knowledge.user_store import (
+        close_context_pages_except,
+        list_current_context_pages,
+    )
+
+    _upsert(db, notion_page_id="page-a", name="A")
+    _upsert(db, notion_page_id="page-b", name="B")
+    time.sleep(0.01)
+    cutoff = datetime.now(timezone.utc).isoformat()
+    time.sleep(0.01)
+    _upsert(db, notion_page_id="page-c", name="C")
+
+    assert close_context_pages_except(set(), current_before=cutoff, db_path=db) == 2
+
+    assert [p.name for p in list_current_context_pages(db_path=db)] == ["C"]
