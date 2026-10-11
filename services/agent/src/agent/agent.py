@@ -66,6 +66,7 @@ from .tools import (
     start_apply_coaching,
 )
 from .tools._common import pin_resume_target
+from .tools.user_context import get_user_context, start_user_context
 
 _MAIN_AGENT_PROMPT_LABEL = settings.main_agent_prompt_label
 _MAIN_AGENT_PROMPT_SOURCE = get_prompt("main_agent", _MAIN_AGENT_PROMPT_LABEL)
@@ -81,6 +82,7 @@ _ALL_TOOLS = [
     save_brief,
     recall,
     resume_last_piece,
+    get_user_context,
     # TODO: Unregistered for now, added when main prompt enables it
     # update_profile,
     start_apply_coaching,
@@ -210,6 +212,7 @@ class NewsletterAssistant(Agent):
         chat_ctx: ChatContext | None = None,
         *,
         session_id: str | None = None,
+        tools: list | None = None,
     ) -> None:
         instructions = _MAIN_AGENT_PROMPT_SOURCE
         logger.debug(instructions)
@@ -217,7 +220,7 @@ class NewsletterAssistant(Agent):
         super().__init__(
             instructions=instructions,
             chat_ctx=chat_ctx,
-            tools=_ALL_TOOLS,  # type: ignore[arg-type]
+            tools=tools if tools is not None else _ALL_TOOLS,  # type: ignore[arg-type]
             allow_interruptions=True,
         )
         self._session_id = session_id
@@ -489,6 +492,8 @@ async def session(ctx: JobContext):
     # continues. First turn may inject a stale Profile Card; subsequent
     # turns pick up the fresh one.
     _schedule_regen_if_stale()
+    # Sync the user's Notion context pages in the background; the tool waits briefly for it.
+    user_context_tool = start_user_context()
 
     if not is_rejoin:
         session_store.create_session(
@@ -788,7 +793,13 @@ async def session(ctx: JobContext):
 
     await agent_session.start(
         room=ctx.room,
-        agent=NewsletterAssistant(chat_ctx=chat_ctx, session_id=session_id),
+        agent=NewsletterAssistant(
+            chat_ctx=chat_ctx,
+            session_id=session_id,
+            tools=[
+                user_context_tool if t is get_user_context else t for t in _ALL_TOOLS
+            ],
+        ),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),
             text_input=room_io.TextInputOptions(

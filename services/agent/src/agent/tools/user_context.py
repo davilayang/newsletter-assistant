@@ -287,3 +287,13 @@ def build_get_user_context_tool(
     return function_tool(
         get_user_context, name="get_user_context", description=tool_description(pages)
     )
+
+
+def start_user_context(*, db_path: Path | None = None) -> FunctionTool:
+    if not _configured():
+        return build_get_user_context_tool(db_path=db_path)
+    pending = asyncio.get_running_loop().run_in_executor(
+        None, lambda: sync_user_context(db_path=db_path)
+    )
+    pending.add_done_callback(lambda f: f.exception())
+    return build_get_user_context_tool(db_path=db_path, pending_sync=pending)

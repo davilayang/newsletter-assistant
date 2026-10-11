@@ -16,9 +16,12 @@ from agent.tools import (
     save_brief,
     save_note,
     start_apply_coaching,
+    user_context,
 )
 from core.config import settings as _settings
 from core.prompts import get_prompt
+from knowledge.user_store import ContextPageRow
+from livekit.agents import function_tool
 
 
 def _prompt_labels_under_test() -> list[str]:
@@ -58,6 +61,20 @@ def system_prompt(request) -> str:
     return get_prompt("main_agent", request.param)
 
 
+def _invented_user_context_tool():
+    """Describe the tool from invented pages so probes never read the live Notion database."""
+
+    def page(name: str, aliases: str) -> ContextPageRow:
+        return ContextPageRow("id", name, aliases, "", False, "", "", "")
+
+    pages = [page("Knowledge OS", "kos, knowledge os"), page("Pricing pipeline", "")]
+    return function_tool(
+        user_context.get_user_context._func,
+        name="get_user_context",
+        description=user_context.tool_description(pages),
+    )
+
+
 @pytest.fixture
 def all_tools() -> list:
     """All agent tools (no Gmail mock needed — `agent.tools` doesn't call
@@ -77,6 +94,7 @@ def all_tools() -> list:
         recall,
         resume_last_piece,
         start_apply_coaching,
+        _invented_user_context_tool(),
     ]
 
 
