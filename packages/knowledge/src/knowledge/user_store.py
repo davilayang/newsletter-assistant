@@ -97,7 +97,7 @@ def _connect(
 ) -> Generator[sqlite3.Connection, None, None]:
     """Wrap `_db._connect` with per-DB-file user-store DDL initialisation.
 
-    Tables managed here cover user-level data (facts/facts_history/profile_attrs)
+    Tables managed here cover user-level data (facts/facts_history/profile_attrs/context_pages)
     in their own `data/user_model.db` (moved out of sessions.db in the Phase 2
     migration — `scripts/migrate_user_model.py` copies existing rows). DDL runs
     lazily the first time this is called against a given path.
@@ -485,6 +485,8 @@ def upsert_context_page(
     """Record a page edition: "created" | "new_version" | "unchanged" | "stale".
 
     Editions compare by words (whitespace runs collapsed). Never fires profile regen.
+    "stale" means older than the newest edit of any row of the page; notion_edited_at
+    is Notion's last_edited_time string, so strings compare as times.
     """
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
@@ -494,18 +496,22 @@ def upsert_context_page(
             "WHERE notion_page_id = ? AND valid_to IS NULL",
             (notion_page_id,),
         ).fetchone()
+        newest = conn.execute(
+            "SELECT MAX(notion_edited_at) FROM context_pages WHERE notion_page_id = ?",
+            (notion_page_id,),
+        ).fetchone()[0]
+        if newest is not None and notion_edited_at < newest:
+            return "stale"
         if cur is not None:
-            if notion_edited_at < cur["notion_edited_at"]:
-                return "stale"
             if (
                 _words(name) == _words(cur["name"])
                 and _words(aliases) == _words(cur["aliases"])
                 and _words(body_md) == _words(cur["body_md"])
             ):
                 conn.execute(
-                    "UPDATE context_pages SET notion_edited_at = ?, synced_at = ? "
-                    "WHERE id = ?",
-                    (notion_edited_at, now, cur["id"]),
+                    "UPDATE context_pages SET notion_edited_at = ?, synced_at = ?, "
+                    "truncated = ? WHERE id = ?",
+                    (notion_edited_at, now, int(truncated), cur["id"]),
                 )
                 return "unchanged"
             conn.execute(
@@ -542,15 +548,15 @@ def close_context_pages_except(
     """Close every current page whose id is not in `seen_notion_ids`; return the count."""
     now = datetime.now(tz=timezone.utc).isoformat()
     with _connect(db_path) as conn:
-        rows = conn.execute(
-            "SELECT id, notion_page_id FROM context_pages WHERE valid_to IS NULL"
-        ).fetchall()
-        gone = [r["id"] for r in rows if r["notion_page_id"] not in seen_notion_ids]
-        conn.executemany(
-            "UPDATE context_pages SET valid_to = ? WHERE id = ?",
-            [(now, i) for i in gone],
+        seen = list(seen_notion_ids)
+        not_in = (
+            f" AND notion_page_id NOT IN ({','.join('?' * len(seen))})" if seen else ""
         )
-    return len(gone)
+        cur = conn.execute(
+            "UPDATE context_pages SET valid_to = ? WHERE valid_to IS NULL" + not_in,
+            (now, *seen),
+        )
+    return cur.rowcount
 
 
 def list_current_context_pages(*, db_path: Path | None = None) -> list[ContextPageRow]:

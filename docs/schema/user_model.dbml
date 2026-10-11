@@ -107,7 +107,9 @@ Table context_pages {
     knowledge/schema/user_model.sql (context_pages): user-written context pages synced from Notion.
     One row per edition: user_store.upsert_context_page closes the current row
     (valid_to) and inserts a new one when the words of name, aliases or body_md
-    change; rows are never deleted or edited. user_store.close_context_pages_except
+    change; rows are never deleted and edition columns (name, aliases,
+    body_md) never change, while valid_to and the bookkeeping columns
+    (notion_edited_at, synced_at, truncated) are updated. user_store.close_context_pages_except
     closes pages that left Notion. Partial unique index uq_context_pages_current
     enforces "one current row per notion_page_id".
   '''
