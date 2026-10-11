@@ -286,3 +286,10 @@ def test_long_aliases_hit_the_char_cap_before_the_name_cap(db) -> None:
     entries = listed.split("; ")
     assert entries[0] == f"Project 4 ({long_aliases})"  # newest first
     assert all(e.endswith(f"({long_aliases})") for e in entries)  # whole entries
+
+
+async def test_a_partial_match_needs_whole_words(db) -> None:
+    _page(db, "p1", "Knowledge OS", "kos", KOS_BODY)
+    assert "No context page" in await _ask("Kostco")
+    assert KOS_BODY in await _ask("my kos project")
+    assert KOS_BODY in await _ask("knowledge")

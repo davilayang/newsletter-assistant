@@ -172,6 +172,23 @@ def _keys(page: ContextPageRow) -> list[str]:
     return [k for k in (_norm(page.name), *map(_norm, page.aliases.split(","))) if k]
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+
+def _contains(words: list[str], part: list[str]) -> bool:
+    n = len(part)
+    return bool(n) and any(words[i : i + n] == part for i in range(len(words) - n + 1))
+
+
+def _partial(page: ContextPageRow, query_words: list[str]) -> bool:
+    for key in (page.name, *page.aliases.split(",")):
+        key_words = _words(key)
+        if _contains(query_words, key_words) or _contains(key_words, query_words):
+            return True
+    return False
+
+
 def _page_reply(page: ContextPageRow) -> str:
     head = (
         f"Background the user wrote about {page.name} "
@@ -208,9 +225,8 @@ def _answer(pages: list[ContextPageRow], query: str | None) -> str:
     q = _norm(query)
     hits = [p for p in pages if q in _keys(p)]
     if not hits:
-        hits = (
-            [p for p in pages if any(k in q or q in k for k in _keys(p))] if q else []
-        )
+        query_words = _words(query)
+        hits = [p for p in pages if _partial(p, query_words)]
     if len(hits) == 1:
         return _page_reply(hits[0])
     if hits:
