@@ -14,7 +14,8 @@ The runner performs three classes of assertion:
    evaluated by the judge declared for the ``merge_gates`` role in
    config/models.yaml).
 
-All three are opt-in per probe via YAML keys.
+``any_of`` holds two or more such assertion sets; the probe passes when one
+holds. All are opt-in per probe via YAML keys.
 """
 
 import json
@@ -30,7 +31,7 @@ from eval.merge_gates.turn_decisions.helpers import (
     resolve_probe_model_key,
     run_turn_decisions,
 )
-from eval.merge_gates.turn_decisions.loader import Probe, Turn
+from eval.merge_gates.turn_decisions.loader import _OUTCOME_FIELDS, Probe, Turn
 
 
 def assert_no_forbidden_tools(tool_calls: list, probe: Probe) -> None:
@@ -124,6 +125,28 @@ def assert_expected_tool_arguments(tool_calls: list, probe: Probe) -> None:
                 assert got[key] == want, (
                     f"probe {probe.name!r}: {tool}.{key} is {got[key]!r}, "
                     f"expected {want!r}"
+                )
+
+
+def assert_tool_argument_one_of(tool_calls: list, probe: Probe) -> None:
+    """Assert each named argument, on every call to its tool, is one of the
+    listed values, ignoring case."""
+    for tool, keys in probe.tool_argument_one_of.items():
+        calls = [tc for tc in tool_calls if tc.name == tool]
+        assert calls, (
+            f"probe {probe.name!r} expects arguments on {tool!r}, but it was "
+            f"never called; called: {[tc.name for tc in tool_calls]}"
+        )
+        for tc in calls:
+            try:
+                got = json.loads(tc.arguments) if tc.arguments else {}
+            except json.JSONDecodeError:
+                got = {}
+            for key, allowed in keys.items():
+                value = str(got.get(key, ""))
+                assert fold_for_match(value) in {fold_for_match(a) for a in allowed}, (
+                    f"probe {probe.name!r}: {tool}.{key} is {value!r}, "
+                    f"expected one of {allowed!r}"
                 )
 
 
@@ -356,8 +379,28 @@ async def _run_turn_decisions_single(
         chain_key=resolve_probe_model_key(),
     )
 
+    if not probe.any_of:
+        await _assert_outcome(probe, response)
+        return
+    failures = []
+    for i, outcome in enumerate(probe.any_of, 1):
+        as_probe = probe.model_copy(
+            update={f: getattr(outcome, f) for f in _OUTCOME_FIELDS}
+        )
+        try:
+            await _assert_outcome(as_probe, response)
+            return
+        except AssertionError as exc:
+            failures.append(f"outcome {i}: {exc}")
+    raise AssertionError(
+        f"probe {probe.name!r} matched none of its outcomes:\n" + "\n".join(failures)
+    )
+
+
+async def _assert_outcome(probe: Probe, response) -> None:
     assert_no_forbidden_tools(response.tool_calls, probe)
     assert_expected_tool_arguments(response.tool_calls, probe)
+    assert_tool_argument_one_of(response.tool_calls, probe)
 
     if not probe.expected_tools:
         # `forbidden_tools` means the probe constrains WHICH tool must not be
