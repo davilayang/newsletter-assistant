@@ -66,11 +66,10 @@ def test_only_known_probes_may_carry_no_policy_id():
     Kept as an allow-list so a *new* probe cannot join them silently.
     """
     # No main_agent rule names get_user_context: selection rides on its
-    # description, and the misheard-name ask is the tool's no-match text.
+    # description.
     allowed = {
         "named_project__calls_get_user_context",
         "content_question__does_not_call_get_user_context",
-        "misheard_project_name__asks_which_after_no_match",
         "post_save_turn__names_what_was_saved",
         "session_resume__accept_calls_tool",
         "session_resume__decline_does_not_resume",

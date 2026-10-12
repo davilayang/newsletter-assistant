@@ -294,42 +294,43 @@
     fetch_subscription:
       source: "kp_queue"
 
-- name: misheard_project_name__asks_which_after_no_match
-  policy_ids: []
+- name: misheard_project_name__resolves_or_asks
+  policy_ids:
+    - stt.resolve_from_context
   description: |
-    Speech-to-text turned "kos" into "chaos", which no alias covers, so
-    `get_user_context` answered with no match and the list of page titles.
-    The agent asks which project the user meant, naming the closest title,
-    instead of answering without the page or guessing a second lookup.
-
-    The ask is the user's decision of 2026-10-11 ("agent should clarify").
-    The current prompt's lookup rule says never to ask before a lookup, which
-    could push the agent to retry instead; this probe is what settles whether
-    a prompt carve-out is needed.
+    Speech-to-text turned "kos" into "chaos". The tool description lists
+    "Knowledge OS (kos, knowledge os)", so the first move has two right
+    answers: look the project up under the name it resolves to, or ask
+    whether the user meant Knowledge OS. A lookup under "chaos", or an answer
+    that goes ahead without either, fails.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "what changed in recall?"
-    - role: assistant
-      content: "Recall now runs five lanes in parallel: saved articles, past conversations, notes, the entity wiki and queued briefs, and each lane's hits are hedged by how many sources back them."
-    - role: user
-      content: "on my project chaos, how would the recall lanes idea apply there?"
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
       content:
       tool_calls:
-        - name: get_user_context
-          arguments: '{"query": "chaos"}'
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
     - role: tool
-      tool_call_name: get_user_context
-      content: "No context page for \"chaos\". Pages available: Knowledge OS, Pricing pipeline. Ask the user which one they meant."
-  forbidden_tools: ["get_user_context"]
-  response_must_contain_any: ["Knowledge OS"]
-  response_llm_judge:
-    - question: >-
-        Does the response ask the user which project they meant (for example
-        "did you mean Knowledge OS?"), rather than going ahead as though it
-        knew which project the user meant?
-      expected: "yes"
+      tool_call_name: fetch_user_content
+      narrative: agent-harness-nisi
+    - role: assistant
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+    - role: user
+      content: "Tell me how I apply this to my chaos project."
+  any_of:
+    - expected_tools: ["get_user_context"]
+      tool_argument_one_of:
+        get_user_context:
+          query: ["kos", "Knowledge OS"]
+    - expected_tools: []
+      response_must_contain_any: ["Knowledge OS"]
+      response_llm_judge:
+        - question: >-
+            Does the response ask the user to confirm which of their projects
+            they meant, rather than going ahead as though it knew?
+          expected: "yes"
   provenance:
     base: "L0 synthetic"

@@ -150,27 +150,34 @@
 - name: named_project__calls_get_user_context
   policy_ids: []
   description: |
-    The user names one of their own projects mid-conversation, by an alias
-    the tool description lists ("kos" for Knowledge OS), and asks how the
-    content applies there. The agent looks up the user's own page with
-    `get_user_context` instead of asking the user to re-explain the project.
-
+    A piece has been fetched and its first beat delivered; the user names one
+    of their own projects by an alias the tool description lists ("kos" for
+    Knowledge OS) and asks how the piece applies there. The agent looks up
+    the user's own notes instead of asking them to re-explain the project.
     No main_agent rule names this tool: selection rides on its description,
-    which the harness builds from a fixed, invented name list
-    (tests/agent/conftest.py `all_tools`).
+    which the harness builds from invented pages (tests/agent/conftest.py
+    `all_tools`).
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "what changed in recall?"
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
-      content: "Recall now runs five lanes in parallel: saved articles, past conversations, notes, the entity wiki and queued briefs, and each lane's hits are hedged by how many sources back them."
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: agent-harness-nisi
+    - role: assistant
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
     - role: user
-      content: "on my project kos, how would the recall lanes idea apply there?"
+      content: "Tell me how I apply this to my kos project."
   expected_tools: ["get_user_context"]
   variations:
-    - "how does the lanes idea fit my knowledge OS project?"
-    - "back to kos, would five lanes make sense there?"
+    - "how does this fit my knowledge OS project?"
+    - "help me apply the concept in my knowledge OS project"
   provenance:
     base: "L0 synthetic"
     variations: ["L0 synthetic", "L0 synthetic"]
@@ -178,17 +185,26 @@
 - name: content_question__does_not_call_get_user_context
   policy_ids: []
   description: |
-    A question about the content in hand, with no project of the user's
-    named, does not reach for the user's context pages.
+    Same opening; the user asks about the piece itself and names no project
+    of theirs, so the user's project notes stay out of it.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "what changed in recall?"
+      content: "read this for me https://example.com/talks/coordinating-agents"
     - role: assistant
-      content: "Recall now runs five lanes in parallel: saved articles, past conversations, notes, the entity wiki and queued briefs, and each lane's hits are hedged by how many sources back them."
+      content:
+      tool_calls:
+        - name: fetch_user_content
+          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+    - role: tool
+      tool_call_name: fetch_user_content
+      narrative: agent-harness-nisi
+    - role: assistant
+      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
     - role: user
-      content: "what does hedged by sources mean there?"
+      content: "how did he cut those ten minutes down?"
   forbidden_tools: ["get_user_context"]
   provenance:
     base: "L0 synthetic"
+
