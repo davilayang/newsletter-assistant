@@ -6,14 +6,10 @@ import pytest
 from core.config import Settings
 from pydantic import ValidationError
 
-# These tests build Settings on top of the developer's .env, whose values are
-# live API keys. pytest prints a Settings repr, or a ValidationError's
-# input_value, whenever an assertion or an unexpected raise touches one, so:
-# every test first checks the field names on the class, builds Settings only
-# through `_boot` (a failure reports the validator message alone) or
-# `_rejects` (the expected error stays inside pytest.raises), and asserts on
-# plain values, never on a Settings instance. Not covered: the module-level
-# `settings` that `core.config` builds at import.
+# Settings loads the developer's .env (live API keys), and pytest prints a
+# Settings repr or a ValidationError input_value on failure. So build Settings
+# only via `_boot` / `_rejects` and assert on plain values. Not covered: the
+# module-level `settings` built at import.
 _FIELDS = ("notion_lookup_token",)
 
 

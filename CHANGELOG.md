@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.57.0] — 2026-10-12
+
 ### Changed
 
-- **NA reads Notion with its own integration token.** `NOTION_INTEGRATION_TOKEN` (kp's token, shared for simplicity) is replaced by `NOTION_LOOKUP_TOKEN`, the token of a dedicated integration that can only read and update the databases shared with it. `NOTION_QUEUE_DB_ID` is removed: no Notion call read it, only the boot check. The `kp_queue` source now needs `NOTION_LOOKUP_TOKEN` and `NOTION_QUEUE_DATA_SOURCE_ID` together. **Deploy:** set `NOTION_LOOKUP_TOKEN` in the VM `.env` before deploying; with only the queue id set, the agent refuses to boot. (`packages/core/src/core/config.py`, `services/agent/src/agent/subscriptions/from_kp_queue.py`)
+- **NA reads Notion with its own read/update-only integration token.** `NOTION_LOOKUP_TOKEN` replaces kp's shared `NOTION_INTEGRATION_TOKEN`, and the unused `NOTION_QUEUE_DB_ID` is removed; the `kp_queue` source now needs `NOTION_LOOKUP_TOKEN` and `NOTION_QUEUE_DATA_SOURCE_ID` together. **Deploy:** set `NOTION_LOOKUP_TOKEN` in the VM `.env` before deploying, else the agent refuses to boot. (`packages/core/src/core/config.py`, `services/agent/src/agent/subscriptions/from_kp_queue.py`)
 
 ---
 
