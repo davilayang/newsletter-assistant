@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 KOS_BODY = "Voice agent plus pipeline. Recall has five lanes."
+LIST = "The user's most recently edited projects, as name (aliases), separated by ';': "
 
 
 @pytest.fixture
@@ -206,29 +207,20 @@ async def test_not_configured_says_so(db, monkeypatch) -> None:
 
 def test_the_description_names_each_page_with_its_aliases_and_no_body(db) -> None:
     _page(db, "p1", "Knowledge OS", "kos, knowledge os", KOS_BODY)
-    _page(db, "p2", "Pricing pipeline")
+    _page(db, "p2", "Pricing pipeline", edited="2026-09-01T09:00:00.000Z")
 
     description = _description()
 
     assert "Knowledge OS (kos, knowledge os)" in description
     assert "Pricing pipeline" in description
     assert "five lanes" not in description
-    assert "If the user asks what you know about them, say what the pages hold." in (
-        " ".join(description.split())
+    assert description.endswith(
+        f"{LIST}Knowledge OS (kos, knowledge os); Pricing pipeline."
     )
-
-
-def test_the_description_routes_sources_and_the_piece_in_hand_elsewhere(db) -> None:
-    """Same boundary `recall` draws: a page name that sounds like a source must
-    not pull a subscription request away from fetch_subscription."""
-    _page(db, "p1", "Knowledge OS", "kos")
-
-    description = " ".join(_description().split())
-
     assert (
-        "Do NOT call for a subscription or source name, use fetch_subscription for "
-        "those, or for the piece currently in hand, which is ask_about_content."
-    ) in description
+        "If the user asks what you know about their projects, say what the notes hold."
+        in (" ".join(description.split()))
+    )
 
 
 def test_a_closed_page_leaves_the_description(db) -> None:
@@ -245,7 +237,7 @@ def test_with_no_pages_the_description_is_the_static_text(db) -> None:
     from agent.tools import user_context
 
     assert _description() == user_context.get_user_context.info.description
-    assert "Pages exist for" not in _description()
+    assert "most recently edited projects" not in _description()
 
 
 def test_not_configured_the_description_is_the_static_text(db, monkeypatch) -> None:
@@ -270,13 +262,13 @@ def test_the_name_list_is_capped_at_ten_newest_and_four_hundred_chars(db) -> Non
         )
 
     description = _description()
-    names = description[description.index("Pages exist for:") :]
+    names = description[description.index(LIST) :]
 
     assert "Project 29" in names and "Project 20" in names
     assert "Project 19" not in names
     listed = names.split("; and ")[0]
-    assert len(listed) <= 400 + len("Pages exist for: ")
-    assert "and 20 more; call with no query to list them all" in names
+    assert len(listed) <= 400 + len(LIST)
+    assert "and 20 more; call with an empty query to list them all" in names
 
 
 def test_long_aliases_hit_the_char_cap_before_the_name_cap(db) -> None:
@@ -291,10 +283,10 @@ def test_long_aliases_hit_the_char_cap_before_the_name_cap(db) -> None:
         )
 
     names = _description()
-    names = names[names.index("Pages exist for:") :]
+    names = names[names.index(LIST) :]
 
-    assert "more; call with no query to list them all" in names
-    listed = names.split("; and ")[0].removeprefix("Pages exist for: ")
+    assert "more; call with an empty query to list them all" in names
+    listed = names.split("; and ")[0].removeprefix(LIST)
     assert len(listed) <= 400
     entries = listed.split("; ")
     assert entries[0] == f"Project 4 ({long_aliases})"  # newest first
@@ -316,7 +308,7 @@ def test_a_first_entry_over_the_cap_lists_no_names(db) -> None:
     description = _description()
 
     assert description.endswith(
-        "Pages exist for: 1 pages; call with no query to list them all."
+        "The user has 1 project(s); call with an empty query to list them."
     )
     assert "Only project" not in description
 
