@@ -85,12 +85,12 @@ class NotionQueueClient:
     @property
     def is_configured(self) -> bool:
         # All-or-nothing — partial config is rejected by Settings.
-        return bool(settings.notion_integration_token)
+        return bool(settings.notion_lookup_token)
 
     @property
     def client(self) -> NotionClient:
         if self._client is None:
-            self._client = NotionClient(auth=settings.notion_integration_token)
+            self._client = NotionClient(auth=settings.notion_lookup_token)
         return self._client
 
     def list_ready(self, *, page_size: int) -> list[dict[str, Any]]:
@@ -224,9 +224,9 @@ async def fetch_kp_queue_subscription(
     loop = asyncio.get_event_loop()
     if not _notion_queue.is_configured:
         return (
-            "kp_queue is not configured — set NOTION_INTEGRATION_TOKEN, "
-            "NOTION_QUEUE_DB_ID, and NOTION_QUEUE_DATA_SOURCE_ID in the "
-            "environment to enable this source."
+            "kp_queue is not configured: set NOTION_LOOKUP_TOKEN and "
+            "NOTION_QUEUE_DATA_SOURCE_ID in the environment to enable this "
+            "source."
         )
 
     # Pull enough rows to cover the requested page plus topic-filter headroom.

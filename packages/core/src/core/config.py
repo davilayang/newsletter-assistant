@@ -186,25 +186,21 @@ class Settings(BaseSettings):
     neo4j_user: str = ""
     neo4j_password: str = ""
 
-    notion_integration_token: str = Field(
+    notion_lookup_token: str = Field(
         default="",
         description=(
-            "kp_queue source: Notion integration token. Reuses kp's value "
-            "so both repos share one integration. Required together with "
-            "notion_queue_db_id and notion_queue_data_source_id — partial "
-            "config is rejected at boot by _validate_notion_config."
+            "kp_queue source: token of NA's own Notion integration (\"NA Agent "
+            "Lookup\"), separate from kp's. Required together with "
+            "notion_queue_data_source_id; partial config is rejected at boot "
+            "by _validate_notion_config."
         ),
-    )
-    notion_queue_db_id: str = Field(
-        default="",
-        description="kp_queue source: Notion Queue database id. See notion_integration_token.",
     )
     notion_queue_data_source_id: str = Field(
         default="",
         description=(
             "kp_queue source: Notion Queue data-source id (Notion 2025 API "
             "scopes queries to a data source under a database). See "
-            "notion_integration_token."
+            "notion_lookup_token."
         ),
     )
 
@@ -282,25 +278,20 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_notion_config(self) -> Self:
-        """Fail fast if the three Notion env vars are partially set.
+        """Fail fast if the two Notion env vars are partially set.
 
-        All three together → kp_queue source is fully wired.
-        All three empty → kp_queue source disables gracefully.
-        Anything in between is a misconfig that would surface as a 401 /
+        Both together → kp_queue source is fully wired.
+        Both empty → kp_queue source disables gracefully.
+        One without the other is a misconfig that would surface as a 401 /
         404 at first listing instead of at boot; raise here so the env
         gets fixed before the agent starts taking voice traffic.
         """
-        notion_vars = (
-            self.notion_integration_token,
-            self.notion_queue_db_id,
-            self.notion_queue_data_source_id,
-        )
+        notion_vars = (self.notion_lookup_token, self.notion_queue_data_source_id)
         if any(notion_vars) and not all(notion_vars):
             raise ValueError(
-                "Notion env partially configured — set ALL of "
-                "NOTION_INTEGRATION_TOKEN / NOTION_QUEUE_DB_ID / "
-                "NOTION_QUEUE_DATA_SOURCE_ID, or unset all three to "
-                "disable the kp_queue source."
+                "Notion env partially configured: set both "
+                "NOTION_LOOKUP_TOKEN and NOTION_QUEUE_DATA_SOURCE_ID, or unset "
+                "both to disable the kp_queue source."
             )
         return self
 
