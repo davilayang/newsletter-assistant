@@ -218,6 +218,19 @@ def test_the_description_names_each_page_with_its_aliases_and_no_body(db) -> Non
     )
 
 
+def test_the_description_routes_sources_and_the_piece_in_hand_elsewhere(db) -> None:
+    """Same boundary `recall` draws: a page name that sounds like a source must
+    not pull a subscription request away from fetch_subscription."""
+    _page(db, "p1", "Knowledge OS", "kos")
+
+    description = " ".join(_description().split())
+
+    assert (
+        "Do NOT call for a subscription or source name, use fetch_subscription for "
+        "those, or for the piece currently in hand, which is ask_about_content."
+    ) in description
+
+
 def test_a_closed_page_leaves_the_description(db) -> None:
     from knowledge.user_store import close_context_pages_except
 
