@@ -192,6 +192,9 @@ Probes drive the agent's own LLM object, built from `config/models.yaml`
 by `agent.model_factory` — so the model, API surface (Chat Completions or
 Responses), reasoning effort and kwargs are production's. A backend that
 moves surface moves the probes with it; nothing here needs editing.
+The one deliberate difference is a requested reasoning summary, which each
+turn prints as `reasoning (N tokens): <summary>` and records as a `reasoning`
+span in Langfuse.
 
 `PROBE_MODEL_KEY` picks **which** backend in `config/models.yaml` answers —
 `primary` by default. A key that file doesn't declare raises rather than

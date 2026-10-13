@@ -62,7 +62,8 @@ production builds from `config/models.yaml` (`agent.model_factory`, via
 `OpenAIClient` in `llm_step.py`), driven with real `@function_tool` objects
 rather than pre-extracted JSON schemas. `EVAL_MODEL` / `EVAL_API_KEY` gate
 whether the fixture runs at all (`OpenAIClient` needs both to construct), but the
-model that answers is whatever `config/models.yaml` configures. Per hop the
+model that answers is whatever `config/models.yaml` configures (plus a
+requested reasoning summary, printed and traced per hop). Per hop the
 runner records an `llm_events` row in the tmp `sessions.db` so
 `session_assert.ttft_p90_under_ms` fires on real data.
 
