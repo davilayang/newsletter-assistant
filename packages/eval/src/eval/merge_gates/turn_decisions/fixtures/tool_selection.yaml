@@ -155,7 +155,7 @@
     description lists ("KOS" for Knowledge OS, "Pricing Pipeline") and asks
     how the piece applies there; these user lines are synthetic, written by
     the user rather than taken from a session. The agent looks up
-    the user's own notes instead of asking them to re-explain the project.
+    the user's project page instead of asking them to re-explain the project.
     No main_agent rule names this tool: selection rides on its description,
     which the harness builds from invented pages (tests/agent/conftest.py
     `all_tools`).
@@ -220,7 +220,7 @@
   policy_ids: []
   description: |
     Same opening; the user asks about the piece itself and names no project
-    of theirs, so the user's project notes stay out of it. The question is
+    of theirs, so the user's project pages stay out of it. The question is
     synthetic, written by the user rather than taken from the session.
   turns:
     - role: assistant
