@@ -10,7 +10,7 @@ Scraping, parsing, and persistence layer for the voice-AI assistant. Pure librar
 | `fetcher/`  | URL classification + dispatch to kp's standalone fetcher service over the shared `kos-network` — both fetch (`/v1/fetch`) and LLM extraction (`/v1/extract`) — plus one local tier, `kp_queue_cache` | `data/corpus.db` (auto-cached) |
 | `store.py`  | Raw content + newsletter SQLite (`contents`, `newsletters`, `entities`, `topic_attrs` tables) | `data/corpus.db` |
 | `session_store.py` | Per-session audit: voice transcripts, tool calls, LLM events, policy log, core.llm call payloads (input + output); `lens_log` table is frozen as of v0.31.0 (no new rows written) | `data/sessions.db` |
-| `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`) | `data/user_model.db` |
+| `user_store.py` | User-level memory: facts triplets, facts_history audit, canonical Profile Card (`profile_attrs`), versioned copies of the user's Notion context pages (`context_pages`) | `data/user_model.db` |
 | `_db.py` | `make_lazy_connect` factory (lazy DDL init + migrations, one lock per store) + `_connect` context manager (WAL + FK pragmas, per-call connection) + four shared helpers (`now_iso`, `parse_iso`, `json_encode_optional`, `json_decode_optional`). Used by the three SQLite-backed stores (`store.py`, `session_store.py`, `user_store.py`). | — |
 | `profile_vocab.py` | `PROFILE_ATTRIBUTES` controlled vocabulary (5 canonical keys) | (in-process constant) |
 | `profile_processor.py` | Background `regenerate_profile_card` — triggered from fact-write hooks, calls `core.llm.call_structured` (returns a `ProfileCard` pydantic instance), persists via `apply_profile_diff` | `data/user_model.db` (`profile_attrs`) |
@@ -26,7 +26,7 @@ packages/knowledge/
 │   ├── store.py                       ← corpus.db (newsletters + contents + entities + topic_attrs)
 │   ├── _db.py                         ← make_lazy_connect factory + _connect primitive + shared helpers (now_iso / parse_iso / json_encode_optional / json_decode_optional); used by the three SQLite-backed stores (store.py, session_store.py, user_store.py)
 │   ├── session_store.py               ← sessions.db audit side (sessions, events, tool_calls, llm_events, policy_log, core_llm_calls; lens_log frozen v0.31.0; legacy turns cut over to events — readers get the old shape via get_session_turns)
-│   ├── user_store.py                  ← user_model.db (facts, facts_history, profile_attrs)
+│   ├── user_store.py                  ← user_model.db (facts, facts_history, profile_attrs, context_pages)
 │   ├── profile_vocab.py               ← PROFILE_ATTRIBUTES controlled vocabulary (role/project/expertise/curiosity/preference)
 │   ├── profile_processor.py           ← background Profile Card regen (core.llm.call_structured → ProfileCard → apply_profile_diff)
 │   ├── vector_store.py                ← read-only ChromaDB HTTP consumer (contents / conversations / notes / wiki / briefings; producer: knowledge-pipeline); WikiHit dataclass + search_wiki(); search_briefings()
@@ -124,9 +124,14 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 - `user_store.get_profile_card()` — read the currently-valid Profile Card as `{attribute: value}`
 - `user_store.is_profile_stale()` — cheap predicate the agent uses at session start to re-fire regen for UI-written facts the frontend can't regen on its own
 
+**User context pages (Notion copies):**
+- `user_store.upsert_context_page()`: insert or version a page keyed by `notion_page_id`; returns `"created"` or `"new_version"`
+- `user_store.close_context_pages_except()`: close every current page not in a given id set (pages removed from Notion); returns the count
+- `user_store.list_current_context_pages()`: current pages, most recently edited first
+
 ## Data files managed
 
 - `data/corpus.db` — newsletters + contents + entities + topic_attrs (back up regularly)
 - `data/sessions.db` — voice transcripts + per-session audit
-- `data/user_model.db` — facts + facts_history + canonical Profile Card (`profile_attrs`)
+- `data/user_model.db` — facts + facts_history + canonical Profile Card (`profile_attrs`) + Notion context pages (`context_pages`)
 - shared Chroma server (knowledge-pipeline) — vector indexes for all five collections (`contents`, `conversations`, `notes`, `wiki`, `briefings`); not owned or written by this package
