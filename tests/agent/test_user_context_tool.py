@@ -130,9 +130,9 @@ async def test_no_match_names_the_query_lists_titles_and_says_to_ask(db) -> None
     _page(db, "p1", "Knowledge OS", "kos")
     _page(db, "p2", "Pricing pipeline")
 
-    out = await _ask("chaos")
+    out = await _ask("knowledge or rest")
 
-    assert '"chaos"' in out
+    assert '"knowledge or rest"' in out
     assert "Knowledge OS" in out and "Pricing pipeline" in out
     assert "Body of" not in out
     assert "Ask the user which one they meant" in out
