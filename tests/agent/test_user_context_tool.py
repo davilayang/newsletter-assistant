@@ -218,9 +218,23 @@ def test_the_description_names_each_page_with_its_aliases_and_no_body(db) -> Non
         f"{LIST}Knowledge OS (kos, knowledge os); Pricing pipeline."
     )
     assert (
-        "If the user asks what you know about their projects, say what the notes hold."
+        "If the user asks what you know about their projects, say what the project pages hold."
         in (" ".join(description.split()))
     )
+
+
+def test_the_description_says_project_page_never_note(db) -> None:
+    """save_note and save_brief own the word "note"; reusing it for the user's
+    Notion pages made "save that as a note" read as ambiguous (8 of 10 runs asked
+    "a note, or a brief?" against 1 of 10 without this tool)."""
+    import re
+
+    _page(db, "p1", "Knowledge OS", "kos")
+
+    description = _description()
+
+    assert "project page" in description
+    assert not re.search(r"\bnotes?\b", description, re.IGNORECASE)
 
 
 def test_a_closed_page_leaves_the_description(db) -> None:
@@ -295,7 +309,7 @@ def test_long_aliases_hit_the_char_cap_before_the_name_cap(db) -> None:
 
 async def test_a_partial_match_needs_whole_words(db) -> None:
     _page(db, "p1", "Knowledge OS", "kos", KOS_BODY)
-    assert "No context page" in await _ask("Kostco")
+    assert "No project page" in await _ask("Kostco")
     assert KOS_BODY in await _ask("my kos project")
     assert KOS_BODY in await _ask("knowledge")
 

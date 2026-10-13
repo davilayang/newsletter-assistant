@@ -242,7 +242,7 @@ def _answer(pages: list[ContextPageRow], query: str | None) -> str:
             f"{', '.join(p.name for p in hits)}. Ask which one."
         )
     return (
-        f'No context page for "{query}". Pages available: '
+        f'No project page for "{query}". Pages available: '
         f"{', '.join(p.name for p in pages)}. Ask the user which one they meant."
     )
 
@@ -266,11 +266,11 @@ async def _lookup(
 @function_tool()
 async def get_user_context(context: RunContext, query: str | None = None) -> str:
     """Look up the user's own projects named in the conversation.
-    Call only when the user names one of their projects and you need its notes
-    to respond, and those notes are not already in this conversation.
-    Call with the project name or alias to get the notes the user wrote about it;
+    Call only when the user names one of their projects and you need its project
+    page to respond, and that page is not already in this conversation.
+    Call with the project name or alias to get the project page the user wrote;
     call with an empty query to list every project. If the user asks what you
-    know about their projects, say what the notes hold."""
+    know about their projects, say what the project pages hold."""
     return await _lookup(query, db_path=None, pending_sync=None)
 
 
