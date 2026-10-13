@@ -7,10 +7,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
-
-- **`poe test-run-effects-one` now traces to Langfuse.** It mints a `run_effects_one_<sha>_<time>` run id like its siblings, so the single fixture being iterated on gets its Langfuse session, probe traces and reasoning spans; before, it set no run id and nothing was traced. (`pyproject.toml`)
-
 ---
 
 ## [0.58.1] — 2026-10-13
@@ -18,6 +14,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Added
 
 - **Eval turns now record the model's reasoning.** `turn_decisions` and `run_effects` ask for a reasoning summary, read it back from the stored response, and print `reasoning (N tokens): <summary>` and add a `reasoning` span to the probe's Langfuse trace. The lookup is kept out of the turn's recorded timing and result, production requests are unchanged, and the summary is often empty (6 of 10 turns in the first live run), leaving only the token count. (`packages/eval/src/eval/_shared/prod_llm.py`, `services/agent/src/agent/model_factory.py`, `tests/agent/conftest.py`)
+
+### Changed
+
+- **`poe test-run-effects-one` now traces to Langfuse.** It mints a `run_effects_one_<sha>_<time>` run id like its siblings, so the single fixture being iterated on gets its Langfuse session, probe traces and reasoning spans; before, it set no run id and nothing was traced. (`pyproject.toml`)
 
 ---
 
