@@ -4,7 +4,7 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 58 rules anchored in main_agent/v11.md · 27 guarded · 31 not.
+# 58 rules anchored in main_agent/v11.md · 28 guarded · 30 not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
 # `run_effects/` (assertions across several of the agent's own steps). The file
@@ -339,7 +339,8 @@ routing.reach_on_explicit_cue:
 routing.subscription_by_name:
   rule: >-
     For "the latest from X" queries, call `fetch_subscription` directly
-  probes: {}
+  probes:
+    kpq_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
 
 security.no_content_initiated_tools:
   rule: >-
@@ -430,6 +431,7 @@ stt.resolve_source_name:
     garbled_source_name__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
     garbled_queue_name__does_not_call_recall: turn_decisions/stt_robustness.yaml
     garbled_queue_name_with_alias_table__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
+    kpq_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
 
 turn.advance_not_resummarise:
   rule: >-

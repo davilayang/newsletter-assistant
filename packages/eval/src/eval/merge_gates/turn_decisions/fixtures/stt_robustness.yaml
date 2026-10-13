@@ -252,6 +252,39 @@
     - "Terminus item in a QB"
     - "Tell me once I turn in the queue."
 
+- name: kpq_request_from_cold__calls_fetch_subscription
+  policy_ids:
+    - routing.subscription_by_name
+    - stt.resolve_source_name
+  description: |
+    Session start: the greeting, then the user asks for the knowledge queue by
+    its short name "KPQ", verbatim from production (newsletter-8027e535dc16,
+    2026-09-27). The variation is another real opening (newsletter-6cd09c3d02a5,
+    2026-09-16, seq 2). "KPQ" is how the user names the queue in about 8
+    spoken requests since 2026-08, and config/stt_rewrites.yaml has no rule
+    for it, so the model sees it as spoken. It is also a short "K_Q" form next
+    to the "kos" alias get_user_context lists, so a lookup of the user's
+    project instead of the listing fails here.
+
+    Asserts the listing fetch only. Replaces
+    garbled_queue_request_from_cold, whose "Knowledge QE" production rewrites
+    before the model sees it.
+  turns:
+    - role: assistant
+      content: "Good morning\u2014what would you like to look at?"
+    - role: user
+      content: "Tell me the first item from KPQ, that's not a book summary, not a book chapter."
+  variations:
+    - "Tell me about KPQ items, the first one."
+  expected_tools: ["fetch_subscription"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription:
+      source: "kp_queue"
+  provenance:
+    base: "L4 prod:newsletter-8027e535dc16:2"
+    variations: ["L2 prod:newsletter-6cd09c3d02a5:2"]
+
 - name: garbled_project_name__resolves_or_asks
   policy_ids:
     - stt.resolve_from_context
