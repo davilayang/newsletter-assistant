@@ -979,3 +979,22 @@ async def test_fetch_subscription_item_says_filler_on_slow_fetch():
     assert (
         filler_count == 1
     ), f"expected exactly one filler on slow fetch, got {filler_count}: {say_texts!r}"
+
+
+def test_queue_stays_off_when_only_the_user_context_source_is_configured(
+    monkeypatch,
+):
+    """The lookup token alone no longer implies the kp_queue source:
+    a token set for the user-context data source must not switch on queue
+    listing or write-back with an empty queue id."""
+    from agent.subscriptions import from_kp_queue
+    from core.config import Settings, settings
+
+    # Fail on the missing field before touching `settings`: a failed setattr
+    # on a pydantic Settings prints its repr, which carries live API keys.
+    assert "notion_context_data_source_id" in Settings.model_fields
+    monkeypatch.setattr(settings, "notion_lookup_token", _NOTION_TOKEN)
+    monkeypatch.setattr(settings, "notion_queue_data_source_id", "")
+    monkeypatch.setattr(settings, "notion_context_data_source_id", "ctx")
+
+    assert from_kp_queue._notion_queue.is_configured is False

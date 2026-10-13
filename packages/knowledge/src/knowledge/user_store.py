@@ -97,7 +97,7 @@ def _connect(
 ) -> Generator[sqlite3.Connection, None, None]:
     """Wrap `_db._connect` with per-DB-file user-store DDL initialisation.
 
-    Tables managed here cover user-level data (facts/facts_history/profile_attrs)
+    Tables managed here cover user-level data (facts/facts_history/profile_attrs/context_pages)
     in their own `data/user_model.db` (moved out of sessions.db in the Phase 2
     migration — `scripts/migrate_user_model.py` copies existing rows). DDL runs
     lazily the first time this is called against a given path.
@@ -449,3 +449,144 @@ def apply_profile_diff(
                     "UPDATE profile_attrs SET valid_to = ? WHERE id = ?",
                     (now, old_id),
                 )
+
+
+# ── Context pages: versioned user-written pages synced from Notion ──────────
+
+
+@dataclass
+class ContextPageRow:
+    """The current edition of one Notion context page."""
+
+    notion_page_id: str
+    name: str
+    aliases: str
+    body_md: str
+    truncated: bool
+    notion_edited_at: str
+    synced_at: str
+    valid_from: str
+
+
+def _words(text: str) -> str:
+    return " ".join(text.split())
+
+
+def upsert_context_page(
+    notion_page_id: str,
+    *,
+    name: str,
+    aliases: str,
+    body_md: str,
+    truncated: bool,
+    notion_edited_at: str,
+    db_path: Path | None = None,
+) -> str:
+    """Record a page edition: "created" | "new_version" | "unchanged" | "stale".
+
+    Editions compare by words (whitespace runs collapsed). Never fires profile regen.
+    "stale" means older than the newest edit of any row of the page; notion_edited_at
+    is Notion's last_edited_time string, so strings compare as times.
+    """
+    with _connect(db_path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        # Stamped under the write lock, so valid_from orders with other syncs' cutoffs.
+        now = datetime.now(tz=timezone.utc).isoformat()
+        cur = conn.execute(
+            "SELECT id, name, aliases, body_md, notion_edited_at FROM context_pages "
+            "WHERE notion_page_id = ? AND valid_to IS NULL",
+            (notion_page_id,),
+        ).fetchone()
+        newest = conn.execute(
+            "SELECT MAX(notion_edited_at) FROM context_pages WHERE notion_page_id = ?",
+            (notion_page_id,),
+        ).fetchone()[0]
+        if newest is not None and notion_edited_at < newest:
+            return "stale"
+        if cur is not None:
+            if (
+                _words(name) == _words(cur["name"])
+                and _words(aliases) == _words(cur["aliases"])
+                and _words(body_md) == _words(cur["body_md"])
+            ):
+                conn.execute(
+                    "UPDATE context_pages SET notion_edited_at = ?, synced_at = ?, "
+                    "truncated = ? WHERE id = ?",
+                    (notion_edited_at, now, int(truncated), cur["id"]),
+                )
+                return "unchanged"
+            conn.execute(
+                "UPDATE context_pages SET valid_to = ? WHERE id = ?", (now, cur["id"])
+            )
+        had_history = cur is not None or (
+            conn.execute(
+                "SELECT 1 FROM context_pages WHERE notion_page_id = ? LIMIT 1",
+                (notion_page_id,),
+            ).fetchone()
+            is not None
+        )
+        conn.execute(
+            "INSERT INTO context_pages (notion_page_id, name, aliases, body_md, "
+            "truncated, notion_edited_at, synced_at, valid_from) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                notion_page_id,
+                name,
+                aliases,
+                body_md,
+                int(truncated),
+                notion_edited_at,
+                now,
+                now,
+            ),
+        )
+    return "new_version" if had_history else "created"
+
+
+def close_context_pages_except(
+    seen_notion_ids: set[str] | frozenset[str],
+    *,
+    current_before: str | None = None,
+    db_path: Path | None = None,
+) -> int:
+    """Close every current page whose id is not in `seen_notion_ids`; return the count.
+
+    With `current_before` (an ISO timestamp), only rows made current earlier than
+    it are closed, so a page another sync made current meanwhile is spared.
+    """
+    now = datetime.now(tz=timezone.utc).isoformat()
+    with _connect(db_path) as conn:
+        seen = list(seen_notion_ids)
+        not_in = (
+            f" AND notion_page_id NOT IN ({','.join('?' * len(seen))})" if seen else ""
+        )
+        before = " AND valid_from < ?" if current_before else ""
+        cur = conn.execute(
+            "UPDATE context_pages SET valid_to = ? WHERE valid_to IS NULL"
+            + not_in
+            + before,
+            (now, *seen, *((current_before,) if current_before else ())),
+        )
+    return cur.rowcount
+
+
+def list_current_context_pages(*, db_path: Path | None = None) -> list[ContextPageRow]:
+    """Current pages, most recently edited first."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM context_pages WHERE valid_to IS NULL "
+            "ORDER BY notion_edited_at DESC, id DESC"
+        ).fetchall()
+    return [
+        ContextPageRow(
+            notion_page_id=r["notion_page_id"],
+            name=r["name"],
+            aliases=r["aliases"],
+            body_md=r["body_md"],
+            truncated=bool(r["truncated"]),
+            notion_edited_at=r["notion_edited_at"],
+            synced_at=r["synced_at"],
+            valid_from=r["valid_from"],
+        )
+        for r in rows
+    ]

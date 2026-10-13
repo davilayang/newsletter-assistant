@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Groundwork for project context the user writes in Notion.** New setting `NOTION_CONTEXT_DATA_SOURCE_ID` names the Notion "Agent Context" database. It shares `NOTION_LOOKUP_TOKEN` with the `kp_queue` source, and neither needs the other: the boot check accepts the token with either data source id or both, and rejects the token alone or an id without the token. Setting only the context id leaves `kp_queue` off. Nothing reads the new setting yet. (`packages/core/src/core/config.py`, `services/agent/src/agent/subscriptions/from_kp_queue.py`)
+- **The agent's database now keeps every edition of the context pages you write in Notion.** A page's name, aliases or body changing in words adds a new version and closes the old one; reflowing whitespace does not. Nothing writes these pages yet. (`packages/knowledge/src/knowledge/user_store.py`, `packages/knowledge/src/knowledge/schema/user_model.sql`, `docs/schema/user_model.dbml`)
+
 ---
 
 ## [0.57.0] — 2026-10-12
