@@ -289,9 +289,9 @@ def build_get_user_context_tool(
     )
 
 
-def start_user_context(*, db_path: Path | None = None) -> FunctionTool:
+def start_user_context(*, db_path: Path | None = None) -> FunctionTool | None:
     if not _configured():
-        return build_get_user_context_tool(db_path=db_path)
+        return None
     pending = asyncio.get_running_loop().run_in_executor(
         None, lambda: sync_user_context(db_path=db_path)
     )

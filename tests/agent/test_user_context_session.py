@@ -247,7 +247,9 @@ async def test_a_failed_sync_does_not_break_the_tool(db, monkeypatch) -> None:
     assert OLD_BODY in out
 
 
-async def test_not_configured_starts_no_sync(db, monkeypatch) -> None:
+async def test_not_configured_starts_no_sync_and_offers_no_tool(
+    db, monkeypatch
+) -> None:
     from agent.tools import user_context
     from core.config import settings
 
@@ -259,7 +261,7 @@ async def test_not_configured_starts_no_sync(db, monkeypatch) -> None:
     await asyncio.sleep(0.1)
 
     assert calls == []
-    assert await tool._func(_ctx(), query="kos") == "User context is not configured."
+    assert tool is None
 
 
 def test_the_agent_takes_the_session_tool_list() -> None:
@@ -300,3 +302,25 @@ def test_by_default_the_agent_takes_every_production_tool() -> None:
     agent = NewsletterAssistant()
 
     assert {t.info.name for t in agent.tools} == {t.info.name for t in _ALL_TOOLS}
+
+
+def test_the_session_tool_list_swaps_in_the_session_tool() -> None:
+    from agent.agent import _ALL_TOOLS, _session_tools
+    from agent.tools import user_context
+
+    session_tool = user_context.build_get_user_context_tool()
+
+    tools = _session_tools(session_tool)
+
+    assert session_tool in tools
+    assert user_context.get_user_context not in tools
+    assert len(tools) == len(_ALL_TOOLS)
+
+
+def test_without_a_session_tool_the_session_offers_no_user_context() -> None:
+    from agent.agent import _ALL_TOOLS, _session_tools
+
+    tools = _session_tools(None)
+
+    assert "get_user_context" not in {t.info.name for t in tools}
+    assert len(tools) == len(_ALL_TOOLS) - 1

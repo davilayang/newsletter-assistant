@@ -89,6 +89,16 @@ _ALL_TOOLS = [
 ]
 
 
+def _session_tools(user_context_tool) -> list:
+    """Production tools with this session's get_user_context swapped in, or left
+    out when there is none (Notion context not configured)."""
+    return [
+        user_context_tool if t is get_user_context else t
+        for t in _ALL_TOOLS
+        if t is not get_user_context or user_context_tool is not None
+    ]
+
+
 def _compute_prompt_n_docstrings_hash() -> str:
     """SHA256 of the main agent prompt template + all tool docstrings.
 
@@ -796,9 +806,7 @@ async def session(ctx: JobContext):
         agent=NewsletterAssistant(
             chat_ctx=chat_ctx,
             session_id=session_id,
-            tools=[
-                user_context_tool if t is get_user_context else t for t in _ALL_TOOLS
-            ],
+            tools=_session_tools(user_context_tool),
         ),
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(),

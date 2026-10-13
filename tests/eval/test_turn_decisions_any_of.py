@@ -54,7 +54,7 @@ async def test_passes_on_the_first_outcome_ignoring_case(reply) -> None:
 
 
 async def test_fails_when_the_lookup_used_the_misheard_name(reply) -> None:
-    reply(calls=[("get_user_context", '{"query": "chaos"}')])
+    reply(calls=[("get_user_context", '{"query": "knowledge or rest"}')])
     with pytest.raises(AssertionError, match="matched none of its outcomes"):
         await _run(_probe(any_of=[LOOKUP, ASK]))
 
