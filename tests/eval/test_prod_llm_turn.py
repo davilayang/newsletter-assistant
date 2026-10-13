@@ -10,6 +10,8 @@
 # `run_turn` streams through whatever LLM the production factory built, so the
 # API surface, transport and kwargs are production's, not the harness's.
 
+from types import SimpleNamespace
+
 import pytest
 
 from eval._shared.prod_llm import run_turn
@@ -149,3 +151,117 @@ async def test_a_turn_with_neither_text_nor_a_tool_call_raises():
     llm = _FakeLLM([])
     with pytest.raises(RuntimeError, match="no text and no tool call"):
         await run_turn([{"role": "user", "content": "hi"}], tools=[], llm=llm)
+
+
+class _StoredResponses:
+    """Stands in for `AsyncOpenAI().responses`: returns one stored response."""
+
+    def __init__(self, summaries, reasoning_tokens):
+        self.retrieved: list[str] = []
+        self._response = SimpleNamespace(
+            output=[
+                SimpleNamespace(
+                    type="reasoning",
+                    summary=[SimpleNamespace(text=t) for t in summaries],
+                ),
+            ],
+            usage=SimpleNamespace(
+                output_tokens_details=SimpleNamespace(reasoning_tokens=reasoning_tokens)
+            ),
+        )
+
+    async def retrieve(self, response_id):
+        self.retrieved.append(response_id)
+        return self._response
+
+
+@pytest.mark.asyncio
+async def test_prints_the_reasoning_of_the_stored_response(capsys):
+    """A red probe's report carries why the model chose what it did."""
+    llm = _FakeLLM(
+        [ChatChunk(id="resp_1", delta=ChoiceDelta(role="assistant", content="Ok"))]
+    )
+    llm._client = SimpleNamespace(
+        responses=_StoredResponses(["Note or brief?", "Ask."], 412)
+    )
+    await run_turn(MESSAGES, tools=[], llm=llm)
+    assert llm._client.responses.retrieved == ["resp_1"]
+    assert "reasoning (412 tokens): Note or brief? Ask." in capsys.readouterr().out
+
+
+@pytest.mark.asyncio
+async def test_a_failed_reasoning_lookup_does_not_fail_the_turn(capsys):
+    """The reasoning line is diagnostic; losing it must not turn a probe red."""
+
+    async def unreachable(response_id):
+        raise TimeoutError
+
+    llm = _FakeLLM(
+        [ChatChunk(id="resp_1", delta=ChoiceDelta(role="assistant", content="Ok"))]
+    )
+    llm._client = SimpleNamespace(responses=SimpleNamespace(retrieve=unreachable))
+    result = await run_turn(MESSAGES, tools=[], llm=llm)
+    assert result.text == "Ok"
+    assert "reasoning unavailable: TimeoutError" in capsys.readouterr().out
+
+
+@pytest.mark.asyncio
+async def test_records_the_reasoning_as_a_span_for_langfuse(monkeypatch):
+    """One span per turn, so a multi-turn `run_effects` case keeps each turn's."""
+    from opentelemetry import trace as otel_trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
+    exported = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exported))
+    monkeypatch.setattr(
+        otel_trace, "get_tracer", lambda *a, **k: provider.get_tracer(*a)
+    )
+    llm = _FakeLLM(
+        [ChatChunk(id="resp_1", delta=ChoiceDelta(role="assistant", content="Ok"))]
+    )
+    llm._client = SimpleNamespace(responses=_StoredResponses(["Note or brief?"], 412))
+    await run_turn(MESSAGES, tools=[], llm=llm)
+    [span] = exported.get_finished_spans()
+    assert span.name == "reasoning"
+    assert span.attributes["langfuse.observation.output"] == "Note or brief?"
+    assert span.attributes["langfuse.observation.metadata.reasoning_tokens"] == 412
+
+
+@pytest.mark.asyncio
+async def test_total_ms_excludes_the_reasoning_lookup():
+    """`run_effects` persists total_ms as the turn's duration; the lookup is
+    eval-only overhead production never spends."""
+    import asyncio
+
+    stored = _StoredResponses(["x"], 1)
+    slow_retrieve = stored.retrieve
+
+    async def retrieve(response_id):
+        await asyncio.sleep(0.3)
+        return await slow_retrieve(response_id)
+
+    llm = _FakeLLM(
+        [ChatChunk(id="resp_1", delta=ChoiceDelta(role="assistant", content="Ok"))]
+    )
+    llm._client = SimpleNamespace(responses=SimpleNamespace(retrieve=retrieve))
+    result = await run_turn(MESSAGES, tools=[], llm=llm)
+    assert result.total_ms < 100
+
+
+@pytest.mark.asyncio
+async def test_a_stored_response_without_usage_does_not_fail_the_turn(capsys):
+    """`Response.usage` is Optional in the SDK; an incomplete response has none."""
+    stored = _StoredResponses(["Ask."], 0)
+    stored._response.usage = None
+    llm = _FakeLLM(
+        [ChatChunk(id="resp_1", delta=ChoiceDelta(role="assistant", content="Ok"))]
+    )
+    llm._client = SimpleNamespace(responses=stored)
+    result = await run_turn(MESSAGES, tools=[], llm=llm)
+    assert result.text == "Ok"
+    assert "reasoning (0 tokens): Ask." in capsys.readouterr().out

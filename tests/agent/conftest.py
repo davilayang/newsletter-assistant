@@ -3,6 +3,8 @@
 
 import os
 
+from functools import partial
+
 import pytest
 
 from agent.tools import (
@@ -119,12 +121,13 @@ def pytest_configure(config):
 # Evals drive production's own LLM objects, but the eval package must not import
 # the agent package (`newsletter-agent` already depends on `newsletter-eval`, so
 # that edge would be a cycle). The test layer may import both, so it registers
-# the factory here — one place, at collection time.
+# the factory here — one place, at collection time. It asks for a reasoning
+# summary, which `run_turn` prints per turn so a red probe carries its reason.
 from agent.model_factory import build_llm_for  # noqa: E402
 from eval._shared import run_context  # noqa: E402
 from eval._shared.prod_llm import register_llm_provider  # noqa: E402
 
-register_llm_provider(build_llm_for)
+register_llm_provider(partial(build_llm_for, reasoning_summary="detailed"))
 
 
 @pytest.fixture(scope="session", autouse=True)

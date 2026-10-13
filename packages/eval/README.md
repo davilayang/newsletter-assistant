@@ -25,7 +25,10 @@ the LiveKit `ChatContext` production sends the model; `prod_llm.py`:
 `build_llm` / `run_turn` — drives the LLM object `agent.model_factory` builds
 from `config/models.yaml`, so `turn_decisions` and `run_effects` (LLM mode)
 exercise production's own model/API-surface/kwargs instead of a
-harness-built request; `run_context.py`: `make_run_id(surface)` mints the run
+harness-built request, with one addition: the request asks for a reasoning
+summary, which `run_turn` reads back from the stored response and prints per
+turn as `reasoning (N tokens): ...` and as a `reasoning` span under the
+probe's Langfuse trace; `run_context.py`: `make_run_id(surface)` mints the run
 id that joins a gate run's Langfuse session, its `results/<run_id>.json`
 report, and its Notion "Knowledge OS — Eval Runs" row, and `probe_trace(name)`
 opens one OTel root span per probe and posts a `gate_pass` Langfuse score
