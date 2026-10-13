@@ -18,6 +18,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from opentelemetry import trace as otel_trace
+
 from eval._shared.prod_chat_ctx import build_chat_ctx
 
 
@@ -85,6 +87,33 @@ def build_llm(key: str = "primary"):
     return _llm_provider(key)
 
 
+async def _print_reasoning(llm: Any, response_id: str) -> None:
+    """Print and trace the reasoning behind one turn, read back from the
+    stored response. The `reasoning` span nests under the probe's trace.
+
+    The LiveKit Responses plugin drops reasoning items from the stream, so the
+    stored copy (`store=True`) is the only place the summary can be read.
+    """
+    try:
+        response = await llm._client.responses.retrieve(response_id)
+    except Exception as exc:
+        print(f"reasoning unavailable: {type(exc).__name__}")
+        return
+    summary = " ".join(
+        s.text
+        for item in response.output
+        if item.type == "reasoning"
+        for s in item.summary
+    )
+    tokens = response.usage.output_tokens_details.reasoning_tokens
+    print(f"reasoning ({tokens} tokens): {summary or '(no summary)'}")
+    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
+        "reasoning"
+    ) as span:
+        span.set_attribute("langfuse.observation.output", summary)
+        span.set_attribute("langfuse.observation.metadata.reasoning_tokens", tokens)
+
+
 async def run_turn(
     messages: list[dict[str, Any]],
     *,
@@ -106,11 +135,13 @@ async def run_turn(
     t0 = time.monotonic()
     ttft: float | None = None
     prompt_tokens = completion_tokens = cached_tokens = 0
+    response_id = ""
     stream = llm.chat(chat_ctx=ctx, tools=tools)
     try:
         async for chunk in stream:
             if ttft is None:
                 ttft = (time.monotonic() - t0) * 1000.0
+            response_id = chunk.id
             if usage := getattr(chunk, "usage", None):
                 prompt_tokens = usage.prompt_tokens
                 completion_tokens = usage.completion_tokens
@@ -128,6 +159,9 @@ async def run_turn(
                 )
     finally:
         await stream.aclose()
+
+    if response_id.startswith("resp_"):
+        await _print_reasoning(llm, response_id)
 
     _CACHE_STATS["input"] += prompt_tokens
     _CACHE_STATS["cached"] += cached_tokens

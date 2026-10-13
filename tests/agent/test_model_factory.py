@@ -159,6 +159,17 @@ def test_reasoning_effort_backend_uses_responses_class() -> None:
     assert mock_resp.call_args.kwargs["reasoning"].effort == "low"
 
 
+def test_eval_build_asks_for_a_reasoning_summary_production_does_not() -> None:
+    """Evals read the model's reasoning back to explain a red probe; production
+    sends the request unchanged."""
+    with patch("agent.model_factory.openai.responses.LLM") as mock_resp:
+        model_factory.build_llm_for("primary", reasoning_summary="detailed")
+        model_factory.build_llm_for("primary")
+    eval_call, prod_call = mock_resp.call_args_list
+    assert eval_call.kwargs["reasoning"].summary == "detailed"
+    assert "summary" not in prod_call.kwargs["reasoning"].model_fields_set
+
+
 def test_reasoning_effort_backend_sends_no_temperature() -> None:
     """The Responses API rejects `temperature` at any effort above "none"
     (verified live: 400 `Unsupported parameter: 'temperature' is not supported

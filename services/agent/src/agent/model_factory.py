@@ -69,10 +69,15 @@ def _build_llm(
         shared = {k: v for k, v in kwargs.items() if k != "temperature"}
         if "max_completion_tokens" in shared:
             shared["max_output_tokens"] = shared.pop("max_completion_tokens")
+        # An explicit `summary=None` would still be sent as `"summary": null`.
+        if summary := cfg.get("reasoning_summary"):
+            reasoning = Reasoning(effort=effort, summary=summary)
+        else:
+            reasoning = Reasoning(effort=effort)
         llm = openai.responses.LLM(
             model=model,
             api_key=api_key,
-            reasoning=Reasoning(effort=effort),
+            reasoning=reasoning,
             store=cfg.get("store", True),
             # The plugin's default websocket transport fails against
             # api.openai.com — every call raised `APIConnectionError: failed to
@@ -105,7 +110,9 @@ _CHAIN_KEYS = ("primary", "secondary", "fallback")
 _STT_PROVIDERS = frozenset({"groq", "openai"})
 
 
-def build_llm_for(key: str = "primary") -> LLM[Any]:
+def build_llm_for(
+    key: str = "primary", *, reasoning_summary: str | None = None
+) -> LLM[Any]:
     """Build one configured backend by its `config/models.yaml` key.
 
     Exists so the eval harness can exercise the same construction path
@@ -113,8 +120,14 @@ def build_llm_for(key: str = "primary") -> LLM[Any]:
     assembling its own request. Evals want a single backend rather than
     `build_agent_llm`'s fallback chain, so a primary-backend failure surfaces
     as a failure instead of being silently answered by Ollama.
+
+    `reasoning_summary` is for evals only: it asks a Responses backend for a
+    summary of its reasoning, which production never requests.
     """
-    return _build_llm(model_config[key])
+    cfg = model_config[key]
+    if reasoning_summary:
+        cfg = {**cfg, "reasoning_summary": reasoning_summary}
+    return _build_llm(cfg)
 
 
 def build_agent_llm() -> LLMFallbackAdapter:

@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Every `turn_decisions` and `run_effects` turn now prints the model's reasoning.** The eval request asks for a reasoning summary, and `run_turn` reads it back from the stored response (the LiveKit Responses plugin drops reasoning from the stream), printing `reasoning (N tokens): <summary>` into the pytest report and recording a `reasoning` span (summary as output, `reasoning_tokens` in metadata) under the probe's Langfuse trace, so a red probe carries why the model chose what it did. The model leaves the summary empty on many turns (6 of 10 in the first live run), so the token count is sometimes all there is. Production requests are unchanged. (`packages/eval/src/eval/_shared/prod_llm.py`, `build_llm_for(reasoning_summary=)` in `services/agent/src/agent/model_factory.py`, `tests/agent/conftest.py`)
+
 ---
 
 ## [0.58.0] — 2026-10-13
