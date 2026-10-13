@@ -11,6 +11,10 @@ Here the LLM comes from `agent.model_factory`, reading `config/models.yaml`
 like production does, so the API surface, transport, effort setting and kwargs
 are production's. When a backend moves surface, the harness follows with no
 edit — which is the whole point of an eval.
+
+One deliberate difference: the test layer asks for a reasoning summary, which
+production never requests, so `run_turn` can print why the model chose what
+it did.
 """
 
 import time
@@ -96,22 +100,23 @@ async def _print_reasoning(llm: Any, response_id: str) -> None:
     """
     try:
         response = await llm._client.responses.retrieve(response_id)
+        summary = " ".join(
+            s.text
+            for item in response.output
+            if item.type == "reasoning"
+            for s in item.summary
+        )
+        usage = response.usage
+        tokens = usage.output_tokens_details.reasoning_tokens if usage else 0
+        print(f"reasoning ({tokens} tokens): {summary or '(no summary)'}")
+        with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
+            "reasoning"
+        ) as span:
+            span.set_attribute("langfuse.observation.output", summary)
+            span.set_attribute("langfuse.observation.metadata.reasoning_tokens", tokens)
     except Exception as exc:
+        # Diagnostic only: a lost reasoning line must never fail the probe.
         print(f"reasoning unavailable: {type(exc).__name__}")
-        return
-    summary = " ".join(
-        s.text
-        for item in response.output
-        if item.type == "reasoning"
-        for s in item.summary
-    )
-    tokens = response.usage.output_tokens_details.reasoning_tokens
-    print(f"reasoning ({tokens} tokens): {summary or '(no summary)'}")
-    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
-        "reasoning"
-    ) as span:
-        span.set_attribute("langfuse.observation.output", summary)
-        span.set_attribute("langfuse.observation.metadata.reasoning_tokens", tokens)
 
 
 async def run_turn(
@@ -159,6 +164,7 @@ async def run_turn(
                 )
     finally:
         await stream.aclose()
+    total_ms = (time.monotonic() - t0) * 1000.0
 
     if response_id.startswith("resp_"):
         await _print_reasoning(llm, response_id)
@@ -182,7 +188,7 @@ async def run_turn(
         text=text or None,
         tool_calls=calls,
         ttft_ms=ttft or 0.0,
-        total_ms=(time.monotonic() - t0) * 1000.0,
+        total_ms=total_ms,
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         cached_tokens=cached_tokens,

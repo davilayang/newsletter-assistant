@@ -230,3 +230,38 @@ async def test_records_the_reasoning_as_a_span_for_langfuse(monkeypatch):
     assert span.name == "reasoning"
     assert span.attributes["langfuse.observation.output"] == "Note or brief?"
     assert span.attributes["langfuse.observation.metadata.reasoning_tokens"] == 412
+
+
+@pytest.mark.asyncio
+async def test_total_ms_excludes_the_reasoning_lookup():
+    """`run_effects` persists total_ms as the turn's duration; the lookup is
+    eval-only overhead production never spends."""
+    import asyncio
+
+    stored = _StoredResponses(["x"], 1)
+    slow_retrieve = stored.retrieve
+
+    async def retrieve(response_id):
+        await asyncio.sleep(0.3)
+        return await slow_retrieve(response_id)
+
+    llm = _FakeLLM(
+        [ChatChunk(id="resp_1", delta=ChoiceDelta(role="assistant", content="Ok"))]
+    )
+    llm._client = SimpleNamespace(responses=SimpleNamespace(retrieve=retrieve))
+    result = await run_turn(MESSAGES, tools=[], llm=llm)
+    assert result.total_ms < 100
+
+
+@pytest.mark.asyncio
+async def test_a_stored_response_without_usage_does_not_fail_the_turn(capsys):
+    """`Response.usage` is Optional in the SDK; an incomplete response has none."""
+    stored = _StoredResponses(["Ask."], 0)
+    stored._response.usage = None
+    llm = _FakeLLM(
+        [ChatChunk(id="resp_1", delta=ChoiceDelta(role="assistant", content="Ok"))]
+    )
+    llm._client = SimpleNamespace(responses=stored)
+    result = await run_turn(MESSAGES, tools=[], llm=llm)
+    assert result.text == "Ok"
+    assert "reasoning (0 tokens): Ask." in capsys.readouterr().out
