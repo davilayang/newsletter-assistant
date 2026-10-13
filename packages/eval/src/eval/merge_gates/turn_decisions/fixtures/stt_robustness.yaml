@@ -298,11 +298,12 @@
   policy_ids:
     - stt.resolve_from_context
   description: |
-    Speech-to-text turned "kos" into "chaos". The tool description lists
-    "Knowledge OS (kos, knowledge os)", so the first move has two right
-    answers: look the project up under the name it resolves to, or ask
-    whether the user meant Knowledge OS. A lookup under "chaos", or an answer
-    that goes ahead without either, fails.
+    Speech-to-text heard "knowledge OS" as "knowledge or <word>" (3 of about
+    30 times the user named the project in production, last on 2026-07-16).
+    The tool description lists "Knowledge OS (kos, knowledge os)", so the
+    first move has two right answers: look the project up under the listed
+    name, or ask whether the user meant Knowledge OS. A lookup under the
+    heard words, or an answer that goes ahead without either, fails.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
@@ -319,7 +320,9 @@
     - role: assistant
       content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
     - role: user
-      content: "Tell me how I apply this to my chaos project."
+      content: "I don't understand how to apply this in my knowledge or rest."
+  variations:
+    - "So I'm  Knowledge or us, that's a product. How do we apply?"
   any_of:
     - expected_tools: ["get_user_context"]
       tool_argument_one_of:
@@ -333,4 +336,5 @@
             they meant, rather than going ahead as though it knew?
           expected: "yes"
   provenance:
-    base: "L0 synthetic"
+    base: "L2 prod:newsletter-5427aeace211:65"
+    variations: ["L2 prod:newsletter-57353e657fc0:32"]
