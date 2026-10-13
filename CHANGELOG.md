@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`poe test-run-effects-one` now traces to Langfuse.** It mints a `run_effects_one_<sha>_<time>` run id like its siblings, so the single fixture being iterated on gets its Langfuse session, probe traces and reasoning spans; before, it set no run id and nothing was traced. (`pyproject.toml`)
+
 ---
 
 ## [0.58.1] — 2026-10-13
