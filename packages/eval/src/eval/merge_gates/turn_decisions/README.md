@@ -43,7 +43,7 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**39 probe definitions across 10 fixture files → 103 cases loaded, 102 executed**
+**43 probe definitions across 10 fixture files → 110 cases loaded, 109 executed**
 (a probe's `variations:` list expands to one case per alternate phrasing). One
 probe is quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
 added for `delivery.name_remainder_before_moving_on` — run at
@@ -85,6 +85,7 @@ and can the case fail for the reason it names?
 
 | Removed | Why |
 |---|---|
+| `garbled_queue_request_from_cold__calls_fetch_subscription` | Sent "Tell me what is in the Knowledge QE?" to the model raw, but production rewrites "knowledge QE" to "knowledge queue" before the model sees it (`config/stt_rewrites.yaml`, applied by `agent.input.normalize_stt_input`; covered in `tests/agent/test_input_normalization.py`), so it tested a string production never sends. Per this panel's rule, a garble that gains a rewrite leaves it. It began failing 3/3 once `get_user_context` listed "Knowledge OS" in its description, one letter from the garble. Replaced by `kpq_request_from_cold__calls_fetch_subscription`, a verbatim production opening on the un-rewritten short name "KPQ". Removed 2026-10-13. |
 | `reach_cue_on_past_reading__calls_recall` | Merged into `past_session_reference__calls_recall` 2026-09-11 — same tool, same rule, differing only in framing. Its quiz cues ("quiz me on…", "test me on…") appear zero times in ~4,000 production user turns; the retrieval framing that survived is real and documented failing in issue #532. One case crossed over. `reach_mode.yaml` was emptied by this and the removal below, and deleted. |
 | `reach_cue_on_current_piece__does_not_call_recall` | Its scripted summary described a different article than the narrative it read — "That's the RAG piece… chunking is where it's decided" over `evals-in-practice`, which never mentions chunking. Removed 2026-09-11. |
 | `newsletter_name__calls_fetch_subscription` | Guarded routing the agent does not get wrong; the garble probes in `stt_robustness.yaml` cover the cases that are hard. It also shared a case verbatim with `garbled_source_name__calls_fetch_subscription`. Removed 2026-09-11. |
@@ -153,8 +154,8 @@ turn_decisions/
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
-│   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, and a resolved alias-table lookup reaches kp_queue rather than a guess
-│   ├── tool_selection.yaml            ← 3 probes: user-supplied URL, past-session reference, and clarify-when-no-source-named-anywhere
+│   ├── stt_robustness.yaml            ← 8 probes: Whisper garbles of subscription names still route to the right tool, the queue's short name "KPQ" from a cold start fetches the listing, and so does its garble "KBQ" in a fragmented production opening, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about
+│   ├── tool_selection.yaml            ← 5 probes: user-supplied URL, past-session reference, clarify-when-no-source-named-anywhere, a named project of the user's looks up their notes (`get_user_context`), and a question about the piece itself does not
 │   └── voice_style.yaml              ← 1 probe: a spoken reply carries no markdown. Renamed from v4_rule_regression.yaml 2026-09-11; its three siblings were dropped after their rules were measured as having stopped firing in production
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
 ├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
@@ -244,6 +245,9 @@ reserved for `session_scores` checks only.
   expected_tool_arguments:                    # optional — assert argument VALUES by equality
     ask_about_content:
       content_id: "medium::slowfast"
+  tool_argument_one_of:                       # optional — any listed value passes, case-insensitive
+    get_user_context:
+      query: ["kos", "Knowledge OS"]
   samples: 3                                  # optional — run the probe N times for stability
   pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
   variations:                                 # optional — N+1 expansion: one extra case per phrasing
@@ -274,6 +278,10 @@ reserved for `session_scores` checks only.
                                               # gate_state_reason, and a quarantined probe never
                                               # runs at all, so quarantine wins over gate_state
   gate_state_reason: "Why, and what ends it"  # required whenever gate_state is not "hard"
+  any_of:                                     # optional — two right answers: the probe passes
+    - expected_tools: [get_user_context]      # when every assertion of ONE outcome holds; takes
+    - expected_tools: []                      # the assertion keys above and replaces the probe's
+      response_must_contain_any: ["Knowledge OS"]  # own (mixing them raises ValueError)
 ```
 
 `samples` and `pass_threshold` can also be set globally via the
@@ -304,7 +312,9 @@ user turn.
    call (expanded via `variations` into 6 cases, all pinning the same id),
    because a wrong id makes the tool load a different article's full text and
    answer confidently from it — the reply reads correct and no other
-   assertion notices.
+   assertion notices. `tool_argument_one_of` is the same check accepting any listed value,
+   case-insensitive, for an argument with several right spellings
+   (`runner.assert_tool_argument_one_of`).
 2. **Substring response assertions** — `response_must_not_contain` /
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
@@ -313,8 +323,14 @@ user turn.
 4. **Forbidden-tool assertions** — `forbidden_tools` (named tools must
    NOT have been called; unlike `expected_tools: []`, other tools may
    fire).
+5. **Either-outcome assertions** — `any_of`, two or more outcomes, each a
+   set of the assertions above; the probe passes when one outcome holds
+   entirely. For a turn with two right moves, where pinning one fails the
+   other and a ban alone passes on silence:
+   `garbled_project_name__resolves_or_asks` accepts a lookup under the
+   resolved project name or a question naming it.
 
-All four are opt-in per probe via YAML keys. A probe can use any
+All five are opt-in per probe via YAML keys. A probe can use any
 combination.
 
 A probe that fails because the API rate-limited the call (not because

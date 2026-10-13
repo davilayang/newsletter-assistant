@@ -340,7 +340,8 @@ routing.subscription_by_name:
   rule: >-
     For "the latest from X" queries, call `fetch_subscription` directly
   probes:
-    garbled_queue_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
+    kpq_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
+    kbq_garble_mid_opening__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
 
 security.no_content_initiated_tools:
   rule: >-
@@ -416,6 +417,7 @@ stt.resolve_from_context:
   probes:
     garbled_save_note_request__calls_save_note: turn_decisions/stt_robustness.yaml
     garbled_next_item_mid_discussion__calls_fetch_subscription_item: turn_decisions/stt_robustness.yaml
+    garbled_project_name__resolves_or_asks: turn_decisions/stt_robustness.yaml
 
 stt.resolve_source_name:
   rule: >-
@@ -430,7 +432,8 @@ stt.resolve_source_name:
     garbled_source_name__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
     garbled_queue_name__does_not_call_recall: turn_decisions/stt_robustness.yaml
     garbled_queue_name_with_alias_table__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
-    garbled_queue_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
+    kpq_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
+    kbq_garble_mid_opening__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
 
 turn.advance_not_resummarise:
   rule: >-

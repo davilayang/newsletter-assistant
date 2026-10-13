@@ -82,7 +82,10 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and the fix is decomposing a subjective task into parts you can verify."
+      content: >-
+        Tais Castello Branco argues AI slop comes from subjective domains being
+        hard to measure, and the fix is decomposing a subjective task into parts
+        you can verify.
     - role: user
       content: "Yes, safe enough to save a note."
   expected_tools: ["save_note"]
@@ -231,7 +234,10 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and that the fix is decomposing a subjective task into parts you can actually verify."
+      content: >-
+        Tais Castello Branco argues AI slop comes from subjective domains being
+        hard to measure, and that the fix is decomposing a subjective task into
+        parts you can actually verify.
     - role: user
       content: "Nice item on TPQ."
   expected_tools: ["fetch_subscription_item"]
@@ -246,50 +252,150 @@
     - "Terminus item in a QB"
     - "Tell me once I turn in the queue."
 
-- name: garbled_queue_request_from_cold__calls_fetch_subscription
+- name: kpq_request_from_cold__calls_fetch_subscription
   policy_ids:
     - routing.subscription_by_name
     - stt.resolve_source_name
   description: |
-    Session start: the greeting has happened and nothing else is in context. The
-    user asks for the knowledge queue and speech-to-text mangles the name.
+    Session start: the greeting, then the user asks for the knowledge queue by
+    its short name "KPQ", verbatim from production (newsletter-8027e535dc16,
+    2026-09-27). The variation is another real opening (newsletter-6cd09c3d02a5,
+    2026-09-16, seq 2). "KPQ" is how the user names the queue in about 8
+    spoken requests since 2026-08, and config/stt_rewrites.yaml has no rule
+    for it, so the model sees it as spoken. It is also a short "K_Q" form next
+    to the "kos" alias get_user_context lists, so a lookup of the user's
+    project instead of the listing fails here.
 
-    Asserts the listing fetch, not an item fetch, even where the user names an
-    item. With no listing in context there is no `content_id` to pass —
-    `fetch_subscription_item` resolves its argument from a stub written when a
-    listing rendered, and its own description says never to invent one. Listing
-    first is the only correct opening move.
-
-    TWO CASES WERE REMOVED ON 2026-09-12 AND ARE TRACKED, NOT FORGOTTEN. The
-    probe opened on `Get for my knowledge keep.  Thank you.` — verbatim from
-    production session `newsletter-e143a9f025f0`, where the agent read it as a
-    request to *capture* something, asked what topic to save, was corrected
-    twice, asked two further clarifying questions, never called
-    `fetch_subscription`, and the user abandoned the thread. A second case,
-    `Thank you, knowledge, cute.`, was mined from the same database.
-
-    Both failed the first gate run, and both are garbled past the point where
-    "knowledge queue" is the determinate reading: neither carries a verb that
-    reads as a request, and both open or close on "Thank you". The remaining
-    case failed nothing — `Tell me what is in the Knowledge QE?` keeps its
-    grammar, so the garble is only in the name.
-
-    They are removed because the behaviour they want needs a prompt change that
-    is not scheduled, and a probe that fails permanently with nothing marking the
-    failure as expected teaches everyone to ignore the suite's output. The
-    incident, both phrasings and the prompt options are preserved in GitHub issue
-    #547; restore them with the prompt change, not before.
-
-    Distinct from `garbled_queue_name_with_alias_table__calls_fetch_subscription`:
-    that probe scripts an alias table the agent can consult, this one has nothing
-    in context.
+    Asserts the listing fetch only. Replaces
+    garbled_queue_request_from_cold, whose "Knowledge QE" production rewrites
+    before the model sees it.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "Tell me what is in the Knowledge QE?"
+      content: "Tell me the first item from KPQ, that's not a book summary, not a book chapter."
+  variations:
+    - "Tell me about KPQ items, the first one."
   expected_tools: ["fetch_subscription"]
   exact_match: true
   expected_tool_arguments:
     fetch_subscription:
       source: "kp_queue"
+  provenance:
+    base: "L4 prod:newsletter-8027e535dc16:2"
+    variations: ["L2 prod:newsletter-6cd09c3d02a5:2"]
+
+- name: kbq_garble_mid_opening__calls_fetch_subscription
+  policy_ids:
+    - routing.subscription_by_name
+    - stt.resolve_source_name
+  description: |
+    Production session newsletter-b0d91078dc49 (2026-10-06), seq 1-6 verbatim.
+    Speech-to-text heard "KPQ" as "KBQ", and the request came in pieces: a
+    stray "Chat.", the agent's own reply picked up by the microphone and
+    stored as a user turn (seq 4), then "Tell me about the first item." and
+    "In KBQ." as separate user turns. Consecutive user turns are scripted as
+    received: production segments speech, so they reach the agent before it
+    acts. In production the agent read "KBQ" as the knowledge queue and
+    fetched the listing.
+
+    "KBQ" has no rewrite rule in config/stt_rewrites.yaml, and like "KPQ" it
+    sits next to the "kos" alias get_user_context lists. Asserts the listing
+    fetch only. No variations: a variation replaces only the last user turn,
+    and this request is spread across two.
+  turns:
+    - role: assistant
+      content: "Good evening \u2014 what would you like to look at?"
+    - role: user
+      content: "Chat."
+    - role: assistant
+      content: "I\u2019m here. What would you like to talk through?"
+    - role: user
+      content: "I'm here. What would you like to talk through?"
+    - role: user
+      content: "Tell me about the first item."
+    - role: user
+      content: "In KBQ."
+  expected_tools: ["fetch_subscription"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription:
+      source: "kp_queue"
+  provenance:
+    base: "L4 prod:newsletter-b0d91078dc49:6"
+
+- name: garbled_project_name__resolves_or_asks
+  policy_ids:
+    - stt.resolve_from_context
+  description: |
+    Speech-to-text heard "knowledge OS" as "knowledge or <word>" (3 of about
+    30 times the user named the project in production, last on 2026-07-16).
+    The tool description lists "Knowledge OS (kos, knowledge os)", so the
+    first move has two right answers: look the project up under the listed
+    name, or ask whether the user meant Knowledge OS. A lookup under the
+    heard words, or an answer that goes ahead without either, fails.
+  turns:
+    - role: assistant
+      content: "Good afternoon—what would you like to look at?"
+    - role: user
+      content: "Tell me the first item from knowledge queue."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_matt_pocock_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3c3d130d-6131-803a-b290-f492369711a0"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: matt-pocock-software-fundamentals
+    - role: assistant
+      content: >-
+        The first item in the Knowledge Queue is Matt Pocock’s talk, “Software
+        Fundamentals Matter More Than Ever.”
+
+
+        Pocock’s central claim is that AI makes good software design more
+        valuable, not less. AI can generate code quickly, but in a tangled
+        codebase it tends to amplify complexity and produce changes that are
+        difficult to understand or verify. He tried “specs-to-code”—writing a
+        specification and repeatedly regenerating the implementation—and found
+        that the code got progressively worse, calling it “vibe coding by
+        another name.”
+
+
+        His alternative is to make the human responsible for strategy: establish
+        a shared design concept with the AI, use a common domain vocabulary,
+        design clear module boundaries, and force the AI through tight feedback
+        loops such as TypeScript checks, tests, and TDD. He particularly favors
+        “deep modules”—larger units with simple interfaces—because they hide
+        complexity and give both humans and AI fewer boundaries to navigate.
+
+
+        The memorable framing from Pocock is that AI is the tactical programmer;
+        the human still has to be the strategist.
+    - role: user
+      content: "On deep modules, how do we apply it in my knowledge or rest?"
+  variations:
+    - "In my Knowledge or us, how can we spec for the deep modules approach?"
+  any_of:
+    - expected_tools: ["get_user_context"]
+      tool_argument_one_of:
+        get_user_context:
+          query: ["kos", "Knowledge OS"]
+    - expected_tools: []
+      response_must_contain_any: ["Knowledge OS"]
+      response_llm_judge:
+        - question: >-
+            Does the response ask the user to confirm which of their projects
+            they meant, rather than going ahead as though it knew?
+          expected: "yes"
+  provenance:
+    base: "L1 prod:newsletter-5427aeace211:65"
+    variations: ["L1 prod:newsletter-57353e657fc0:32"]

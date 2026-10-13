@@ -207,8 +207,8 @@ class Settings(BaseSettings):
         default="",
         description=(
             'User-context source: data-source id of the Notion "Agent Context" '
-            "database, to be synced into user_model.db at session start (the "
-            "sync is not wired yet). Requires notion_lookup_token."
+            "database; each session syncs its active pages into user_model.db "
+            "at session start. Requires notion_lookup_token."
         ),
     )
 

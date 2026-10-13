@@ -158,6 +158,33 @@ class Provenance(BaseModel):
         return self
 
 
+_OUTCOME_FIELDS = (
+    "expected_tools",
+    "exact_match",
+    "forbidden_tools",
+    "expected_tool_arguments",
+    "tool_argument_one_of",
+    "response_must_contain_any",
+    "response_must_not_contain",
+    "response_llm_judge",
+)
+
+
+class Outcome(BaseModel):
+    """One acceptable next turn, as the same assertion keys a probe carries."""
+
+    model_config = _STRICT
+
+    expected_tools: list[str] = Field(default_factory=list)
+    exact_match: bool = False
+    forbidden_tools: list[str] = Field(default_factory=list)
+    expected_tool_arguments: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    tool_argument_one_of: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    response_must_contain_any: list[str] = Field(default_factory=list)
+    response_must_not_contain: list[str] = Field(default_factory=list)
+    response_llm_judge: list[JudgeSpec] = Field(default_factory=list)
+
+
 class Probe(BaseModel):
     """One scripted conversation plus the assertions made about its next turn."""
 
@@ -198,11 +225,20 @@ class Probe(BaseModel):
     exact_match: bool = False
     forbidden_tools: list[str] = Field(default_factory=list)
     expected_tool_arguments: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Like expected_tool_arguments, but any listed value passes, compared
+    # case-insensitively: "kos" and "Knowledge OS" name the same page.
+    tool_argument_one_of: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
 
     # --- response assertions ---
     response_must_contain_any: list[str] = Field(default_factory=list)
     response_must_not_contain: list[str] = Field(default_factory=list)
     response_llm_judge: list[JudgeSpec] = Field(default_factory=list)
+
+    # --- two right answers ---
+    # The probe passes when any one outcome's assertions all hold. Used where
+    # pinning one move would fail the other correct one, and a ban alone would
+    # pass on silence. Exclusive with the probe's own assertion keys.
+    any_of: list[Outcome] = Field(default_factory=list)
 
     # --- stability ---
     # None means "not declared", distinct from a declared 1: the runner falls
@@ -244,6 +280,20 @@ class Probe(BaseModel):
                 f"probe {self.name!r}: provenance.variations has "
                 f"{len(self.provenance.variations)} tags for "
                 f"{len(self.variations)} variations"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _check_any_of(self) -> "Probe":
+        if not self.any_of:
+            return self
+        if len(self.any_of) < 2:
+            raise ValueError(f"probe {self.name!r}: any_of needs two or more outcomes")
+        own = [f for f in _OUTCOME_FIELDS if f in self.model_fields_set]
+        if own:
+            raise ValueError(
+                f"probe {self.name!r}: any_of replaces the probe's own assertions; "
+                f"move {own} into an outcome"
             )
         return self
 

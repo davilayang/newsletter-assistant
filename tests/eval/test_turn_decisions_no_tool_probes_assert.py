@@ -18,6 +18,7 @@ _RESPONSE_ASSERTIONS = (
     "response_llm_judge",
 )
 
+
 # A probe asserts "call nothing" only when it declares no expected tools AND no
 # ban. With a ban declared the ban IS the constraint and other calls are
 # legitimate, so the runner skips the call-nothing assertion — `forbidden_tools`
@@ -27,19 +28,28 @@ _RESPONSE_ASSERTIONS = (
 # `not p.expected_tools` rather than `== []`: the predecessor compared against
 # `[]` and so missed any probe that omits the key, even though such a probe
 # asserts call-nothing exactly as one declaring `[]` does.
-_NO_TOOL_PROBES = sorted(
-    {
-        p.name.split("::")[0]
-        for p in load_probes()
-        if not p.expected_tools and not p.forbidden_tools
-    }
-)
+def _assertion_sets(probe):
+    """The probe itself, or each of its `any_of` outcomes: an outcome that
+    calls nothing passes on silence just as a probe does."""
+    if not probe.any_of:
+        return [(probe.name.split("::")[0], probe)]
+    return [
+        (f"{probe.name.split('::')[0]}[outcome {i}]", o)
+        for i, o in enumerate(probe.any_of, 1)
+    ]
 
 
-@pytest.mark.parametrize("name", _NO_TOOL_PROBES)
+_NO_TOOL_SETS = {
+    label: spec
+    for p in load_probes()
+    for label, spec in _assertion_sets(p)
+    if not spec.expected_tools and not spec.forbidden_tools
+}
+
+
+@pytest.mark.parametrize("name", sorted(_NO_TOOL_SETS))
 def test_a_no_tool_probe_asserts_something_about_the_reply(name: str):
-    probe = next(p for p in load_probes() if p.name.split("::")[0] == name)
-    declared = [k for k in _RESPONSE_ASSERTIONS if getattr(probe, k)]
+    declared = [k for k in _RESPONSE_ASSERTIONS if getattr(_NO_TOOL_SETS[name], k)]
     assert declared, (
         f"probe {name!r} asserts `expected_tools: []` and nothing about the "
         f"reply, so it passes on an empty one. Add one of "
