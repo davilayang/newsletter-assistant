@@ -234,7 +234,12 @@ env = { EVAL_GATE_REQUIRED = "1" }
 help = "Run run_effects fixtures (full-agent harness; replay mode is offline, LLM-driven mode loads .env.eval automatically)"
 
 [tool.poe.tasks.test-run-effects-one]
-cmd = "pytest tests/agent/test_run_effects.py -v -m run_effects -k ${name}"
+# Mints a run_id so the single fixture being iterated on is traced to Langfuse.
+shell = """
+  export EVAL_RUN_ID=$(python -m eval._shared.run_context run_effects_one)
+  echo "run_id: $EVAL_RUN_ID"
+  pytest tests/agent/test_run_effects.py -v -m run_effects -k "$name"
+"""
 envfile = ".env.eval"
 # Asked-for by name: missing credentials must fail, not skip to a green.
 env = { EVAL_GATE_REQUIRED = "1" }
