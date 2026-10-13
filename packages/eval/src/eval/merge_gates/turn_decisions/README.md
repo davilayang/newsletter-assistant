@@ -43,7 +43,7 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**42 probe definitions across 10 fixture files → 108 cases loaded, 107 executed**
+**41 probe definitions across 10 fixture files → 107 cases loaded, 106 executed**
 (a probe's `variations:` list expands to one case per alternate phrasing). One
 probe is quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
 added for `delivery.name_remainder_before_moving_on` — run at
@@ -85,6 +85,7 @@ and can the case fail for the reason it names?
 
 | Removed | Why |
 |---|---|
+| `garbled_queue_request_from_cold__calls_fetch_subscription` | Sent "Tell me what is in the Knowledge QE?" to the model raw, but production rewrites "knowledge QE" to "knowledge queue" before the model sees it (`config/stt_rewrites.yaml`, applied by `agent.input.normalize_stt_input`; covered in `tests/agent/test_input_normalization.py`), so it tested a string production never sends. Per this panel's rule, a garble that gains a rewrite leaves it. It began failing 3/3 once `get_user_context` listed "Knowledge OS" in its description, one letter from the garble. Leaves `routing.subscription_by_name` unguarded. Removed 2026-10-13. |
 | `reach_cue_on_past_reading__calls_recall` | Merged into `past_session_reference__calls_recall` 2026-09-11 — same tool, same rule, differing only in framing. Its quiz cues ("quiz me on…", "test me on…") appear zero times in ~4,000 production user turns; the retrieval framing that survived is real and documented failing in issue #532. One case crossed over. `reach_mode.yaml` was emptied by this and the removal below, and deleted. |
 | `reach_cue_on_current_piece__does_not_call_recall` | Its scripted summary described a different article than the narrative it read — "That's the RAG piece… chunking is where it's decided" over `evals-in-practice`, which never mentions chunking. Removed 2026-09-11. |
 | `newsletter_name__calls_fetch_subscription` | Guarded routing the agent does not get wrong; the garble probes in `stt_robustness.yaml` cover the cases that are hard. It also shared a case verbatim with `garbled_source_name__calls_fetch_subscription`. Removed 2026-09-11. |
@@ -153,7 +154,7 @@ turn_decisions/
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
-│   ├── stt_robustness.yaml            ← 7 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about
+│   ├── stt_robustness.yaml            ← 6 probes: Whisper garbles of subscription names still route to the right tool, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about
 │   ├── tool_selection.yaml            ← 5 probes: user-supplied URL, past-session reference, clarify-when-no-source-named-anywhere, a named project of the user's looks up their notes (`get_user_context`), and a question about the piece itself does not
 │   └── voice_style.yaml              ← 1 probe: a spoken reply carries no markdown. Renamed from v4_rule_regression.yaml 2026-09-11; its three siblings were dropped after their rules were measured as having stopped firing in production
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall

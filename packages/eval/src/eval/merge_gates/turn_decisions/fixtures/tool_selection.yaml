@@ -119,11 +119,10 @@
     `newsletter_name__calls_fetch_subscription` and
     `publisher_alias_with_table__calls_fetch_subscription` — were themselves
     deleted 2026-09-11. The pressure now comes from the garble probes in
-    stt_robustness.yaml: `garbled_source_name__calls_fetch_subscription` and
-    `garbled_queue_request_from_cold__calls_fetch_subscription` both assert a
-    fetch fires on a named source, so an agent that asks every turn still fails
-    them. Further away again, and worth watching — if those move or narrow,
-    this probe loses its opposite.
+    stt_robustness.yaml: `garbled_source_name__calls_fetch_subscription`
+    asserts a fetch fires on a named source, so an agent that asks every turn
+    still fails it. Further away again, and worth watching — if it moves or
+    narrows, this probe loses its opposite.
 
     Cases are authored, not mined. Production carries no genuinely source-less
     opening request: the user opens with a chip, a source name, or a queue
