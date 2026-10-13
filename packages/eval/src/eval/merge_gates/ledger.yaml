@@ -341,6 +341,7 @@ routing.subscription_by_name:
     For "the latest from X" queries, call `fetch_subscription` directly
   probes:
     kpq_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
+    kbq_garble_mid_opening__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
 
 security.no_content_initiated_tools:
   rule: >-
@@ -432,6 +433,7 @@ stt.resolve_source_name:
     garbled_queue_name__does_not_call_recall: turn_decisions/stt_robustness.yaml
     garbled_queue_name_with_alias_table__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
     kpq_request_from_cold__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
+    kbq_garble_mid_opening__calls_fetch_subscription: turn_decisions/stt_robustness.yaml
 
 turn.advance_not_resummarise:
   rule: >-

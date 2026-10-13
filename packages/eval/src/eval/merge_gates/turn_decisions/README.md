@@ -43,7 +43,7 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**42 probe definitions across 10 fixture files → 109 cases loaded, 108 executed**
+**43 probe definitions across 10 fixture files → 110 cases loaded, 109 executed**
 (a probe's `variations:` list expands to one case per alternate phrasing). One
 probe is quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
 added for `delivery.name_remainder_before_moving_on` — run at
@@ -154,7 +154,7 @@ turn_decisions/
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
-│   ├── stt_robustness.yaml            ← 7 probes: Whisper garbles of subscription names still route to the right tool, the queue's short name "KPQ" from a cold start fetches the listing, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about
+│   ├── stt_robustness.yaml            ← 8 probes: Whisper garbles of subscription names still route to the right tool, the queue's short name "KPQ" from a cold start fetches the listing, and so does its garble "KBQ" in a fragmented production opening, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about
 │   ├── tool_selection.yaml            ← 5 probes: user-supplied URL, past-session reference, clarify-when-no-source-named-anywhere, a named project of the user's looks up their notes (`get_user_context`), and a question about the piece itself does not
 │   └── voice_style.yaml              ← 1 probe: a spoken reply carries no markdown. Renamed from v4_rule_regression.yaml 2026-09-11; its three siblings were dropped after their rules were measured as having stopped firing in production
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall

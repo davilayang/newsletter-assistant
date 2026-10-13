@@ -285,6 +285,45 @@
     base: "L4 prod:newsletter-8027e535dc16:2"
     variations: ["L2 prod:newsletter-6cd09c3d02a5:2"]
 
+- name: kbq_garble_mid_opening__calls_fetch_subscription
+  policy_ids:
+    - routing.subscription_by_name
+    - stt.resolve_source_name
+  description: |
+    Production session newsletter-b0d91078dc49 (2026-10-06), seq 1-6 verbatim.
+    Speech-to-text heard "KPQ" as "KBQ", and the request came in pieces: a
+    stray "Chat.", the agent's own reply picked up by the microphone and
+    stored as a user turn (seq 4), then "Tell me about the first item." and
+    "In KBQ." as separate user turns. Consecutive user turns are scripted as
+    received: production segments speech, so they reach the agent before it
+    acts. In production the agent read "KBQ" as the knowledge queue and
+    fetched the listing.
+
+    "KBQ" has no rewrite rule in config/stt_rewrites.yaml, and like "KPQ" it
+    sits next to the "kos" alias get_user_context lists. Asserts the listing
+    fetch only. No variations: a variation replaces only the last user turn,
+    and this request is spread across two.
+  turns:
+    - role: assistant
+      content: "Good evening \u2014 what would you like to look at?"
+    - role: user
+      content: "Chat."
+    - role: assistant
+      content: "I\u2019m here. What would you like to talk through?"
+    - role: user
+      content: "I'm here. What would you like to talk through?"
+    - role: user
+      content: "Tell me about the first item."
+    - role: user
+      content: "In KBQ."
+  expected_tools: ["fetch_subscription"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription:
+      source: "kp_queue"
+  provenance:
+    base: "L4 prod:newsletter-b0d91078dc49:6"
+
 - name: garbled_project_name__resolves_or_asks
   policy_ids:
     - stt.resolve_from_context
