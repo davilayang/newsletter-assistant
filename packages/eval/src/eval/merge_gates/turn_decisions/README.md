@@ -326,7 +326,7 @@ user turn.
    set of the assertions above; the probe passes when one outcome holds
    entirely. For a turn with two right moves, where pinning one fails the
    other and a ban alone passes on silence:
-   `misheard_project_name__resolves_or_asks` accepts a lookup under the
+   `garbled_project_name__resolves_or_asks` accepts a lookup under the
    resolved project name or a question naming it.
 
 All five are opt-in per probe via YAML keys. A probe can use any

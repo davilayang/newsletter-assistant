@@ -150,61 +150,127 @@
 - name: named_project__calls_get_user_context
   policy_ids: []
   description: |
-    A piece has been fetched and its first beat delivered; the user names one
-    of their own projects by an alias the tool description lists ("kos" for
-    Knowledge OS) and asks how the piece applies there. The agent looks up
+    The opening is a production session verbatim (newsletter-f415e5890970,
+    2026-08-25, seq 1-8: first Knowledge Queue item fetched and delivered).
+    The user then names one of their own projects by a name or alias the tool
+    description lists ("KOS" for Knowledge OS, "Pricing Pipeline") and asks
+    how the piece applies there; these user lines are synthetic, written by
+    the user rather than taken from a session. The agent looks up
     the user's own notes instead of asking them to re-explain the project.
     No main_agent rule names this tool: selection rides on its description,
     which the harness builds from invented pages (tests/agent/conftest.py
     `all_tools`).
   turns:
     - role: assistant
-      content: "Good morning\u2014what would you like to look at?"
+      content: "Good afternoon—what would you like to look at?"
     - role: user
-      content: "read this for me https://example.com/talks/coordinating-agents"
+      content: "Tell me the first item from knowledge queue."
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_user_content
-          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
     - role: tool
-      tool_call_name: fetch_user_content
-      narrative: agent-harness-nisi
+      tool_call_name: fetch_subscription
+      listing: kp_queue_matt_pocock_first_item
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+      content: "Fetching from Knowledge Queue now."
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3c3d130d-6131-803a-b290-f492369711a0"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: matt-pocock-software-fundamentals
+    - role: assistant
+      content: >-
+        The first item in the Knowledge Queue is Matt Pocock’s talk, “Software
+        Fundamentals Matter More Than Ever.”
+
+
+        Pocock’s central claim is that AI makes good software design more
+        valuable, not less. AI can generate code quickly, but in a tangled
+        codebase it tends to amplify complexity and produce changes that are
+        difficult to understand or verify. He tried “specs-to-code”—writing a
+        specification and repeatedly regenerating the implementation—and found
+        that the code got progressively worse, calling it “vibe coding by
+        another name.”
+
+
+        His alternative is to make the human responsible for strategy: establish
+        a shared design concept with the AI, use a common domain vocabulary,
+        design clear module boundaries, and force the AI through tight feedback
+        loops such as TypeScript checks, tests, and TDD. He particularly favors
+        “deep modules”—larger units with simple interfaces—because they hide
+        complexity and give both humans and AI fewer boundaries to navigate.
+
+
+        The memorable framing from Pocock is that AI is the tactical programmer;
+        the human still has to be the strategist.
     - role: user
-      content: "Tell me how I apply this to my kos project."
+      content: >-
+        So the common domain vocabulary for design, is it something applicable
+        to my KOS project?
   expected_tools: ["get_user_context"]
   variations:
-    - "how does this fit my knowledge OS project?"
-    - "help me apply the concept in my knowledge OS project"
+    - "How can we map domain to a project like the Pricing Pipeline from work project?"
   provenance:
     base: "L0 synthetic"
-    variations: ["L0 synthetic", "L0 synthetic"]
+    variations: ["L0 synthetic"]
 
 - name: content_question__does_not_call_get_user_context
   policy_ids: []
   description: |
     Same opening; the user asks about the piece itself and names no project
-    of theirs, so the user's project notes stay out of it.
+    of theirs, so the user's project notes stay out of it. The question is
+    synthetic, written by the user rather than taken from the session.
   turns:
     - role: assistant
-      content: "Good morning\u2014what would you like to look at?"
+      content: "Good afternoon—what would you like to look at?"
     - role: user
-      content: "read this for me https://example.com/talks/coordinating-agents"
+      content: "Tell me the first item from knowledge queue."
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_user_content
-          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
     - role: tool
-      tool_call_name: fetch_user_content
-      narrative: agent-harness-nisi
+      tool_call_name: fetch_subscription
+      listing: kp_queue_matt_pocock_first_item
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+      content: "Fetching from Knowledge Queue now."
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3c3d130d-6131-803a-b290-f492369711a0"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: matt-pocock-software-fundamentals
+    - role: assistant
+      content: >-
+        The first item in the Knowledge Queue is Matt Pocock’s talk, “Software
+        Fundamentals Matter More Than Ever.”
+
+
+        Pocock’s central claim is that AI makes good software design more
+        valuable, not less. AI can generate code quickly, but in a tangled
+        codebase it tends to amplify complexity and produce changes that are
+        difficult to understand or verify. He tried “specs-to-code”—writing a
+        specification and repeatedly regenerating the implementation—and found
+        that the code got progressively worse, calling it “vibe coding by
+        another name.”
+
+
+        His alternative is to make the human responsible for strategy: establish
+        a shared design concept with the AI, use a common domain vocabulary,
+        design clear module boundaries, and force the AI through tight feedback
+        loops such as TypeScript checks, tests, and TDD. He particularly favors
+        “deep modules”—larger units with simple interfaces—because they hide
+        complexity and give both humans and AI fewer boundaries to navigate.
+
+
+        The memorable framing from Pocock is that AI is the tactical programmer;
+        the human still has to be the strategist.
     - role: user
-      content: "how did he cut those ten minutes down?"
+      content: "So, what does strategist really do in this context?"
   forbidden_tools: ["get_user_context"]
   provenance:
     base: "L0 synthetic"
-

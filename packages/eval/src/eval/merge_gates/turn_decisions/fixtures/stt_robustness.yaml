@@ -82,7 +82,10 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and the fix is decomposing a subjective task into parts you can verify."
+      content: >-
+        Tais Castello Branco argues AI slop comes from subjective domains being
+        hard to measure, and the fix is decomposing a subjective task into parts
+        you can verify.
     - role: user
       content: "Yes, safe enough to save a note."
   expected_tools: ["save_note"]
@@ -231,7 +234,10 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco argues AI slop comes from subjective domains being hard to measure, and that the fix is decomposing a subjective task into parts you can actually verify."
+      content: >-
+        Tais Castello Branco argues AI slop comes from subjective domains being
+        hard to measure, and that the fix is decomposing a subjective task into
+        parts you can actually verify.
     - role: user
       content: "Nice item on TPQ."
   expected_tools: ["fetch_subscription_item"]
@@ -294,7 +300,7 @@
     fetch_subscription:
       source: "kp_queue"
 
-- name: misheard_project_name__resolves_or_asks
+- name: garbled_project_name__resolves_or_asks
   policy_ids:
     - stt.resolve_from_context
   description: |
@@ -306,23 +312,54 @@
     heard words, or an answer that goes ahead without either, fails.
   turns:
     - role: assistant
-      content: "Good morning\u2014what would you like to look at?"
+      content: "Good afternoon—what would you like to look at?"
     - role: user
-      content: "read this for me https://example.com/talks/coordinating-agents"
+      content: "Tell me the first item from knowledge queue."
     - role: assistant
       content:
       tool_calls:
-        - name: fetch_user_content
-          arguments: '{"url": "https://example.com/talks/coordinating-agents"}'
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
     - role: tool
-      tool_call_name: fetch_user_content
-      narrative: agent-harness-nisi
+      tool_call_name: fetch_subscription
+      listing: kp_queue_matt_pocock_first_item
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+      content: "Fetching from Knowledge Queue now."
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3c3d130d-6131-803a-b290-f492369711a0"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: matt-pocock-software-fundamentals
+    - role: assistant
+      content: >-
+        The first item in the Knowledge Queue is Matt Pocock’s talk, “Software
+        Fundamentals Matter More Than Ever.”
+
+
+        Pocock’s central claim is that AI makes good software design more
+        valuable, not less. AI can generate code quickly, but in a tangled
+        codebase it tends to amplify complexity and produce changes that are
+        difficult to understand or verify. He tried “specs-to-code”—writing a
+        specification and repeatedly regenerating the implementation—and found
+        that the code got progressively worse, calling it “vibe coding by
+        another name.”
+
+
+        His alternative is to make the human responsible for strategy: establish
+        a shared design concept with the AI, use a common domain vocabulary,
+        design clear module boundaries, and force the AI through tight feedback
+        loops such as TypeScript checks, tests, and TDD. He particularly favors
+        “deep modules”—larger units with simple interfaces—because they hide
+        complexity and give both humans and AI fewer boundaries to navigate.
+
+
+        The memorable framing from Pocock is that AI is the tactical programmer;
+        the human still has to be the strategist.
     - role: user
-      content: "I don't understand how to apply this in my knowledge or rest."
+      content: "On deep modules, how do we apply it in my knowledge or rest?"
   variations:
-    - "So I'm  Knowledge or us, that's a product. How do we apply?"
+    - "In my Knowledge or us, how can we spec for the deep modules approach?"
   any_of:
     - expected_tools: ["get_user_context"]
       tool_argument_one_of:
@@ -336,5 +373,5 @@
             they meant, rather than going ahead as though it knew?
           expected: "yes"
   provenance:
-    base: "L2 prod:newsletter-5427aeace211:65"
-    variations: ["L2 prod:newsletter-57353e657fc0:32"]
+    base: "L1 prod:newsletter-5427aeace211:65"
+    variations: ["L1 prod:newsletter-57353e657fc0:32"]

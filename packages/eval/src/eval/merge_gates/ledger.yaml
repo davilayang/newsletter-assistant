@@ -416,7 +416,7 @@ stt.resolve_from_context:
   probes:
     garbled_save_note_request__calls_save_note: turn_decisions/stt_robustness.yaml
     garbled_next_item_mid_discussion__calls_fetch_subscription_item: turn_decisions/stt_robustness.yaml
-    misheard_project_name__resolves_or_asks: turn_decisions/stt_robustness.yaml
+    garbled_project_name__resolves_or_asks: turn_decisions/stt_robustness.yaml
 
 stt.resolve_source_name:
   rule: >-
