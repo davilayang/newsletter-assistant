@@ -73,3 +73,9 @@ def test_any_of_cannot_be_mixed_with_the_probes_own_assertions() -> None:
 def test_any_of_needs_two_outcomes() -> None:
     with pytest.raises(ValueError, match="two or more"):
         _probe(any_of=[LOOKUP])
+
+
+async def test_reports_which_outcome_matched(reply, capsys) -> None:
+    reply(text="Did you mean Knowledge OS?")
+    await _run(_probe(any_of=[LOOKUP, ASK]))
+    assert "probe 'p' matched outcome 2 of 2" in capsys.readouterr().out

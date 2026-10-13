@@ -389,6 +389,8 @@ async def _run_turn_decisions_single(
         )
         try:
             await _assert_outcome(as_probe, response)
+            # Printed so the pytest JSON report's stdout records which right answer it was.
+            print(f"probe {probe.name!r} matched outcome {i} of {len(probe.any_of)}")
             return
         except AssertionError as exc:
             failures.append(f"outcome {i}: {exc}")
