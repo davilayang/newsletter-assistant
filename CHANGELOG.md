@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+---
 
-- **The agent no longer logs `metrics_collected is deprecated` at the start of every session.** The LLM metrics handler moved from the session's deprecated `metrics_collected` event (livekit-agents 1.6) to the same event on the LLM instance, which emits the identical per-call metrics. The suggested replacements were not used because each drops data the handler stores: `session_usage_updated` is a cumulative per-model total with no latency, and `ChatMessage.metrics` has no token counts and no entry for a generation that only calls a tool. `llm_events` rows and the per-turn Langfuse metadata (`model`, tokens, `ttft_ms`, `is_fallback`) are unchanged: a live session wrote one row per LLM call, including the tool-call generation. (`services/agent/src/agent/agent.py`)
+## [0.58.2] — 2026-10-14
+
+### Changed
+
+- **The agent no longer logs `metrics_collected is deprecated` once per session.** The LLM metrics handler now listens on the LLM instance instead of the session's deprecated event (livekit-agents 1.6); the LLM sends the same per-call metrics. The suggested replacements were not used because each drops data the handler stores: `session_usage_updated` is a running per-model total with no latency, and `ChatMessage.metrics` has no token counts and no entry for a tool-call-only generation. `llm_events` rows and per-turn Langfuse metadata are unchanged; a live session wrote one row per LLM call, the tool-call generation included. (`services/agent/src/agent/agent.py`)
 
 ---
 
