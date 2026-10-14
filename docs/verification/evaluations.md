@@ -211,8 +211,9 @@ Runs** DB (`answer-verification`, 2026-07-30):
 4-stage chain stays dissolved (single primitive); delivery = a post-session score.
 κ 0.59/0.526 ternary accepted **because binary κ (0.716) + leak-recall (0.94) are
 what matter for a precision-first trust signal** — not gate-moving. **Production
-wiring landed** (judge in `core.verification`; per-session emission on a daemon
-thread from `evaluators/run.py::spawn_answer_verification`). It first posted three flat
+wiring landed** (judge in `core.verification`; per-session emission from a detached
+process started by `evaluators/run.py::spawn_answer_verification`; until 2026-10-14 it was a daemon
+thread the worker killed on exit, so no judge score reached production Langfuse between 2026-08-01 and that date). It first posted three flat
 `answer_*` scores; from 2026-08-11 it posts the `evidence_grounded` holder plus the
 observe-layer `answer_structural_integrity`, with judged-coverage demoted from a score to
 the suppression input behind the holder.

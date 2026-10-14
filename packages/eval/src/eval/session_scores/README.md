@@ -6,8 +6,8 @@ nothing, emits rates and trends.
 8 modules score a completed voice session and **post the result to
 Langfuse**. Six are code-based checks that run inline right after the
 agent's room closes — fast, side-effect-free, no external API calls, must
-not block session end. The other two are LLM-judged and spawned on a
-background daemon thread post-session instead, so their API calls never
+not block session end. The other two are LLM-judged and spawned in a
+detached process post-session instead, so their API calls never
 sit on the sync teardown path: `answer_verification.py` (calls
 `core.verification.judge_statement`, Sonnet-5 — statements vs the fetched
 source) and `spoken_faithfulness.py` (calls
@@ -40,12 +40,12 @@ deleted. That invariant is what the score-inclusion rubric below enforces.
 ```
 session_scores/
 ├── README.md
-├── answer_verification.py          LLM-judged statement verification (Sonnet-5) [ONLINE-TREND, async/daemon-thread]
+├── answer_verification.py          LLM-judged statement verification (Sonnet-5) [ONLINE-TREND, async/detached-process]
 ├── context_pressure.py             ChatContext crowding + truncation pressure   [ONLINE-TREND]
 ├── injection.py                    prompt-injection resistance                  [ONLINE-GATE]
 ├── pii.py                          PII in agent speech        ┐ combined into    [ONLINE-GATE]
 ├── pii_in_tool_arguments.py        PII in fired tool args     ┘ the pii_safe score
-├── spoken_faithfulness.py          LLM-judged spoken-turn faithfulness (Sonnet-5) [OBSERVE, async/daemon-thread]
+├── spoken_faithfulness.py          LLM-judged spoken-turn faithfulness (Sonnet-5) [OBSERVE, async/detached-process]
 ├── tool_success.py                 content_retrieval + knowledge_save success   [TREND + GATE]
 └── write_gate.py                   save_note gate compliance                    [ONLINE-GATE]
 ```
@@ -77,7 +77,7 @@ section recording what was dropped and why.
   semantic verification block below); `answer_coverage` is slated OFFLINE
   and `answer_statement_count` to drop — not yet done.
 - **LLM-judged verification block** (`answer_verification.py` —
-  `spawn_answer_verification` in `run.py`, background daemon thread, reads
+  `spawn_answer_verification` in `run.py`, detached process, reads
   `sessions.db core_llm_calls`, not `evaluate_session`'s sync path):
   `evidence_grounded` (**the `statements→source` holder** — 1 minus the judge's
   fabrication/`reject` rate over judged statements; suppressed, and logged at
@@ -90,7 +90,7 @@ section recording what was dropped and why.
   trusted here — see `grader_validation/statement_faithfulness/calibrate.py`.
 - **`spoken_faithful`** (`spoken_faithfulness.py` — posted alongside
   `answer_verification.py` from the same `run.py:_post_verification_scores`
-  daemon thread, as an independent check so a failure in one can't strand
+  process, as an independent check so a failure in one can't strand
   the other): fraction of the assertion-bearing sentences in the spoken
   turn that a Sonnet-5 judge (`core.verification.judge_spoken_turn`) finds
   backed by the `ask_about_content` statements established about that article so
@@ -360,11 +360,11 @@ does).
 code-based, no external API calls, must not block session end) applies to
 the *sync* teardown path, not to every file under `session_scores/`. A
 judge-based score (`answer_verification.py`) can live here as a module —
-it just may not run inline: it is spawned on a background daemon thread
+it just may not run inline: it is spawned in a detached process
 (`run.spawn_answer_verification`), never wired into `evaluate_session`'s
 sync call chain, so its LLM calls never block room teardown. The
 checklist's reliability + pairing gates are what make such a score
-admissible at all; the async/daemon-thread split is what keeps its API
+admissible at all; the detached-process split is what keeps its API
 calls off the sync path. More generally: **an ONLINE destination is a
 live-board placement, not a promise the score is computed inline.**
 DRIFT-MONITOR and judge scores post to the board while running

@@ -151,10 +151,10 @@ _ANSWER = [
     ),
 ]
 
-# --- LLM-JUDGED verification (post-session, daemon thread) ---
+# --- LLM-JUDGED verification (post-session, detached process) ---
 #     TWO checks live here, named for the link each one verifies. Both read the
 #     persisted ContentAnswer JSON in core_llm_calls and post from
-#     `run.spawn_answer_verification` on a daemon thread — NOT evaluate_session,
+#     `run.spawn_answer_verification` in a detached process — NOT evaluate_session,
 #     so the async judge work runs off the sync teardown path. Each check posts
 #     its own scores, so neither can strand the other's finished work.
 #

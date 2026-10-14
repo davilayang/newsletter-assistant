@@ -101,7 +101,9 @@ this score to what it measures (`response_verbosity_creep`).
   for a score that will also pool the extraction-narrative surface. The rename breaks
   Langfuse score history at that date; only 3 rows existed, so no backfill.
 
-**LLM-judged verification block — shipped (post-session daemon thread):**
+**LLM-judged verification block — shipped (post-session detached process):**
+
+None of these three scores reached production Langfuse between 2026-08-01 and 2026-10-14: the judges ran on a daemon thread that the worker killed on exit, before any judge call (prod `sessions.db` held zero `spoken_turn_judge` rows across 15 eligible sessions in the last 30 days of that window). They now run in a detached process, like the summary. Read any history before the fix as "not measured", and the known-wrong `spoken_faithful` reading below as recorded from design, not from live values.
 
 | Score | Flavor | Plain question | Standing |
 |---|---|---|---|

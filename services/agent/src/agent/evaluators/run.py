@@ -9,6 +9,8 @@ warns on any name missing from it, so a rename can't silently drift.
 """
 
 import logging
+import subprocess
+import sys
 
 from eval import (
     check_content_retrieval_success,
@@ -137,6 +139,7 @@ def post_scores_to_langfuse(
     *,
     trace_id: str | None = None,
     langfuse=None,
+    environment: str | None = None,
 ) -> None:
     """Post evaluation scores to Langfuse via SDK.
 
@@ -178,7 +181,7 @@ def post_scores_to_langfuse(
                 name=name,
                 value=value,
                 data_type="NUMERIC",
-                environment=tracing.get_environment(),
+                environment=environment or tracing.get_environment(),
             )
             posted += 1
         except Exception:
@@ -194,7 +197,9 @@ def post_scores_to_langfuse(
     )
 
 
-def _post_verification_scores(session_id: str, *, trace_id, langfuse) -> None:
+def _post_verification_scores(
+    session_id: str, *, trace_id, langfuse, environment: str | None = None
+) -> None:
     """Run each post-session verification check and post its scores.
 
     Two independent checks, named for the link each one verifies:
@@ -216,7 +221,11 @@ def _post_verification_scores(session_id: str, *, trace_id, langfuse) -> None:
             scores = asyncio.run(check(session_id))
             if scores:
                 post_scores_to_langfuse(
-                    session_id, scores, trace_id=trace_id, langfuse=langfuse
+                    session_id,
+                    scores,
+                    trace_id=trace_id,
+                    langfuse=langfuse,
+                    environment=environment,
                 )
         except Exception:
             logger.error(
@@ -228,30 +237,69 @@ def _post_verification_scores(session_id: str, *, trace_id, langfuse) -> None:
 
 
 def spawn_answer_verification(session_id: str) -> None:
-    """Run the post-session LLM judge (Sonnet-5, ~seconds of async calls) on a
-    daemon thread, off the synchronous teardown path — a judge error or timeout
-    must never harm session teardown or the summary. Captures trace_id + client
-    NOW; a later session's set_session_id would repoint the module globals.
-    No-op if no live Langfuse trace.
+    """Run the post-session LLM judges (Sonnet-5, ~seconds of async calls) in a
+    detached process, off the synchronous teardown path, so a judge error or
+    timeout can never harm session teardown or the summary.
 
-    Best-effort: as a daemon thread it is killed if the worker process exits
-    before it posts (no drain/retry). That's acceptable because the statements are
-    persisted in `core_llm_calls`, so a lost session is re-scorable offline (see
-    `eval.session_scores.answer_verification.score_answer_verification`). A
-    survive-teardown guarantee would need a subprocess (as the summary path
-    uses) plus passing trace_id + rebuilding the Langfuse client — not worth it
-    for a re-derivable trend point.
+    A process, not a thread: this runs during worker shutdown and the LiveKit
+    worker exits about a second later, killing any daemon thread before its
+    first judge call. Between 2026-08-03 and 2026-10-14 that lost every
+    session's judge scores. The summary path survives the same exit the same
+    way. trace_id and environment are captured NOW and passed as arguments,
+    because the child has no tracing state of its own. No-op if no live
+    Langfuse trace.
     """
-    import threading
-
     from agent import tracing
 
     trace_id = tracing.get_trace_id()
-    langfuse = tracing.get_langfuse_client()
-    if not trace_id or not langfuse:
+    if not trace_id or not tracing.get_langfuse_client():
         return
 
-    def _run() -> None:
-        _post_verification_scores(session_id, trace_id=trace_id, langfuse=langfuse)
+    subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "agent.evaluators.run",
+            session_id,
+            trace_id,
+            tracing.get_environment(),
+        ],
+        start_new_session=True,
+    )
 
-    threading.Thread(target=_run, name=f"verify-{session_id[:12]}", daemon=True).start()
+
+def main(argv: list[str] | None = None) -> None:
+    """Entry point for the detached judge process `spawn_answer_verification`
+    starts: `python -m agent.evaluators.run <session_id> <trace_id> <environment>`.
+
+    The child inherits no tracing state, so it builds its own Langfuse client
+    from the LANGFUSE_* env vars and tags scores with the worker's environment.
+    """
+    import os
+
+    import langfuse
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
+    session_id, trace_id, environment = argv if argv is not None else sys.argv[1:]
+    public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+    secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
+    if not public_key or not secret_key:
+        logger.warning(
+            "Langfuse keys not set; judge scores for %s not posted", session_id
+        )
+        return
+    client = langfuse.Langfuse(
+        public_key=public_key,
+        secret_key=secret_key,
+        base_url=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com"),
+        environment=environment,
+    )
+    _post_verification_scores(
+        session_id, trace_id=trace_id, langfuse=client, environment=environment
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.58.3] — 2026-10-14
+
+### Changed
+
+- **Post-session LLM judges now post their scores.** `evidence_grounded`, `answer_structural_integrity` and `spoken_faithful` ran on a daemon thread that the worker's exit killed before the first judge call, so none reached production Langfuse between 2026-08-01 and 2026-10-14. They now run in a detached process, as the session summary does, and tag scores with the worker's environment. Expect `spoken_faithful` to read low: its `orphan` label counts restating an earlier turn as ungrounded (see `SCORE_LEDGER.md`). (`services/agent/src/agent/evaluators/run.py`)
+
+---
+
 ## [0.58.2] — 2026-10-14
 
 ### Changed

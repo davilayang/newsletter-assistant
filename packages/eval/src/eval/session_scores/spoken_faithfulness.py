@@ -227,7 +227,7 @@ def _persist_verdict(
     row so a dip is diagnosable without re-running the judge.
 
     The posted score is a single scalar, so without this the per-segment labels
-    live only for the duration of the daemon thread that computed them: you can
+    live only for the duration of the process that computed them: you can
     see the number fall and not which sentence caused it. Written directly
     rather than through the `core.llm` telemetry chokepoint because the judge is
     a hard-wired cross-family Anthropic call that deliberately bypasses that
