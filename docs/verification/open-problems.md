@@ -135,7 +135,7 @@ summary, not as current behaviour.
    making the substitution visible in the labels.
 
 4. **The judge's verdicts are discarded.** Only the collapsed scalar is posted; the
-   per-sentence labels exist for the duration of one daemon thread and are then dropped
+   per-sentence labels exist for the duration of one post-session process and are then dropped
    (`post_scores_to_langfuse` writes a value and no comment, and the judge is a direct
    Anthropic call, outside both LiveKit's span instrumentation and the `core.llm`
    telemetry chokepoint). So a dip is visible but not diagnosable without re-running the

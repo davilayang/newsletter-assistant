@@ -151,7 +151,7 @@ def end_session_and_summarize(session_id: str) -> None:
         scores = evaluate_session(session_id)
         if scores:
             post_scores_to_langfuse(session_id, scores)
-        # LLM judge (Sonnet-5) runs on a daemon thread, off this sync path.
+        # LLM judges (Sonnet-5) run in a detached process, off this sync path.
         spawn_answer_verification(session_id)
     except Exception:
         logger.warning("Session evaluation failed for %s", session_id, exc_info=True)
