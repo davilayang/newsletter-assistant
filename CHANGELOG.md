@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Fixed
+---
 
-- **The post-session LLM judges now actually post their scores.** `evidence_grounded`, `answer_structural_integrity` and `spoken_faithful` ran on a daemon thread started during worker shutdown, and the worker exits about a second later, killing the thread before its first judge call. None of the three reached production Langfuse between 2026-08-01 and 2026-10-14, and prod `sessions.db` held zero `spoken_turn_judge` rows across the 15 sessions in the last 30 days of that window that should have been judged, while the deterministic scores from the same teardown posted normally. The judges now run in a detached process (`python -m agent.evaluators.run <session> <trace> <environment>`), the pattern the session summary already uses to survive the same exit; the child builds its own Langfuse client and tags scores with the worker's environment. Expect `spoken_faithful` to read low from the first live value: its `orphan` label counts restating an earlier turn as ungrounded, a known issue recorded in `SCORE_LEDGER.md`. (`services/agent/src/agent/evaluators/run.py`, `tests/agent/test_verification_spawn.py`)
+## [0.58.3] — 2026-10-14
+
+### Changed
+
+- **Post-session LLM judges now post their scores.** `evidence_grounded`, `answer_structural_integrity` and `spoken_faithful` ran on a daemon thread that the worker's exit killed before the first judge call, so none reached production Langfuse between 2026-08-01 and 2026-10-14. They now run in a detached process, as the session summary does, and tag scores with the worker's environment. Expect `spoken_faithful` to read low: its `orphan` label counts restating an earlier turn as ungrounded (see `SCORE_LEDGER.md`). (`services/agent/src/agent/evaluators/run.py`)
 
 ---
 
