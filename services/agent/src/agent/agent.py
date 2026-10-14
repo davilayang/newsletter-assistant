@@ -33,6 +33,7 @@ from livekit.agents import (
     inference,
     room_io,
 )
+from livekit.agents.metrics import LLMMetrics
 from livekit.agents.voice.turn import TurnHandlingOptions
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 from livekit.rtc import AudioFrame
@@ -693,13 +694,9 @@ async def session(ctx: JobContext):
             )
 
     # --- Capture LLM metrics ---
-    @agent_session.on("metrics_collected")
-    def on_metrics(event) -> None:  # type: ignore[no-untyped-def]
-        from livekit.agents.metrics.base import LLMMetrics
-
-        metrics = event.metrics
-        if not isinstance(metrics, LLMMetrics):
-            return
+    # On the LLM, not the session: session-level metrics_collected is deprecated.
+    @llm.on("metrics_collected")
+    def on_metrics(metrics: LLMMetrics) -> None:
         is_fallback = metrics.label != _PRIMARY_MODEL_LABEL
         session_store.append_llm_event(
             session_id=session_id,
