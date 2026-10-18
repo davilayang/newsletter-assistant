@@ -80,6 +80,19 @@ async def test_two_resumable_rooms_offer_the_newest_and_close_the_other(fake_liv
     assert fake_livekit.deleted == [old.name]
 
 
+async def test_a_room_closed_moments_ago_but_still_listed_is_skipped(fake_livekit):
+    from frontend.routes import session_live
+
+    closed = api.Room(name="newsletter-473058ca1c40", creation_time=200)
+    paused = api.Room(name="newsletter-a184df0f1562", creation_time=100)
+    _setup(fake_livekit, [closed, paused], {paused.name: [agent(left=True)]})
+    fake_livekit.gone = {closed.name}
+
+    got = await session_live()
+
+    assert (got["state"], got["room"]) == ("paused", paused.name)
+
+
 def _setup(fake, rooms, participants) -> None:
     fake.rooms = rooms
     fake.participants = participants

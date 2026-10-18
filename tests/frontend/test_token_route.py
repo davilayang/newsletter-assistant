@@ -93,3 +93,16 @@ async def test_fresh_session_fails_without_creating_when_the_old_room_wont_close
     assert got.status_code == 503
     assert fake_livekit.created == []
     assert fake_livekit.dispatched == []
+
+
+async def test_fresh_session_starts_when_a_listed_room_already_closed(fake_livekit):
+    from frontend.routes import get_token
+
+    closed = api.Room(name="newsletter-473058ca1c40")
+    fake_livekit.rooms = [closed]
+    fake_livekit.gone = {closed.name}
+
+    got = await get_token(room=None)
+
+    assert [r.name for r in fake_livekit.created] == [got["room"]]
+    assert fake_livekit.dispatched == [got["room"]]

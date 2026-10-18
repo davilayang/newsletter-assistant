@@ -112,7 +112,7 @@ async def _create_fresh_session(room_name: str, token: str) -> dict | JSONRespon
         try:
             for old in (await lk.room.list_rooms(api.ListRoomsRequest())).rooms:
                 if old.name.startswith(_ROOM_PREFIX):
-                    await lk.room.delete_room(api.DeleteRoomRequest(room=old.name))
+                    await _close_room(lk, old.name)
         except Exception:
             log.warning("Failed to close previous session rooms", exc_info=True)
             return JSONResponse(
@@ -148,14 +148,13 @@ async def end_session(req: SessionEnd) -> dict | JSONResponse:
     Names its room so an End from a stale page can't close a newer session.
     If the close fails the room still expires on the departure timeout.
     """
-    from livekit import api  # noqa: PLC0415
 
     if not req.room.startswith(_ROOM_PREFIX):
         return JSONResponse({"error": "Not a session room"}, status_code=400)
     async with _lifecycle_lock:
         lk = _livekit_api()
         try:
-            await lk.room.delete_room(api.DeleteRoomRequest(room=req.room))
+            await _close_room(lk, req.room)
         except Exception:
             log.warning("Failed to close session room %s", req.room, exc_info=True)
             return JSONResponse(
@@ -173,7 +172,6 @@ async def session_live() -> dict:
     Paused: the room exists, the agent is in it, no user is, and the agent has
     recorded who left and when on its own participant.
     """
-    from livekit import api  # noqa: PLC0415
 
     now = datetime.now(UTC).isoformat()
     lk = _livekit_api()
@@ -181,7 +179,7 @@ async def session_live() -> dict:
         live = await _live_sessions(lk)
         # At most one live session: offer the newest, close the rest.
         for stale in live[1:]:
-            await lk.room.delete_room(api.DeleteRoomRequest(room=stale["room"]))
+            await _close_room(lk, stale["room"])
     finally:
         await lk.aclose()
     if not live:
@@ -189,17 +187,37 @@ async def session_live() -> dict:
     return {**live[0], "now": now}
 
 
+async def _close_room(lk, name: str) -> None:
+    """Delete a session room; one LiveKit already closed counts as closed."""
+    from livekit import api  # noqa: PLC0415
+    from livekit.api.twirp_client import TwirpError, TwirpErrorCode  # noqa: PLC0415
+
+    try:
+        await lk.room.delete_room(api.DeleteRoomRequest(room=name))
+    except TwirpError as e:
+        if e.code != TwirpErrorCode.NOT_FOUND:
+            raise
+
+
 async def _live_sessions(lk) -> list[dict]:
     """Every paused or active session room, newest first."""
     from livekit import api  # noqa: PLC0415
+    from livekit.api.twirp_client import TwirpError, TwirpErrorCode  # noqa: PLC0415
 
     live: list[tuple[int, dict]] = []
     for room in (await lk.room.list_rooms(api.ListRoomsRequest())).rooms:
         if not room.name.startswith(_ROOM_PREFIX):
             continue
-        people = (
-            await lk.room.list_participants(api.ListParticipantsRequest(room=room.name))
-        ).participants
+        try:
+            people = (
+                await lk.room.list_participants(
+                    api.ListParticipantsRequest(room=room.name)
+                )
+            ).participants
+        except TwirpError as e:
+            if e.code != TwirpErrorCode.NOT_FOUND:
+                raise
+            continue  # closed, but list_rooms lags a few seconds behind
         found = _live_session(room, people)
         if found:
             live.append((room.creation_time, found))
