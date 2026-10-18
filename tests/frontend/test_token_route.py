@@ -1,34 +1,92 @@
-"""`/token` room creation: the room must outlive a network drop (LiveKit default 20s)."""
+"""`/token`: fresh sessions get a new room; resuming joins a live one and never creates.
+
+A fresh room must outlive a network drop (LiveKit default 20s). Resume and
+Take over must not create a room, because LiveKit's create is idempotent and
+would bring a closed session's room back empty, and must reuse the identity
+the server reports so LiveKit drops any page still holding the seat.
+"""
 
 from livekit import api
 
-
-class _FakeLiveKitAPI:
-    created: list[api.CreateRoomRequest] = []
-
-    def __init__(self, **_kwargs) -> None:
-        self.room = self
-        self.agent_dispatch = self
-
-    async def create_room(self, req: api.CreateRoomRequest) -> None:
-        self.created.append(req)
-
-    async def create_dispatch(self, _req) -> None:
-        pass
-
-    async def aclose(self) -> None:
-        pass
+from tests.frontend.conftest import LEFT, agent
 
 
-async def test_room_stays_open_three_minutes_after_user_leaves(monkeypatch):
-    from core.config import settings
+def _claims(token: str):
+    return api.TokenVerifier("key", "secret" * 6).verify(token)
+
+
+async def test_room_stays_open_three_minutes_after_user_leaves(fake_livekit):
     from frontend.routes import get_token
 
-    monkeypatch.setattr(settings, "livekit_api_key", "key")
-    monkeypatch.setattr(settings, "livekit_api_secret", "secret" * 6)
-    monkeypatch.setattr(api, "LiveKitAPI", _FakeLiveKitAPI)
-    _FakeLiveKitAPI.created = []
+    await get_token(room=None)
 
-    await get_token(room=None, identity=None)
+    assert [r.departure_timeout for r in fake_livekit.created] == [180]
 
-    assert [r.departure_timeout for r in _FakeLiveKitAPI.created] == [180]
+
+async def test_resume_joins_the_paused_room_as_the_user_who_left(fake_livekit):
+    from frontend.routes import get_token
+
+    room = "newsletter-a184df0f1562"
+    fake_livekit.rooms = [api.Room(name=room, metadata=LEFT)]
+    fake_livekit.participants = {room: [agent()]}
+
+    got = await get_token(room=room)
+
+    claims = _claims(got["token"])
+    assert (claims.identity, claims.video.room) == ("user-43c9c244", room)
+    assert fake_livekit.created == []
+    assert fake_livekit.dispatched == []
+
+
+async def test_resume_after_the_room_closed_is_refused_and_creates_nothing(
+    fake_livekit,
+):
+    from frontend.routes import get_token
+
+    got = await get_token(room="newsletter-a184df0f1562")
+
+    assert got.status_code == 409
+    assert fake_livekit.created == []
+
+
+async def test_fresh_session_closes_every_other_session_room_first(fake_livekit):
+    from frontend.routes import get_token
+
+    paused = api.Room(name="newsletter-a184df0f1562", metadata=LEFT)
+    orphan = api.Room(name="newsletter-c2617d617039")
+    other = api.Room(name="spike-metadata-probe")
+    fake_livekit.rooms = [paused, orphan, other]
+    fake_livekit.participants = {paused.name: [agent()], orphan.name: [agent()]}
+
+    got = await get_token(room=None)
+
+    assert sorted(fake_livekit.deleted) == [paused.name, orphan.name]
+    assert [r.name for r in fake_livekit.rooms] == [other.name, got["room"]]
+
+
+async def test_two_fresh_sessions_at_once_leave_one_room(fake_livekit):
+    import asyncio
+
+    from frontend.routes import get_token
+
+    await asyncio.gather(get_token(room=None), get_token(room=None))
+
+    assert len(fake_livekit.rooms) == 1
+
+
+async def test_fresh_session_fails_without_creating_when_the_old_room_wont_close(
+    fake_livekit, monkeypatch
+):
+    from frontend.routes import get_token
+
+    async def refuse(_req):
+        raise RuntimeError("twirp error: unavailable")
+
+    monkeypatch.setattr(fake_livekit, "delete_room", lambda self, req: refuse(req))
+    fake_livekit.rooms = [api.Room(name="newsletter-a184df0f1562", metadata=LEFT)]
+
+    got = await get_token(room=None)
+
+    assert got.status_code == 503
+    assert fake_livekit.created == []
+    assert fake_livekit.dispatched == []

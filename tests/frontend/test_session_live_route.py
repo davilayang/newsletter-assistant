@@ -6,61 +6,18 @@ metadata. It is **active** when a user is in the room right now (another tab
 or device). Anything else is **none**.
 """
 
-import json
-
 import pytest
 
 from livekit import api
 
-AGENT = api.ParticipantInfo.Kind.AGENT
-LEFT = json.dumps(
-    {"left_at": "2026-10-18T07:39:21+00:00", "left_identity": "user-43c9c244"}
-)
+from tests.frontend.conftest import LEFT, agent
 
 
-class _FakeLiveKitAPI:
-    rooms: list[api.Room] = []
-    participants: dict[str, list[api.ParticipantInfo]] = {}
-    deleted: list[str] = []
-
-    def __init__(self, **_kwargs) -> None:
-        self.room = self
-
-    async def list_rooms(self, _req) -> api.ListRoomsResponse:
-        return api.ListRoomsResponse(rooms=self.rooms)
-
-    async def list_participants(self, req) -> api.ListParticipantsResponse:
-        return api.ListParticipantsResponse(
-            participants=self.participants.get(req.room, [])
-        )
-
-    async def delete_room(self, req) -> None:
-        self.deleted.append(req.room)
-
-    async def aclose(self) -> None:
-        pass
-
-
-def _setup(monkeypatch, rooms, participants) -> None:
-    from core.config import settings
-
-    monkeypatch.setattr(settings, "livekit_api_key", "key")
-    monkeypatch.setattr(settings, "livekit_api_secret", "secret" * 6)
-    monkeypatch.setattr(api, "LiveKitAPI", _FakeLiveKitAPI)
-    _FakeLiveKitAPI.rooms = rooms
-    _FakeLiveKitAPI.participants = participants
-    _FakeLiveKitAPI.deleted = []
-
-
-def _agent() -> api.ParticipantInfo:
-    return api.ParticipantInfo(identity="agent-AJ_x", kind=AGENT)
-
-
-async def test_room_with_agent_and_a_left_mark_is_paused(monkeypatch):
+async def test_room_with_agent_and_a_left_mark_is_paused(fake_livekit):
     from frontend.routes import session_live
 
     room = "newsletter-a184df0f1562"
-    _setup(monkeypatch, [api.Room(name=room, metadata=LEFT)], {room: [_agent()]})
+    _setup(fake_livekit, [api.Room(name=room, metadata=LEFT)], {room: [agent()]})
 
     got = await session_live()
 
@@ -71,12 +28,12 @@ async def test_room_with_agent_and_a_left_mark_is_paused(monkeypatch):
     assert "now" in got
 
 
-async def test_room_with_a_user_in_it_is_active_with_that_identity(monkeypatch):
+async def test_room_with_a_user_in_it_is_active_with_that_identity(fake_livekit):
     from frontend.routes import session_live
 
     room = "newsletter-2fa167325bb5"
     user = api.ParticipantInfo(identity="user-6cd8895e")
-    _setup(monkeypatch, [api.Room(name=room)], {room: [_agent(), user]})
+    _setup(fake_livekit, [api.Room(name=room)], {room: [agent(), user]})
 
     got = await session_live()
 
@@ -91,29 +48,34 @@ async def test_room_with_a_user_in_it_is_active_with_that_identity(monkeypatch):
     "room, people",
     [
         # Never joined: the 2026-10-16 double-Connect orphan had an agent but no left mark.
-        (api.Room(name="newsletter-c2617d617039"), [_agent()]),
+        (api.Room(name="newsletter-c2617d617039"), [agent()]),
         # Agent already gone: nothing to resume into.
         (api.Room(name="newsletter-a184df0f1562", metadata=LEFT), []),
         # Not a voice-session room.
-        (api.Room(name="spike-metadata-probe", metadata=LEFT), [_agent()]),
+        (api.Room(name="spike-metadata-probe", metadata=LEFT), [agent()]),
     ],
 )
-async def test_rooms_that_cannot_be_resumed_report_none(monkeypatch, room, people):
+async def test_rooms_that_cannot_be_resumed_report_none(fake_livekit, room, people):
     from frontend.routes import session_live
 
-    _setup(monkeypatch, [room], {room.name: people})
+    _setup(fake_livekit, [room], {room.name: people})
 
     assert (await session_live())["state"] == "none"
 
 
-async def test_two_resumable_rooms_offer_the_newest_and_close_the_other(monkeypatch):
+async def test_two_resumable_rooms_offer_the_newest_and_close_the_other(fake_livekit):
     from frontend.routes import session_live
 
     old = api.Room(name="newsletter-old000000000", metadata=LEFT, creation_time=100)
     new = api.Room(name="newsletter-new000000000", metadata=LEFT, creation_time=200)
-    _setup(monkeypatch, [old, new], {old.name: [_agent()], new.name: [_agent()]})
+    _setup(fake_livekit, [old, new], {old.name: [agent()], new.name: [agent()]})
 
     got = await session_live()
 
     assert got["room"] == new.name
-    assert _FakeLiveKitAPI.deleted == [old.name]
+    assert fake_livekit.deleted == [old.name]
+
+
+def _setup(fake, rooms, participants) -> None:
+    fake.rooms = rooms
+    fake.participants = participants

@@ -1,6 +1,7 @@
 # src/frontend/routes.py
 # FastAPI routes mounted on NiceGUI's internal FastAPI app.
 
+import asyncio
 import json
 import logging
 import uuid
@@ -37,44 +38,87 @@ _AGENT_NAME = "newsletter"
 _ROOM_EMPTY_TIMEOUT = 5 * 60  # 5 min if nobody ever joins
 # Room (and agent) survive this long after the user leaves; LiveKit default is 20s.
 _ROOM_DEPARTURE_TIMEOUT = 3 * 60
+# Serialises closing and creating session rooms; the frontend is one process.
+_lifecycle_lock = asyncio.Lock()
 
 
-@app.get("/token", response_model=None)
-async def get_token(
-    room: str | None = Query(default=None, description="Room name to rejoin"),
-    identity: str
-    | None = Query(default=None, description="Participant identity to reuse on rejoin"),
-) -> dict | JSONResponse:
-    """Return a LiveKit JWT and dispatch the agent to the room.
-
-    If ``room`` is provided, issue a token for that existing room (rejoin).
-    Otherwise create a fresh room with a unique name.
-    """
+def _livekit_api():
     from livekit import api  # noqa: PLC0415
-    from livekit.api import AccessToken, VideoGrants  # noqa: PLC0415
 
-    room_name = room if room else f"{_ROOM_PREFIX}{uuid.uuid4().hex[:12]}"
-    identity = identity if (room and identity) else f"user-{uuid.uuid4().hex[:8]}"
-
-    try:
-        token = (
-            AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
-            .with_grants(VideoGrants(room_join=True, room=room_name))
-            .with_identity(identity)
-            .to_jwt()
-        )
-    except Exception:
-        log.exception("Failed to create access token")
-        return JSONResponse({"error": "Failed to create access token"}, status_code=503)
-
-    lk = api.LiveKitAPI(
+    return api.LiveKitAPI(
         url=settings.livekit_url,
         api_key=settings.livekit_api_key,
         api_secret=settings.livekit_api_secret,
     )
+
+
+def _join_token(room: str, identity: str) -> str:
+    from livekit.api import AccessToken, VideoGrants  # noqa: PLC0415
+
+    return (
+        AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
+        .with_grants(VideoGrants(room_join=True, room=room))
+        .with_identity(identity)
+        .to_jwt()
+    )
+
+
+@app.get("/token", response_model=None)
+async def get_token(
+    room: str | None = Query(default=None, description="Live session room to rejoin"),
+) -> dict | JSONResponse:
+    """Return a LiveKit JWT for a fresh session, or for rejoining a live one.
+
+    With ``room``: the room must still hold a paused or active session; the
+    token reuses the identity the server reports, so LiveKit drops any page
+    still holding the seat. The room is never created here, since LiveKit's
+    idempotent create would bring a closed session's room back empty.
+    Without ``room``: create a fresh room and dispatch the agent.
+    """
+
+    if room:
+        lk = _livekit_api()
+        try:
+            live = await _live_sessions(lk)
+        finally:
+            await lk.aclose()
+        found = next((s for s in live if s["room"] == room), None)
+        if not found:
+            return JSONResponse({"error": "Session ended"}, status_code=409)
+        return {
+            "token": _join_token(room, found["identity"]),
+            "url": str(settings.livekit_url),
+            "room": room,
+        }
+
+    room_name = f"{_ROOM_PREFIX}{uuid.uuid4().hex[:12]}"
     try:
+        token = _join_token(room_name, f"user-{uuid.uuid4().hex[:8]}")
+    except Exception:
+        log.exception("Failed to create access token")
+        return JSONResponse({"error": "Failed to create access token"}, status_code=503)
+
+    async with _lifecycle_lock:
+        return await _create_fresh_session(room_name, token)
+
+
+async def _create_fresh_session(room_name: str, token: str) -> dict | JSONResponse:
+    from livekit import api  # noqa: PLC0415
+
+    lk = _livekit_api()
+    try:
+        # At most one live session: a fresh one closes every other session room,
+        # and is not started if one won't close.
+        try:
+            for old in (await lk.room.list_rooms(api.ListRoomsRequest())).rooms:
+                if old.name.startswith(_ROOM_PREFIX):
+                    await lk.room.delete_room(api.DeleteRoomRequest(room=old.name))
+        except Exception:
+            log.warning("Failed to close previous session rooms", exc_info=True)
+            return JSONResponse(
+                {"error": "Could not close the previous session"}, status_code=503
+            )
         # Pre-create the room with timeout limits so orphaned rooms get cleaned up.
-        # CreateRoom is idempotent — safe to call on rejoin.
         await lk.room.create_room(
             api.CreateRoomRequest(
                 name=room_name,
@@ -82,13 +126,9 @@ async def get_token(
                 departure_timeout=_ROOM_DEPARTURE_TIMEOUT,
             )
         )
-
-        # Dispatch the agent only for new rooms — on rejoin the agent is
-        # already present (close_on_disconnect=False keeps it alive).
-        if not room:
-            await lk.agent_dispatch.create_dispatch(
-                api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
-            )
+        await lk.agent_dispatch.create_dispatch(
+            api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
+        )
     except Exception:
         log.warning("Failed to create/dispatch room %s", room_name, exc_info=True)
     finally:
@@ -107,33 +147,35 @@ async def session_live() -> dict:
     from livekit import api  # noqa: PLC0415
 
     now = datetime.now(UTC).isoformat()
-    lk = api.LiveKitAPI(
-        url=settings.livekit_url,
-        api_key=settings.livekit_api_key,
-        api_secret=settings.livekit_api_secret,
-    )
+    lk = _livekit_api()
     try:
-        live: list[tuple[int, dict]] = []
-        for room in (await lk.room.list_rooms(api.ListRoomsRequest())).rooms:
-            if not room.name.startswith(_ROOM_PREFIX):
-                continue
-            people = (
-                await lk.room.list_participants(
-                    api.ListParticipantsRequest(room=room.name)
-                )
-            ).participants
-            found = _live_session(room, people)
-            if found:
-                live.append((room.creation_time, found))
-        live.sort(key=lambda pair: pair[0], reverse=True)
+        live = await _live_sessions(lk)
         # At most one live session: offer the newest, close the rest.
-        for _, stale in live[1:]:
+        for stale in live[1:]:
             await lk.room.delete_room(api.DeleteRoomRequest(room=stale["room"]))
     finally:
         await lk.aclose()
     if not live:
         return {"state": "none", "now": now}
-    return {**live[0][1], "now": now}
+    return {**live[0], "now": now}
+
+
+async def _live_sessions(lk) -> list[dict]:
+    """Every paused or active session room, newest first."""
+    from livekit import api  # noqa: PLC0415
+
+    live: list[tuple[int, dict]] = []
+    for room in (await lk.room.list_rooms(api.ListRoomsRequest())).rooms:
+        if not room.name.startswith(_ROOM_PREFIX):
+            continue
+        people = (
+            await lk.room.list_participants(api.ListParticipantsRequest(room=room.name))
+        ).participants
+        found = _live_session(room, people)
+        if found:
+            live.append((room.creation_time, found))
+    live.sort(key=lambda pair: pair[0], reverse=True)
+    return [found for _, found in live]
 
 
 def _live_session(room, people) -> dict | None:
