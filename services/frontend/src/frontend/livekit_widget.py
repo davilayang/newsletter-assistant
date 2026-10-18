@@ -620,6 +620,11 @@ function _showChoice(primaryId) {
   }
 }
 
+function _offerEnded() {
+  lkSetStatus('Session ended');
+  lkSetSessionIcon('mic_off', '--clr-muted-foreground');
+}
+
 async function _checkLive() {
   const gen = ++_lookupGen;
   let live;
@@ -631,16 +636,12 @@ async function _checkLive() {
   // Answered after a newer lookup or a connect began: this page moved on.
   if (gen !== _lookupGen || _room || _connecting) return;
   clearInterval(_countdownTimer);
-  clearTimeout(_countdownTimer);
   _countdownTimer = null;
   const wasOffered = _live !== null;
   _live = live.state === 'none' ? null : live;
   if (!_live) {
     _showChoice(null);
-    if (wasOffered) {
-      lkSetStatus('Session ended');
-      lkSetSessionIcon('mic_off', '--clr-muted-foreground');
-    }
+    if (wasOffered) _offerEnded();
     return;
   }
   emitEvent('lk_restore', { room: live.room, preview: true });
@@ -657,10 +658,13 @@ async function _checkLive() {
     const secs = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
     lkSetStatus('Session paused \u00b7 ends in ' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'));
     if (secs === 0) {
-      // Re-check once, a little later: LiveKit's clock may run a few seconds
-      // behind ours, and re-checking on every tick would hammer the server.
+      // Ended at zero without asking the server again: LiveKit closes the
+      // room a few seconds late, and Connect closes any room left anyway.
       clearInterval(_countdownTimer);
-      _countdownTimer = setTimeout(_checkLive, 3000);
+      _countdownTimer = null;
+      _live = null;
+      _showChoice(null);
+      _offerEnded();
     }
   };
   _countdownTimer = setInterval(tick, 1000);

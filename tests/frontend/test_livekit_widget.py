@@ -396,15 +396,14 @@ async def test_countdown_reaching_zero_ends_the_offer(open_page):
     server.live = {**_paused(), "now": "2026-10-18T07:42:20+00:00"}  # 1s left
 
     page = await open_page(server)
-    await _offered(page)
-    server.live = {"state": "none", "now": "2026-10-18T07:42:22+00:00"}
+    await _offered(page)  # the server keeps reporting paused: zero alone ends it
     await page.wait_for_function(
         "document.getElementById('lk-connect').offsetParent !== null"
     )
 
     assert await page.locator("#lk-status").text_content() == "Session ended"
     assert not await _visible(page, "#lk-resume")
-    assert len(server.calls("/session/live")) == 2
+    assert len(server.calls("/session/live")) == 1
 
 
 async def test_resuming_into_a_room_the_agent_has_left_ends_instead_of_starting_fresh(
@@ -464,19 +463,6 @@ async def test_a_session_live_on_another_device_offers_take_over(open_page):
         await page.evaluate("__lk.rooms[0].localParticipant.identity")
         == "user-6cd8895e"
     )
-
-
-async def test_a_server_still_reporting_paused_after_zero_is_not_polled_in_a_loop(
-    open_page,
-):
-    server = Server()
-    server.live = {**_paused(), "now": "2026-10-18T07:42:30+00:00"}  # already past zero
-
-    page = await open_page(server)
-    await _offered(page)
-    await page.wait_for_timeout(1500)
-
-    assert len(server.calls("/session/live")) == 1
 
 
 async def test_a_lookup_answered_after_connect_does_not_repaint_the_page(open_page):
