@@ -3,10 +3,12 @@
 
 import asyncio
 import hashlib
+import json
 import logging
 import sqlite3
 import uuid
 
+from datetime import UTC, datetime
 from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
@@ -20,7 +22,7 @@ preimport_langchain_without_transformers()
 from core.config import settings
 from core.prompts import get_prompt
 from knowledge import session_store, user_store
-from livekit import agents
+from livekit import agents, api
 from livekit.agents import (
     Agent,
     AgentServer,
@@ -727,6 +729,27 @@ async def session(ctx: JobContext):
     # --- Idle timeout: shut down agent if user doesn't rejoin within N seconds ---
     _IDLE_TIMEOUT_SECONDS = 5 * 60  # 5 minutes
     _idle_task: asyncio.Task | None = None
+    _metadata_write: asyncio.Task | None = None
+
+    def _set_room_metadata(metadata: str) -> None:
+        """Publish who left and when, so another tab can find and rejoin this session.
+
+        Writes are chained so a rejoin's clear never lands before the leave it follows.
+        """
+        nonlocal _metadata_write
+        previous = _metadata_write
+
+        async def _write() -> None:
+            if previous:
+                await previous
+            try:
+                await ctx.api.room.update_room_metadata(
+                    api.UpdateRoomMetadataRequest(room=ctx.room.name, metadata=metadata)
+                )
+            except Exception:
+                logger.warning("Room metadata update failed", exc_info=True)
+
+        _metadata_write = asyncio.create_task(_write())
 
     @ctx.room.on("participant_disconnected")
     def _on_user_left(participant):
@@ -749,12 +772,21 @@ async def session(ctx: JobContext):
             ctx.shutdown(reason="idle timeout")
 
         _idle_task = asyncio.create_task(_shutdown_after_idle())
+        _set_room_metadata(
+            json.dumps(
+                {
+                    "left_at": datetime.now(UTC).isoformat(),
+                    "left_identity": participant.identity,
+                }
+            )
+        )
 
     @ctx.room.on("participant_connected")
     def _on_user_joined(participant):
         nonlocal _idle_task
         if not participant.identity.startswith("user"):
             return
+        _set_room_metadata("")
         if _idle_task and not _idle_task.done():
             _idle_task.cancel()
             logger.info(
