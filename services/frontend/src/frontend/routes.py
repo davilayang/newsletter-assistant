@@ -1,9 +1,11 @@
 # src/frontend/routes.py
 # FastAPI routes mounted on NiceGUI's internal FastAPI app.
 
+import json
 import logging
 import uuid
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from core.config import settings
@@ -93,3 +95,62 @@ async def get_token(
         await lk.aclose()
 
     return {"token": token, "url": str(settings.livekit_url), "room": room_name}
+
+
+@app.get("/session/live")
+async def session_live() -> dict:
+    """Report whether a voice session is paused (resumable), active elsewhere, or none.
+
+    Paused: the room exists, the agent is in it, no user is, and the agent has
+    recorded who left and when in the room metadata.
+    """
+    from livekit import api  # noqa: PLC0415
+
+    now = datetime.now(UTC).isoformat()
+    lk = api.LiveKitAPI(
+        url=settings.livekit_url,
+        api_key=settings.livekit_api_key,
+        api_secret=settings.livekit_api_secret,
+    )
+    try:
+        live: list[tuple[int, dict]] = []
+        for room in (await lk.room.list_rooms(api.ListRoomsRequest())).rooms:
+            if not room.name.startswith(_ROOM_PREFIX):
+                continue
+            people = (
+                await lk.room.list_participants(
+                    api.ListParticipantsRequest(room=room.name)
+                )
+            ).participants
+            found = _live_session(room, people)
+            if found:
+                live.append((room.creation_time, found))
+        live.sort(key=lambda pair: pair[0], reverse=True)
+        # At most one live session: offer the newest, close the rest.
+        for _, stale in live[1:]:
+            await lk.room.delete_room(api.DeleteRoomRequest(room=stale["room"]))
+    finally:
+        await lk.aclose()
+    if not live:
+        return {"state": "none", "now": now}
+    return {**live[0][1], "now": now}
+
+
+def _live_session(room, people) -> dict | None:
+    """Classify one room as an active or paused session, or None if it can't be resumed."""
+    from livekit import api  # noqa: PLC0415
+
+    if not any(p.kind == api.ParticipantInfo.Kind.AGENT for p in people):
+        return None
+    users = [p for p in people if p.identity.startswith("user")]
+    if users:
+        return {"state": "active", "room": room.name, "identity": users[0].identity}
+    left = json.loads(room.metadata) if room.metadata else {}
+    if "left_at" not in left:
+        return None
+    return {
+        "state": "paused",
+        "room": room.name,
+        "identity": left["left_identity"],
+        "left_at": left["left_at"],
+    }
