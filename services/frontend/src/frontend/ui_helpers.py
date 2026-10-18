@@ -192,9 +192,17 @@ class TranscriptPreview:
     def __init__(self, container: ui.column) -> None:
         self.container = container
         self.room: str | None = None
+        self.pending: str | None = None
+
+    def begin(self, room: str) -> None:
+        """Mark *room*'s transcript read as in flight; a session connecting first supersedes it."""
+        self.pending = room
 
     def show(self, room: str, turns: list[tuple[str, str, str]]) -> None:
-        """Render (role, text, stamp) turns from *room*, dimmed."""
+        """Render (role, text, stamp) turns from *room*, dimmed, unless superseded."""
+        if room != self.pending:
+            return
+        self.pending = None
         self.container.clear()
         for role, text, stamp in turns:
             add_chat_message(role, text, stamp, container=self.container)
@@ -202,6 +210,7 @@ class TranscriptPreview:
         self.room = room
 
     def on_connected(self, room: str) -> None:
+        self.pending = None
         if self.room is None:
             return
         if room != self.room:

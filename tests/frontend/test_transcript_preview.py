@@ -27,6 +27,7 @@ async def _with_preview(check) -> None:
 
 async def test_preview_shows_the_paused_transcript_dimmed():
     async def check(user, box, preview):
+        preview.begin(ROOM)
         preview.show(ROOM, TURNS)
         await user.should_see("Khalil says emotions carry useful detail.")
         assert "transcript-preview" in box.classes
@@ -36,6 +37,7 @@ async def test_preview_shows_the_paused_transcript_dimmed():
 
 async def test_resuming_that_session_keeps_the_transcript_and_undims_it():
     async def check(user, box, preview):
+        preview.begin(ROOM)
         preview.show(ROOM, TURNS)
         preview.on_connected(ROOM)
         await user.should_see("Khalil says emotions carry useful detail.")
@@ -46,8 +48,24 @@ async def test_resuming_that_session_keeps_the_transcript_and_undims_it():
 
 async def test_another_session_connecting_clears_the_preview():
     async def check(user, box, preview):
+        preview.begin(ROOM)
         preview.show(ROOM, TURNS)
         preview.on_connected("newsletter-fresh0000000")
+        await user.should_not_see("Khalil says emotions carry useful detail.")
+        assert "transcript-preview" not in box.classes
+
+    await _with_preview(check)
+
+
+async def test_a_preview_arriving_after_a_session_connected_is_discarded():
+    from frontend.ui_helpers import add_chat_message
+
+    async def check(user, box, preview):
+        preview.begin(ROOM)  # the transcript read is still in flight
+        preview.on_connected("newsletter-fresh0000000")
+        add_chat_message("assistant", "Good morning.", "07:51", container=box)
+        preview.show(ROOM, TURNS)  # the read finishes late
+        await user.should_see("Good morning.")
         await user.should_not_see("Khalil says emotions carry useful detail.")
         assert "transcript-preview" not in box.classes
 

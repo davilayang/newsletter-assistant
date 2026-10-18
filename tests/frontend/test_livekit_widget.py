@@ -100,8 +100,10 @@ class Server:
     def __init__(self) -> None:
         self.live: dict = {"state": "none", "now": "2026-10-18T07:40:00+00:00"}
         self.token_status = 200
+        self.token_statuses: list[int] = []  # served first, one per /token call
         self.requests: list[str] = []
         self.ended: list[str] = []
+        self.live_gate = None  # an asyncio.Event holding /session/live open
 
     async def handle(self, route) -> None:
         req = route.request
@@ -111,15 +113,18 @@ class Server:
             return
         self.requests.append(f"{req.method} {path}")
         if path.startswith("/session/live"):
+            if self.live_gate:
+                await self.live_gate.wait()
             await route.fulfill(json=self.live)
         elif path.startswith("/token"):
             room = re.search(r"room=([^&]+)", path)
             name = room.group(1) if room else "newsletter-fresh0000000"
             identity = self.live.get("identity") if room else "user-fresh000"
-            if self.token_status != 200:
-                await route.fulfill(
-                    status=self.token_status, json={"error": "Session ended"}
-                )
+            status = (
+                self.token_statuses.pop(0) if self.token_statuses else self.token_status
+            )
+            if status != 200:
+                await route.fulfill(status=status, json={"error": "Session ended"})
             else:
                 await route.fulfill(
                     json={
@@ -419,6 +424,14 @@ async def test_resuming_into_a_room_the_agent_has_left_ends_instead_of_starting_
 
     assert server.calls("/token") == [f"GET /token?room={ROOM}"]
     assert await _visible(page, "#lk-connect")
+    # The preview is dimmed again (#4): the last restore follows the connect.
+    emitted = await page.evaluate("__emitted")
+    last_connect = max(
+        i for i, e in enumerate(emitted) if e["args"].get("connected") is True
+    )
+    assert {"name": "lk_restore", "args": {"room": ROOM, "preview": True}} in emitted[
+        last_connect:
+    ]
 
 
 async def test_a_session_live_on_another_device_offers_take_over(open_page):
@@ -451,3 +464,70 @@ async def test_a_session_live_on_another_device_offers_take_over(open_page):
         await page.evaluate("__lk.rooms[0].localParticipant.identity")
         == "user-6cd8895e"
     )
+
+
+async def test_a_server_still_reporting_paused_after_zero_is_not_polled_in_a_loop(
+    open_page,
+):
+    server = Server()
+    server.live = {**_paused(), "now": "2026-10-18T07:42:30+00:00"}  # already past zero
+
+    page = await open_page(server)
+    await _offered(page)
+    await page.wait_for_timeout(1500)
+
+    assert len(server.calls("/session/live")) == 1
+
+
+async def test_a_lookup_answered_after_connect_does_not_repaint_the_page(open_page):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null"
+    )
+    server.live_gate = asyncio.Event()
+    await _bring_to_front(page)  # lookup now in flight
+    await _connect_fresh(page)
+    server.live = _paused()
+    server.live_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await _visible(page, "#lk-disconnect")
+    assert not await _visible(page, "#lk-resume")
+    assert not any(e["name"] == "lk_restore" for e in await page.evaluate("__emitted"))
+
+
+async def test_a_resume_that_fails_transiently_offers_resume_again(open_page):
+    server = Server()
+    server.live = _paused()
+    server.token_status = 503
+
+    page = await open_page(server)
+    await _offered(page)
+    await page.click("#lk-resume")
+    await page.wait_for_timeout(500)
+    await _offered(page)
+
+    assert not await _visible(page, "#lk-connect")
+    assert server.calls("/token") == [f"GET /token?room={ROOM}"]
+
+
+async def test_a_network_drop_retry_survives_a_409_before_the_leave_is_recorded(
+    open_page,
+):
+    server = Server()
+    page = await open_page(server)
+    await _connect_fresh(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}
+    server.token_statuses = [409]  # the agent hasn't written left_at yet
+
+    await page.evaluate("__lk.rooms[0].emit('disconnected', 'SIGNAL_CLOSE')")
+    await page.wait_for_function("__lk.rooms.length === 2", timeout=10000)
+
+    assert server.calls("/token") == [
+        "GET /token",
+        "GET /token?room=newsletter-fresh0000000",
+        "GET /token?room=newsletter-fresh0000000",
+    ]

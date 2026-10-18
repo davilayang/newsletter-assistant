@@ -1114,6 +1114,7 @@ async def main_page() -> None:
         room_name = e.args.get("room", "")
         if not room_name:
             return
+        transcript_preview.begin(room_name)
         # The agent uses the room name as session_id.
         turns = await data.get_session_turns(room_name)
         log.info("Previewing %d transcript turns for room %s", len(turns), room_name)

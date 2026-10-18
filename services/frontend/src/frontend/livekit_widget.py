@@ -283,6 +283,7 @@ function lkSetButtons(connected) {
 async function lkConnect(rejoinRoom) {
   if (_connecting) return;
   _connecting = true;
+  _lookupGen++;  // drop any /session/live answer still in flight
   clearTimeout(_rejoinTimer);  // a manual Connect supersedes a pending retry
   _rejoinTimer = null;
   // Disable Connect button immediately to prevent double-clicks.
@@ -462,6 +463,8 @@ async function lkConnect(rejoinRoom) {
           lkSetStatus('Session ended');
           lkSetSessionIcon('mic_off', '--clr-muted-foreground');
           emitEvent('lk_status', { connected: false });
+          // Connecting un-dimmed the preview; dim it again until Connect.
+          emitEvent('lk_restore', { room: rejoinRoom, preview: true });
         }
         // For fresh connect with no agent: keep waiting \u2014 agent service may be slow.
       }, 5000);
@@ -488,8 +491,11 @@ async function lkConnect(rejoinRoom) {
     _room = null;
     _micTrack = null;
     failed?.disconnect();
-    // Keep the session; _scheduleRejoin expires it when the budget runs out.
-    if (rejoinRoom) _scheduleRejoin();
+    // A Resume / Take over tap that failed: the session may still be live,
+    // so offer it again rather than leave only Connect (which would close it).
+    if (rejoinRoom && !_getSavedSession()) _checkLive();
+    // A network-drop retry keeps going; _scheduleRejoin expires it when the budget runs out.
+    else if (rejoinRoom) _scheduleRejoin();
   } finally {
     _connecting = false;
   }
@@ -601,6 +607,7 @@ async function lkSendChat(text) {
 const _ROOM_DEPARTURE_MS = 180 * 1000;  // routes.py _ROOM_DEPARTURE_TIMEOUT
 let _live = null;            // last /session/live answer while paused or active
 let _countdownTimer = null;
+let _lookupGen = 0;          // bumped by each lookup and connect; stale answers are dropped
 
 function _showChoice(primaryId) {
   for (const id of ['lk-resume', 'lk-takeover', 'lk-new']) {
@@ -614,13 +621,17 @@ function _showChoice(primaryId) {
 }
 
 async function _checkLive() {
+  const gen = ++_lookupGen;
   let live;
   try {
     live = await (await fetch('/session/live')).json();
   } catch {
     return;  // lookup failed: leave plain Connect
   }
+  // Answered after a newer lookup or a connect began: this page moved on.
+  if (gen !== _lookupGen || _room || _connecting) return;
   clearInterval(_countdownTimer);
+  clearTimeout(_countdownTimer);
   _countdownTimer = null;
   const wasOffered = _live !== null;
   _live = live.state === 'none' ? null : live;
@@ -645,10 +656,15 @@ async function _checkLive() {
   const tick = () => {
     const secs = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
     lkSetStatus('Session paused \u00b7 ends in ' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'));
-    if (secs === 0) _checkLive();
+    if (secs === 0) {
+      // Re-check once, a little later: LiveKit's clock may run a few seconds
+      // behind ours, and re-checking on every tick would hammer the server.
+      clearInterval(_countdownTimer);
+      _countdownTimer = setTimeout(_checkLive, 3000);
+    }
   };
-  tick();
   _countdownTimer = setInterval(tick, 1000);
+  tick();
 }
 
 // A backgrounded page coming back may find its session paused. Skipped while
