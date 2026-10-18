@@ -8,7 +8,7 @@ the server reports so LiveKit drops any page still holding the seat.
 
 from livekit import api
 
-from tests.frontend.conftest import LEFT, agent
+from tests.frontend.conftest import agent
 
 
 def _claims(token: str):
@@ -27,8 +27,8 @@ async def test_resume_joins_the_paused_room_as_the_user_who_left(fake_livekit):
     from frontend.routes import get_token
 
     room = "newsletter-a184df0f1562"
-    fake_livekit.rooms = [api.Room(name=room, metadata=LEFT)]
-    fake_livekit.participants = {room: [agent()]}
+    fake_livekit.rooms = [api.Room(name=room)]
+    fake_livekit.participants = {room: [agent(left=True)]}
 
     got = await get_token(room=room)
 
@@ -52,11 +52,14 @@ async def test_resume_after_the_room_closed_is_refused_and_creates_nothing(
 async def test_fresh_session_closes_every_other_session_room_first(fake_livekit):
     from frontend.routes import get_token
 
-    paused = api.Room(name="newsletter-a184df0f1562", metadata=LEFT)
+    paused = api.Room(name="newsletter-a184df0f1562")
     orphan = api.Room(name="newsletter-c2617d617039")
     other = api.Room(name="spike-metadata-probe")
     fake_livekit.rooms = [paused, orphan, other]
-    fake_livekit.participants = {paused.name: [agent()], orphan.name: [agent()]}
+    fake_livekit.participants = {
+        paused.name: [agent(left=True)],
+        orphan.name: [agent()],
+    }
 
     got = await get_token(room=None)
 
@@ -83,7 +86,7 @@ async def test_fresh_session_fails_without_creating_when_the_old_room_wont_close
         raise RuntimeError("twirp error: unavailable")
 
     monkeypatch.setattr(fake_livekit, "delete_room", lambda self, req: refuse(req))
-    fake_livekit.rooms = [api.Room(name="newsletter-a184df0f1562", metadata=LEFT)]
+    fake_livekit.rooms = [api.Room(name="newsletter-a184df0f1562")]
 
     got = await get_token(room=None)
 

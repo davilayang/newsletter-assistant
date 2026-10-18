@@ -6,20 +6,20 @@ whose `rooms` / `participants` describe what the server currently holds.
 """
 
 import asyncio
-import json
 
 import pytest
 
 from livekit import api
 
-LEFT = json.dumps(
-    {"left_at": "2026-10-18T07:39:21+00:00", "left_identity": "user-43c9c244"}
-)
+LEFT = {"left_at": "2026-10-18T07:39:21+00:00", "left_identity": "user-43c9c244"}
 
 
-def agent() -> api.ParticipantInfo:
+def agent(left: bool = False) -> api.ParticipantInfo:
+    """The session's agent; *left* adds the attributes it sets when the user leaves."""
     return api.ParticipantInfo(
-        identity="agent-AJ_x", kind=api.ParticipantInfo.Kind.AGENT
+        identity="agent-AJ_x",
+        kind=api.ParticipantInfo.Kind.AGENT,
+        attributes=LEFT if left else {},
     )
 
 

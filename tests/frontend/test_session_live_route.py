@@ -1,8 +1,8 @@
 """`/session/live`: tell a freshly loaded page whether a voice session can be resumed.
 
 A session is **paused** (resumable) when its room still exists, the agent is
-in it, no user is, and the agent has recorded who left and when in the room
-metadata. It is **active** when a user is in the room right now (another tab
+in it, no user is, and the agent has recorded who left and when as attributes
+on its own participant. It is **active** when a user is in the room right now (another tab
 or device). Anything else is **none**.
 """
 
@@ -10,14 +10,14 @@ import pytest
 
 from livekit import api
 
-from tests.frontend.conftest import LEFT, agent
+from tests.frontend.conftest import agent
 
 
 async def test_room_with_agent_and_a_left_mark_is_paused(fake_livekit):
     from frontend.routes import session_live
 
     room = "newsletter-a184df0f1562"
-    _setup(fake_livekit, [api.Room(name=room, metadata=LEFT)], {room: [agent()]})
+    _setup(fake_livekit, [api.Room(name=room)], {room: [agent(left=True)]})
 
     got = await session_live()
 
@@ -50,9 +50,9 @@ async def test_room_with_a_user_in_it_is_active_with_that_identity(fake_livekit)
         # Never joined: the 2026-10-16 double-Connect orphan had an agent but no left mark.
         (api.Room(name="newsletter-c2617d617039"), [agent()]),
         # Agent already gone: nothing to resume into.
-        (api.Room(name="newsletter-a184df0f1562", metadata=LEFT), []),
+        (api.Room(name="newsletter-a184df0f1562"), []),
         # Not a voice-session room.
-        (api.Room(name="spike-metadata-probe", metadata=LEFT), [agent()]),
+        (api.Room(name="spike-metadata-probe"), [agent(left=True)]),
     ],
 )
 async def test_rooms_that_cannot_be_resumed_report_none(fake_livekit, room, people):
@@ -66,9 +66,13 @@ async def test_rooms_that_cannot_be_resumed_report_none(fake_livekit, room, peop
 async def test_two_resumable_rooms_offer_the_newest_and_close_the_other(fake_livekit):
     from frontend.routes import session_live
 
-    old = api.Room(name="newsletter-old000000000", metadata=LEFT, creation_time=100)
-    new = api.Room(name="newsletter-new000000000", metadata=LEFT, creation_time=200)
-    _setup(fake_livekit, [old, new], {old.name: [agent()], new.name: [agent()]})
+    old = api.Room(name="newsletter-old000000000", creation_time=100)
+    new = api.Room(name="newsletter-new000000000", creation_time=200)
+    _setup(
+        fake_livekit,
+        [old, new],
+        {old.name: [agent(left=True)], new.name: [agent(left=True)]},
+    )
 
     got = await session_live()
 

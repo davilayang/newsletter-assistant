@@ -7,13 +7,12 @@ LiveKit cancels the entrypoint when its room goes away and then runs the
 shutdown callbacks registered so far, so the callback that stamps `ended_at`
 and spawns the summary must be registered before `AgentSession.start()`.
 
-When the user's page leaves the room, the agent records when and who in the
-room metadata, so another tab can find the paused session and rejoin it with
-the same identity.
+When the user's page leaves the room, the agent records when and who as
+attributes on its own participant, so another tab can find the paused session
+and rejoin it with the same identity.
 """
 
 import asyncio
-import json
 
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -27,7 +26,7 @@ ROOM = "newsletter-startup0001"
 def _ctx() -> tuple[MagicMock, dict]:
     ctx = MagicMock()
     ctx.room.name = ROOM
-    ctx.api.room.update_room_metadata = AsyncMock()
+    ctx.room.local_participant.set_attributes = AsyncMock()
     handlers: dict = {}
 
     def on(event):
@@ -81,7 +80,7 @@ async def test_room_deleted_during_startup_still_ends_the_session():
 
 
 @pytest.mark.asyncio
-async def test_user_leaving_records_when_and_who_in_room_metadata():
+async def test_user_leaving_records_when_and_who_on_the_agent_participant():
     ctx, handlers = _ctx()
     agent_session = MagicMock()
     agent_session.start = AsyncMock()
@@ -94,10 +93,8 @@ async def test_user_leaving_records_when_and_who_in_room_metadata():
         handlers["participant_disconnected"](user)
         await asyncio.sleep(0.01)
 
-    (call,) = ctx.api.room.update_room_metadata.await_args_list
-    req = call.args[0]
-    meta = json.loads(req.metadata)
-    assert req.room == ROOM
+    (call,) = ctx.room.local_participant.set_attributes.await_args_list
+    meta = call.args[0]
     assert meta["left_identity"] == "user-43c9c244"
     assert datetime.fromisoformat(meta["left_at"]) >= before.replace(microsecond=0)
 
@@ -112,12 +109,12 @@ async def test_user_rejoining_clears_the_left_mark_after_any_write_in_flight():
     landed: list[str] = []
     first_write = asyncio.Event()
 
-    async def update(req):
-        if not landed and req.metadata:
+    async def update(attributes):
+        if not landed and attributes["left_at"]:
             await first_write.wait()  # the "left" write is slow to reach LiveKit
-        landed.append(req.metadata)
+        landed.append(attributes["left_at"])
 
-    ctx.api.room.update_room_metadata = update
+    ctx.room.local_participant.set_attributes = update
 
     with _patched_session(agent_session) as (agent_mod, _):
         await agent_mod.session(ctx)

@@ -2,7 +2,6 @@
 # FastAPI routes mounted on NiceGUI's internal FastAPI app.
 
 import asyncio
-import json
 import logging
 import uuid
 
@@ -172,7 +171,7 @@ async def session_live() -> dict:
     """Report whether a voice session is paused (resumable), active elsewhere, or none.
 
     Paused: the room exists, the agent is in it, no user is, and the agent has
-    recorded who left and when in the room metadata.
+    recorded who left and when on its own participant.
     """
     from livekit import api  # noqa: PLC0415
 
@@ -212,13 +211,17 @@ def _live_session(room, people) -> dict | None:
     """Classify one room as an active or paused session, or None if it can't be resumed."""
     from livekit import api  # noqa: PLC0415
 
-    if not any(p.kind == api.ParticipantInfo.Kind.AGENT for p in people):
+    agents = [p for p in people if p.kind == api.ParticipantInfo.Kind.AGENT]
+    if not agents:
         return None
     users = [p for p in people if p.identity.startswith("user")]
     if users:
         return {"state": "active", "room": room.name, "identity": users[0].identity}
-    left = json.loads(room.metadata) if room.metadata else {}
-    if "left_at" not in left:
+    # On the agent's participant, not the room metadata: list_rooms shows a
+    # metadata write ~4.3s late, list_participants an attribute in ~0.1s
+    # (LiveKit Cloud, 2026-10-18), and a refreshed page asks within ~1s.
+    left = agents[0].attributes
+    if not left.get("left_at"):
         return None
     return {
         "state": "paused",
