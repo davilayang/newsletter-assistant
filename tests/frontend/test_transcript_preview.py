@@ -70,3 +70,20 @@ async def test_a_preview_arriving_after_a_session_connected_is_discarded():
         assert "transcript-preview" not in box.classes
 
     await _with_preview(check)
+
+
+async def test_resuming_before_the_read_lands_still_shows_that_history_first():
+    from frontend.ui_helpers import add_chat_message
+
+    async def check(user, box, preview):
+        preview.begin(ROOM)  # the transcript read is still in flight
+        preview.on_connected(ROOM)  # Resume connected to the same session
+        add_chat_message("user", "Carry on.", "07:51", container=box)
+        preview.show(ROOM, TURNS)  # the read finishes late
+        await user.should_see("Khalil says emotions carry useful detail.")
+        await user.should_see("Carry on.")
+        assert "transcript-preview" not in box.classes
+        texts = [el.content for el in box.descendants() if isinstance(el, ui.html)]
+        assert texts == ["Khalil says emotions carry useful detail.", "Carry on."]
+
+    await _with_preview(check)
