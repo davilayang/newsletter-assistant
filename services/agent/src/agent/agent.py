@@ -514,6 +514,14 @@ async def session(ctx: JobContext):
             main_agent_prompt_label=_MAIN_AGENT_PROMPT_LABEL,
         )
 
+    # Registered before start() so a room deleted during startup still ends
+    # and summarises the session.
+    async def on_shutdown() -> None:
+        tracing.flush_pending()
+        end_session_and_summarize(session_id)
+
+    ctx.add_shutdown_callback(on_shutdown)
+
     # Build chat context and load prior turns BEFORE creating the agent,
     # so the LLM sees full conversation history from the start.
     # Qwen via Ollama drops mid-conversation system messages; inject as user instead.
@@ -817,14 +825,6 @@ async def session(ctx: JobContext):
     )
 
     await _greet(agent_session, session_id, is_rejoin=is_rejoin)
-
-    # Fallback: if shutdown happens without idle timeout (e.g. room close),
-    # still end the session and spawn summary generation.
-    async def on_shutdown() -> None:
-        tracing.flush_pending()
-        end_session_and_summarize(session_id)
-
-    ctx.add_shutdown_callback(on_shutdown)
 
 
 if __name__ == "__main__":
