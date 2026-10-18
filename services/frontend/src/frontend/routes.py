@@ -86,9 +86,10 @@ async def get_token(
         if not found:
             log.info("Rejoin refused: %s holds no live session", room)
             return JSONResponse({"error": "Session ended"}, status_code=409)
+        token = _join_token(room, found["identity"])
         log.info("Rejoin %s as %s", room, found["identity"])
         return {
-            "token": _join_token(room, found["identity"]),
+            "token": token,
             "url": str(settings.livekit_url),
             "room": room,
         }
