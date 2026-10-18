@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.59.1] — 2026-10-19
+
 ### Changed
 
-- **The frontend log now records each voice-session call's outcome.** `/token` logs a refused rejoin, a granted rejoin with its identity, and a fresh session with the rooms it closed; `/session/end` logs the room it ended; `/session/live` logs what it offered. Previously the routes logged only failures, so on 2026-10-18 a fresh session could not be traced to the click that started it. (`services/frontend/src/frontend/routes.py`)
+- **The frontend log now records each voice-session call's outcome.** Rejoins (granted or refused), fresh sessions with the rooms they closed, ended sessions and lookups each get one INFO line; before, only failures were logged. (`services/frontend/src/frontend/routes.py`)
 
 ---
 
