@@ -674,9 +674,9 @@ async function _checkLive() {
 // Refresh, close or navigate: send the leave now, or LiveKit keeps this page's
 // participant until it times out and the reloaded page offers Take over
 // instead of Resume. Best effort: disconnect() is async, and some browsers
-// (DuckDuckGo on macOS) unload before the leave goes out. beforeunload only, not livekit-client's own page-leave
-// handling (disconnectOnPageLeave, which also listens to pagehide): that was
-// turned off for disconnecting mobile pages prematurely.
+// (DuckDuckGo on macOS) unload before the leave goes out. Not pagehide, which
+// livekit-client's disconnectOnPageLeave also uses: that was turned off for
+// disconnecting mobile pages prematurely.
 window.addEventListener('beforeunload', () => {
   if (_room) _room.disconnect();
 });
