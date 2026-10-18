@@ -21,6 +21,7 @@ from .livekit_widget import _AUDIO_WIDGET_HTML, _AUDIO_WIDGET_JS
 from .theme import theme
 from .ui_helpers import (
     ENTER_TO_SEND_JS,
+    TranscriptPreview,
     add_chat_message,
     confirm_delete_dialog,
     copy_chip,
@@ -1079,9 +1080,12 @@ async def main_page() -> None:
         )
         _scroll_transcript()
 
+    transcript_preview = TranscriptPreview(transcript_container)
+
     def on_lk_status(e) -> None:  # type: ignore[no-untyped-def]
         """Update chat input and transcript when LiveKit connects/disconnects."""
         if e.args.get("connected"):
+            transcript_preview.on_connected(e.args.get("room", ""))
             chat_input.props(remove="disable")
             chat_input.props('placeholder="Type a message…"')
             chat_send_btn.props(remove="disable").props("color=secondary")
@@ -1106,22 +1110,20 @@ async def main_page() -> None:
                 transcript_container.clear()
 
     async def on_lk_restore(e) -> None:  # type: ignore[no-untyped-def]
-        """Restore transcript from session_store when auto-reconnecting after a page refresh."""
+        """Preview a paused or active session's transcript, dimmed, before the user chooses."""
         room_name = e.args.get("room", "")
         if not room_name:
             return
-        # Clear BEFORE the async DB call to avoid wiping messages that arrive
-        # during the await (e.g. agent greeting on rejoin).
-        transcript_container.clear()
         # The agent uses the room name as session_id.
         turns = await data.get_session_turns(room_name)
-        if not turns:
-            return
-        log.info("Restoring %d transcript turns for room %s", len(turns), room_name)
-        for t in turns:
-            _add_chat_message(
-                t.role, t.content, _format_ts(t.timestamp, "%H:%M", _get_browser_tz())
-            )
+        log.info("Previewing %d transcript turns for room %s", len(turns), room_name)
+        transcript_preview.show(
+            room_name,
+            [
+                (t.role, t.content, _format_ts(t.timestamp, "%H:%M", _get_browser_tz()))
+                for t in turns
+            ],
+        )
         _scroll_transcript()
 
     async def on_tz_ready(e) -> None:  # type: ignore[no-untyped-def]

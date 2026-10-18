@@ -179,3 +179,32 @@ def scroll_to_bottom(element_id: str) -> None:
         "  if (el) el.scrollTop = el.scrollHeight;"
         "});"
     )
+
+
+class TranscriptPreview:
+    """A paused or active session's transcript, shown dimmed until the user chooses.
+
+    Resuming that session keeps the transcript and un-dims it; any other
+    session connecting (New session, or Connect after the offer expired)
+    clears it first so two sessions' turns never mix.
+    """
+
+    def __init__(self, container: ui.column) -> None:
+        self.container = container
+        self.room: str | None = None
+
+    def show(self, room: str, turns: list[tuple[str, str, str]]) -> None:
+        """Render (role, text, stamp) turns from *room*, dimmed."""
+        self.container.clear()
+        for role, text, stamp in turns:
+            add_chat_message(role, text, stamp, container=self.container)
+        self.container.classes(add="transcript-preview")
+        self.room = room
+
+    def on_connected(self, room: str) -> None:
+        if self.room is None:
+            return
+        if room != self.room:
+            self.container.clear()
+        self.container.classes(remove="transcript-preview")
+        self.room = None

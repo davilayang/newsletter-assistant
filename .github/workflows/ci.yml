@@ -51,6 +51,11 @@ jobs:
       - name: Install workspace
         run: uv sync --locked
 
+      # The voice-widget tests (tests/frontend/test_livekit_widget.py) drive a
+      # real headless Chromium; --only-shell skips the full headed browser.
+      - name: Install headless Chromium
+        run: uv run --locked playwright install --with-deps --only-shell chromium
+
       # --locked again, for a different reason: a bare `uv run` re-locks on the
       # fly. On that same stale tree it installed the unlocked dependency, went
       # green, and left an uncommitted uv.lock — success on a tree nobody has.
