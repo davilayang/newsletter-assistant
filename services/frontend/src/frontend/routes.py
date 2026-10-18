@@ -13,6 +13,7 @@ from core.config import settings
 from fastapi import Query
 from fastapi.responses import FileResponse, JSONResponse
 from nicegui import app
+from pydantic import BaseModel
 
 log = logging.getLogger(__name__)
 
@@ -135,6 +136,35 @@ async def _create_fresh_session(room_name: str, token: str) -> dict | JSONRespon
         await lk.aclose()
 
     return {"token": token, "url": str(settings.livekit_url), "room": room_name}
+
+
+class SessionEnd(BaseModel):
+    room: str
+
+
+@app.post("/session/end", response_model=None)
+async def end_session(req: SessionEnd) -> dict | JSONResponse:
+    """Close the named session's room now, so End is never offered for resume.
+
+    Names its room so an End from a stale page can't close a newer session.
+    If the close fails the room still expires on the departure timeout.
+    """
+    from livekit import api  # noqa: PLC0415
+
+    if not req.room.startswith(_ROOM_PREFIX):
+        return JSONResponse({"error": "Not a session room"}, status_code=400)
+    async with _lifecycle_lock:
+        lk = _livekit_api()
+        try:
+            await lk.room.delete_room(api.DeleteRoomRequest(room=req.room))
+        except Exception:
+            log.warning("Failed to close session room %s", req.room, exc_info=True)
+            return JSONResponse(
+                {"error": "Could not close the session"}, status_code=503
+            )
+        finally:
+            await lk.aclose()
+    return {"ended": req.room}
 
 
 @app.get("/session/live")
