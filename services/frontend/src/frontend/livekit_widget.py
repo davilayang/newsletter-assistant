@@ -23,6 +23,17 @@ _AUDIO_WIDGET_HTML = """
     <span class="material-icons lk-btn-icon" aria-hidden="true" style="font-size:1.1em">mic</span>
     Connect
   </button>
+  <button id="lk-resume" class="lk-btn lk-btn-primary" onclick="lkResume()" style="display:none">
+    <span class="material-icons lk-btn-icon" aria-hidden="true" style="font-size:1.1em">play_arrow</span>
+    Resume session
+  </button>
+  <button id="lk-takeover" class="lk-btn lk-btn-primary" onclick="lkResume()" style="display:none">
+    <span class="material-icons lk-btn-icon" aria-hidden="true" style="font-size:1.1em">swap_horiz</span>
+    Take over
+  </button>
+  <button id="lk-new" class="lk-btn lk-btn-secondary" onclick="lkNewSession()" style="display:none">
+    New session
+  </button>
   <button id="lk-disconnect" class="lk-btn lk-btn-secondary" onclick="lkDisconnect()" style="display:none">
     <span class="material-icons" aria-hidden="true" style="font-size:0.95em">call_end</span>
     End
@@ -109,21 +120,21 @@ const _segments = new Map();  // segmentId -> {role, text, final, emitted}
 const _SEGMENT_MAX = 200;     // cap to prevent unbounded memory growth
 let _segmentFlushTimer = null;
 
-const _SESSION_KEY = 'lk_session';
+// The room this page is in, kept in memory for the network-drop retry. A new
+// page (reload, new tab, another device) asks /session/live instead: browsers
+// may discard per-tab storage when they rebuild a backgrounded tab.
+let _session = null;  // { room }
 
-function _saveSession(roomName, identity) {
-  sessionStorage.setItem(_SESSION_KEY, JSON.stringify({ room: roomName, identity }));
+function _saveSession(roomName) {
+  _session = { room: roomName };
 }
 
 function _clearSession() {
-  sessionStorage.removeItem(_SESSION_KEY);
+  _session = null;
 }
 
 function _getSavedSession() {
-  try {
-    const raw = sessionStorage.getItem(_SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+  return _session;
 }
 
 async function _acquireWakeLock() {
@@ -272,6 +283,7 @@ function lkSetButtons(connected) {
 async function lkConnect(rejoinRoom) {
   if (_connecting) return;
   _connecting = true;
+  _lookupGen++;  // drop any /session/live answer still in flight
   clearTimeout(_rejoinTimer);  // a manual Connect supersedes a pending retry
   _rejoinTimer = null;
   // Disable Connect button immediately to prevent double-clicks.
@@ -279,14 +291,20 @@ async function lkConnect(rejoinRoom) {
   lkSetStatus('Connecting\u2026');
   lkSetSessionIcon('wifi_tethering', '--clr-accent');
   try {
-    // If rejoinRoom is provided, pass room + identity to get a token for the same participant.
-    const saved = _getSavedSession();
-    let tokenUrl = '/token';
-    if (rejoinRoom) {
-      tokenUrl = `/token?room=${encodeURIComponent(rejoinRoom)}`;
-      if (saved && saved.identity) tokenUrl += `&identity=${encodeURIComponent(saved.identity)}`;
-    }
+    // Rejoining: the server picks the identity that left, so LiveKit drops any
+    // page still holding the seat.
+    const tokenUrl = rejoinRoom ? `/token?room=${encodeURIComponent(rejoinRoom)}` : '/token';
     const resp = await fetch(tokenUrl);
+    // 409 = the room no longer holds a live session. Final for a Resume tap;
+    // during a network-drop retry it may only mean the agent hasn't recorded
+    // the leave yet, so that path keeps retrying within its budget.
+    if (resp.status === 409 && !_rejoinDeadline) {
+      _clearSession();
+      lkSetButtons(false);
+      lkSetStatus('Session ended');
+      lkSetSessionIcon('mic_off', '--clr-muted-foreground');
+      return;
+    }
     if (!resp.ok) throw new Error(`Token request failed: ${resp.status} ${resp.statusText}`);
     const { token, url, room } = await resp.json();
     if (!token) throw new Error('No token returned \u2014 check server logs.');
@@ -369,8 +387,15 @@ async function lkConnect(rejoinRoom) {
         _micTrack = null;
         clearTimeout(_agentWaitTimer);
         _agentWaitTimer = null;
-        // DUPLICATE_IDENTITY: another tab took the seat; retrying would ping-pong.
-        if (reason !== DisconnectReason.DUPLICATE_IDENTITY) _scheduleRejoin();
+        // Final, never retried: another page took the seat (retrying would
+        // ping-pong), or the room was closed by End / New session elsewhere.
+        const final = [
+          DisconnectReason.DUPLICATE_IDENTITY,
+          DisconnectReason.ROOM_DELETED,
+          DisconnectReason.ROOM_CLOSED,
+        ].filter((r) => r !== undefined);  // a missing member must not make every drop final
+        if (final.includes(reason)) _clearSession();
+        else _scheduleRejoin();
       }
     });
 
@@ -425,23 +450,28 @@ async function lkConnect(rejoinRoom) {
         if (!_room || _room.remoteParticipants.size > 0) return;
         _room.off(RoomEvent.ParticipantConnected, _onAgentJoined);
         if (rejoinRoom) {
-          // On rejoin with no agent: old agent timed out \u2014 start fresh session.
-          console.log('No agent found in room after rejoin \u2014 starting fresh session');
+          // The agent left before this page got back: the session is over.
+          // Never start a fresh one without the user asking.
           _clearSession();
           // Null out globals BEFORE disconnect so the Disconnected handler
-          // does not clobber the new connection's UI state.
+          // leaves the UI to us.
           const oldRoom = _room;
           _room = null;
           _micTrack = null;
           await oldRoom.disconnect();
-          lkConnect();  // fresh connect
+          lkSetButtons(false);
+          lkSetStatus('Session ended');
+          lkSetSessionIcon('mic_off', '--clr-muted-foreground');
+          emitEvent('lk_status', { connected: false });
+          // Connecting un-dimmed the preview; dim it again until Connect.
+          emitEvent('lk_restore', { room: rejoinRoom, preview: true });
         }
         // For fresh connect with no agent: keep waiting \u2014 agent service may be slow.
       }, 5000);
     }
 
     // Persist session so we can reconnect after a page refresh.
-    _saveSession(room, _room.localParticipant.identity);
+    _saveSession(room);
 
     await _acquireWakeLock();
     // Dropped during the await: keep Disconnected's scheduled retry.
@@ -461,8 +491,11 @@ async function lkConnect(rejoinRoom) {
     _room = null;
     _micTrack = null;
     failed?.disconnect();
-    // Keep the session; _scheduleRejoin expires it when the budget runs out.
-    if (rejoinRoom) _scheduleRejoin();
+    // A Resume / Take over tap that failed: the session may still be live,
+    // so offer it again rather than leave only Connect (which would close it).
+    if (rejoinRoom && !_getSavedSession()) _checkLive();
+    // A network-drop retry keeps going; _scheduleRejoin expires it when the budget runs out.
+    else if (rejoinRoom) _scheduleRejoin();
   } finally {
     _connecting = false;
   }
@@ -536,7 +569,17 @@ async function lkDisconnect() {
   _releaseWakeLock();
   _disableBackgroundAudio();
   _nativeAudio.stop();  // Stop Android foreground service (no-op in browser)
-  _clearSession();   // Explicit disconnect \u2014 clear persisted session.
+  // End closes the room now, so no other page is offered to resume it. If the
+  // call fails the room still expires on its departure timeout.
+  const ended = _getSavedSession();
+  if (ended) {
+    fetch('/session/end', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room: ended.room }),
+    }).catch((e) => console.warn('session end failed:', e));
+  }
+  _clearSession();
   _resetRejoin();
   // Cancel any pending agent-wait timer to prevent stale callbacks.
   if (_agentWaitTimer) {
@@ -558,21 +601,113 @@ async function lkSendChat(text) {
   _flushSegments();
 }
 
-// Auto-reconnect on page load if a previous session exists.
-function _tryAutoReconnect() {
-  const saved = _getSavedSession();
-  if (saved && saved.room) {
-    console.log('Auto-reconnecting to room:', saved.room);
-    // Disable Connect button immediately to prevent double-clicks during restore.
-    document.getElementById('lk-connect').disabled = true;
-    lkSetStatus('Restoring session\u2026');
-    lkSetSessionIcon('wifi_tethering', '--clr-accent');
-    // Emit event so Python side can restore transcript before audio connects.
-    emitEvent('lk_restore', { room: saved.room });
-    // Delay connect so Python has time to restore transcript from DB
-    // before the agent's greeting arrives via the transcript event.
-    setTimeout(() => lkConnect(saved.room), 600);
+// A session left by another page (or this tab before a reload) is offered,
+// never joined automatically: the Resume tap is also the gesture that lets
+// the browser play the agent's audio.
+const _ROOM_DEPARTURE_MS = 180 * 1000;  // routes.py _ROOM_DEPARTURE_TIMEOUT
+let _live = null;            // last /session/live answer while paused or active
+let _countdownTimer = null;
+let _lookupGen = 0;          // bumped by each lookup and connect; stale answers are dropped
+
+function _showChoice(primaryId) {
+  for (const id of ['lk-resume', 'lk-takeover', 'lk-new']) {
+    document.getElementById(id).style.display = 'none';
   }
+  document.getElementById('lk-connect').style.display = primaryId ? 'none' : '';
+  if (primaryId) {
+    document.getElementById(primaryId).style.display = '';
+    document.getElementById('lk-new').style.display = '';
+  }
+}
+
+function _offerEnded() {
+  lkSetStatus('Session ended');
+  lkSetSessionIcon('mic_off', '--clr-muted-foreground');
+}
+
+async function _checkLive() {
+  const gen = ++_lookupGen;
+  let live;
+  try {
+    live = await (await fetch('/session/live')).json();
+  } catch {
+    return;  // lookup failed: leave plain Connect
+  }
+  // Answered after a newer lookup or a connect began: this page moved on.
+  if (gen !== _lookupGen || _room || _connecting) return;
+  clearInterval(_countdownTimer);
+  _countdownTimer = null;
+  const wasOffered = _live !== null;
+  _live = live.state === 'none' ? null : live;
+  if (!_live) {
+    _showChoice(null);
+    if (wasOffered) _offerEnded();
+    return;
+  }
+  emitEvent('lk_restore', { room: live.room, preview: true });
+  if (live.state === 'active') {
+    _showChoice('lk-takeover');
+    lkSetStatus('Session active on another device');
+    return;
+  }
+  _showChoice('lk-resume');
+  lkSetSessionIcon('pause_circle', '--clr-accent');
+  // Server clock for the deadline, local clock only for elapsed time.
+  const endsAt = Date.now() + Date.parse(live.left_at) + _ROOM_DEPARTURE_MS - Date.parse(live.now);
+  const tick = () => {
+    const secs = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+    lkSetStatus('Session paused \u00b7 ends in ' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'));
+    if (secs === 0) {
+      // Ended at zero without asking the server again: LiveKit closes the
+      // room a few seconds late, and Connect closes any room left anyway.
+      clearInterval(_countdownTimer);
+      _countdownTimer = null;
+      _live = null;
+      _showChoice(null);
+      _offerEnded();
+    }
+  };
+  _countdownTimer = setInterval(tick, 1000);
+  tick();
+}
+
+// Refresh, close or navigate: send the leave now, or LiveKit keeps this page's
+// participant until it times out and the reloaded page offers Take over
+// instead of Resume. Best effort: disconnect() is async, and some browsers
+// (DuckDuckGo on macOS) unload before the leave goes out. Not pagehide, which
+// livekit-client's disconnectOnPageLeave also uses: that was turned off for
+// disconnecting mobile pages prematurely.
+window.addEventListener('beforeunload', () => {
+  if (_room) _room.disconnect();
+});
+
+// A backgrounded page coming back may find its session paused. Skipped while
+// connected, connecting or retrying: this page's own participant would read as
+// "active on another device".
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || _room || _connecting || _rejoinTimer) return;
+  _checkLive();
+});
+
+// Resume session / Take over: join the live room as the identity the server
+// reports. The tap is the user gesture that unlocks audio playback.
+function lkResume() {
+  if (!_live) return;
+  clearInterval(_countdownTimer);
+  _countdownTimer = null;
+  _showChoice(null);
+  lkConnect(_live.room);
+}
+
+// New session: the server closes the paused or active session's room before
+// creating the fresh one. Clear its preview from the transcript first.
+function lkNewSession() {
+  clearInterval(_countdownTimer);
+  _countdownTimer = null;
+  _live = null;
+  _showChoice(null);
+  emitEvent('lk_status', { connected: false, explicit: true });
+  lkConnect();
 }
 
 // Keyboard shortcut: press 'M' to toggle mute (ignored when typing in inputs).
@@ -587,9 +722,9 @@ document.addEventListener('keydown', (e) => {
 
 // DOMContentLoaded may already have fired when the script is injected by NiceGUI.
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', _tryAutoReconnect);
+  document.addEventListener('DOMContentLoaded', _checkLive);
 } else {
-  _tryAutoReconnect();
+  _checkLive();
 }
 </script>
 """.replace(

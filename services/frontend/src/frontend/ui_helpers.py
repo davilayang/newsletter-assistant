@@ -179,3 +179,55 @@ def scroll_to_bottom(element_id: str) -> None:
         "  if (el) el.scrollTop = el.scrollHeight;"
         "});"
     )
+
+
+class TranscriptPreview:
+    """A paused or active session's transcript, shown dimmed until the user chooses.
+
+    Resuming that session keeps the transcript and un-dims it; any other
+    session connecting (New session, or Connect after the offer expired)
+    clears it first so two sessions' turns never mix.
+    """
+
+    def __init__(self, container: ui.column) -> None:
+        self.container = container
+        self.room: str | None = None
+        self.pending: str | None = None
+        self.resumed: str | None = None
+
+    def begin(self, room: str) -> None:
+        """Mark *room*'s transcript read as in flight; a session connecting first supersedes it."""
+        self.pending = room
+        self.resumed = None
+
+    def show(self, room: str, turns: list[tuple[str, str, str]]) -> None:
+        """Render (role, text, stamp) turns from *room*, dimmed, unless superseded."""
+        if room != self.pending:
+            return
+        self.pending = None
+        if room == self.resumed:
+            # Resumed before the read landed: history goes above anything
+            # said since, undimmed.
+            self.resumed = None
+            for i, (role, text, stamp) in enumerate(turns):
+                add_chat_message(role, text, stamp, container=self.container).move(
+                    self.container, target_index=i
+                )
+            return
+        self.container.clear()
+        for role, text, stamp in turns:
+            add_chat_message(role, text, stamp, container=self.container)
+        self.container.classes(add="transcript-preview")
+        self.room = room
+
+    def on_connected(self, room: str) -> None:
+        if self.pending == room:
+            self.resumed = room
+        else:
+            self.pending = None
+        if self.room is None:
+            return
+        if room != self.room:
+            self.container.clear()
+        self.container.classes(remove="transcript-preview")
+        self.room = None

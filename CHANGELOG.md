@@ -9,6 +9,20 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.59.0] — 2026-10-19
+
+### Changed
+
+- **A paused voice session can be resumed from any tab or device.** The room used to live in per-tab `sessionStorage`, which Android DuckDuckGo drops when it rebuilds a backgrounded tab (prod logged zero `User reconnected` from 2026-10-06 to 2026-10-18). Now the page asks `GET /session/live` on load or when it returns to the front. A paused session offers **Resume session** / **New session** with a 3-minute countdown; a session active elsewhere offers **Take over** / **New session**. Nothing connects until you tap, and the agent doesn't greet again. The agent records the leave on its own LiveKit participant, because room metadata showed up 4.3s late (5 of 5 trials). Known limitation: DuckDuckGo on macOS unloads before sending the leave, so for about 20s after a refresh it offers Take over, which resumes the same session. (`services/frontend/src/frontend/livekit_widget.py`, `page.py`, `ui_helpers.py`, `services/agent/src/agent/agent.py`)
+
+- **One voice session at a time, and End closes it at once.** A fresh `/token` closes other session rooms under a lock before creating its own (a double Connect on 2026-10-16 had left an orphan agent). `/token?room=` joins only a live session, and answers 409 otherwise, so the page says "Session ended" instead of reviving an empty room. End calls the new `POST /session/end`. A just-closed room that LiveKit still lists counts as closed. (`services/frontend/src/frontend/routes.py`)
+
+- **A room deleted while the agent is starting still ends and summarises its session.** The shutdown callback is now registered before `AgentSession.start()`. (`services/agent/src/agent/agent.py`)
+
+- **CI installs headless Chromium for the first browser tests** (`tests/frontend/test_livekit_widget.py`). `poe check` now takes about 30s instead of 13s. (`.github/workflows/ci.yml`)
+
+---
+
 ## [0.58.3] — 2026-10-14
 
 ### Changed

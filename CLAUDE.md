@@ -273,7 +273,7 @@ services/
     page.py               # Single-page layout: header, drawer (articles + search), voice session, transcript, notes
     data.py               # Async data layer — facade over store modules (all DB I/O goes through here)
     ui_helpers.py          # Shared UI primitives: delete dialogs, chat messages, scroll, constants
-    routes.py             # FastAPI GET /token — issues LiveKit JWT and dispatches agent to room
+    routes.py             # FastAPI voice-session routes — GET /token (LiveKit JWT; no room = close other session rooms + dispatch agent to a fresh one), GET /session/live (resumable/active session lookup), POST /session/end
     livekit_widget.py     # HTML/JS widget for LiveKit audio (WebSocket push to NiceGUI)
     theme.py              # Doom-64 theme: oklch colors, CSS variables, Quasar color mapping
     styles.css            # Global CSS: theme overrides, chat bubbles, drawer, mobile responsive
