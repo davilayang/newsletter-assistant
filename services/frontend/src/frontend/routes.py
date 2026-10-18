@@ -84,7 +84,9 @@ async def get_token(
             await lk.aclose()
         found = next((s for s in live if s["room"] == room), None)
         if not found:
+            log.info("Rejoin refused: %s holds no live session", room)
             return JSONResponse({"error": "Session ended"}, status_code=409)
+        log.info("Rejoin %s as %s", room, found["identity"])
         return {
             "token": _join_token(room, found["identity"]),
             "url": str(settings.livekit_url),
@@ -109,10 +111,12 @@ async def _create_fresh_session(room_name: str, token: str) -> dict | JSONRespon
     try:
         # At most one live session: a fresh one closes every other session room,
         # and is not started if one won't close.
+        closed = []
         try:
             for old in (await lk.room.list_rooms(api.ListRoomsRequest())).rooms:
                 if old.name.startswith(_ROOM_PREFIX):
                     await _close_room(lk, old.name)
+                    closed.append(old.name)
         except Exception:
             log.warning("Failed to close previous session rooms", exc_info=True)
             return JSONResponse(
@@ -129,6 +133,7 @@ async def _create_fresh_session(room_name: str, token: str) -> dict | JSONRespon
         await lk.agent_dispatch.create_dispatch(
             api.CreateAgentDispatchRequest(agent_name=_AGENT_NAME, room=room_name)
         )
+        log.info("Fresh session %s started, closed %s", room_name, closed)
     except Exception:
         log.warning("Failed to create/dispatch room %s", room_name, exc_info=True)
     finally:
@@ -162,6 +167,7 @@ async def end_session(req: SessionEnd) -> dict | JSONResponse:
             )
         finally:
             await lk.aclose()
+    log.info("Ended session %s", req.room)
     return {"ended": req.room}
 
 
@@ -182,6 +188,12 @@ async def session_live() -> dict:
             await _close_room(lk, stale["room"])
     finally:
         await lk.aclose()
+    log.info(
+        "Session lookup: %s %s, closed extra %s",
+        live[0]["state"] if live else "none",
+        live[0]["room"] if live else "-",
+        [s["room"] for s in live[1:]],
+    )
     if not live:
         return {"state": "none", "now": now}
     return {**live[0], "now": now}

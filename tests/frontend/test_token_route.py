@@ -106,3 +106,25 @@ async def test_fresh_session_starts_when_a_listed_room_already_closed(fake_livek
 
     assert [r.name for r in fake_livekit.created] == [got["room"]]
     assert fake_livekit.dispatched == [got["room"]]
+
+
+async def test_the_log_says_which_call_refused_and_which_started_a_session(
+    fake_livekit, caplog
+):
+    import logging
+
+    from frontend.routes import get_token
+
+    ended = "newsletter-06c779aa3bde"
+    paused = api.Room(name="newsletter-a184df0f1562")
+    fake_livekit.rooms = [paused]
+    fake_livekit.participants = {paused.name: [agent(left=True)]}
+
+    with caplog.at_level(logging.INFO, logger="frontend.routes"):
+        await get_token(room=ended)
+        got = await get_token(room=None)
+
+    assert [r.getMessage() for r in caplog.records] == [
+        f"Rejoin refused: {ended} holds no live session",
+        f"Fresh session {got['room']} started, closed ['{paused.name}']",
+    ]
