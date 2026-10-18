@@ -671,6 +671,15 @@ async function _checkLive() {
   tick();
 }
 
+// Refresh, close or navigate: send the leave now, or LiveKit keeps this page's
+// participant until it times out and the reloaded page offers Take over
+// instead of Resume. beforeunload only, not livekit-client's own page-leave
+// handling (disconnectOnPageLeave, which also listens to pagehide): that was
+// turned off for disconnecting mobile pages prematurely.
+window.addEventListener('beforeunload', () => {
+  if (_room) _room.disconnect();
+});
+
 // A backgrounded page coming back may find its session paused. Skipped while
 // connected, connecting or retrying: this page's own participant would read as
 // "active on another device".

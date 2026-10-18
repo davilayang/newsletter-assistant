@@ -517,3 +517,16 @@ async def test_a_network_drop_retry_survives_a_409_before_the_leave_is_recorded(
         "GET /token?room=newsletter-fresh0000000",
         "GET /token?room=newsletter-fresh0000000",
     ]
+
+
+async def test_leaving_the_page_tells_livekit_so_a_refresh_finds_the_session_paused(
+    open_page,
+):
+    server = Server()
+    page = await open_page(server)
+    await _connect_fresh(page)
+
+    await page.evaluate("window.dispatchEvent(new Event('beforeunload'))")
+
+    assert await page.evaluate("__lk.rooms[0].state") == "disconnected"
+    assert server.calls("/session/end") == []
