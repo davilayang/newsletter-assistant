@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.59.1] — 2026-10-19
+
+### Changed
+
+- **The frontend log now records each voice-session call's outcome.** Rejoins (granted or refused), fresh sessions with the rooms they closed, ended sessions and lookups each get one INFO line; before, only failures were logged. (`services/frontend/src/frontend/routes.py`)
+
+---
+
 ## [0.59.0] — 2026-10-19
 
 ### Changed
