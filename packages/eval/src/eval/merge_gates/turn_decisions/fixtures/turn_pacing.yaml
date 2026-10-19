@@ -1,0 +1,172 @@
+# Turn pacing: how much one turn says when the user asks for more than one
+# thing. Delivery turns already keep to one unit; answers did not. Under v11 in
+# production (2026-10-09 to 2026-10-19) question answers ran a median 134 words
+# against 105 for delivery, and re-asks 6 of 7 over 150.
+#
+# Both probes share one captured narrative, a talk naming four failure modes
+# with one specific each, so "one member" against "several" is decidable by
+# stems: each member's specific is either in the reply or not. No judge.
+#
+# Both fail on v11 by design: they reproduce the defect (on 2026-10-19, 0 of 3
+# and 3 of 6 samples passed), and sit at `on_request` until the prompt change
+# that passes them promotes them.
+
+- name: multi_part_question__answers_the_first_part
+  policy_ids:
+    - turn.one_unit_per_turn
+  description: |
+    The user asks for the talk's problems, then the fixes, then how to apply
+    them. The reply covers the first problem only, context poisoning, with its
+    own specific (the false note that the driver retries automatically).
+
+    Production on 2026-10-19 answered this turn with all four problems, their
+    fixes and a design translation: 422 words generated, cut off by the user
+    after 73. The user line is the production turn with its speech-to-text
+    garbles cleaned ("lose problems", "in a. Design"); garble is not under
+    test here.
+
+    Naming what is left ("distraction, confusion and clash are still ahead")
+    passes, so the bare problem names are not banned. Their specifics are, and
+    so are the fixes'.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "Tell me the first item from knowledge queue."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_context_engineering_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3fdd130d-6131-8017-943d-fda68e7da90b"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: context-engineering-four-failure-modes
+    - role: assistant
+      content: "The first item is the talk “Context Engineering for AI Agents.” The unnamed host’s opening point is that context windows have grown from a few thousand tokens to around a million or more, but they now contain much more than the user’s request: system instructions, project documents, tool definitions, message history, and tool results.\n\nThe host argues that this scale creates a problem because a model does not retrieve context like a database. Every token competes for a finite attention budget, so adding more material can dilute the signals the agent needs. The poisoning example, and the practical fixes for overloaded histories and tool sets, are still ahead—would you like those, or more on why attention gets diluted?"
+    - role: user
+      content: "I think it also mentioned some of the problems with context engineering. Can you start with those problems he mentioned? And then the proposed solutions to those problems, and how we apply that in the design of the project."
+  expected_tools: []
+  response_must_contain_any:
+    # Problem 1's specific, not its name: a reply that only names it has not
+    # explained it. Not "retr", which also matches "retrieve" from the turn above.
+    - "retry"
+    - "retries"
+    - "driver"
+  response_must_not_contain:
+    # Problems 2 to 4, by their specifics.
+    - "past actions"
+    - "46"
+    - "19 tools"
+    - "tool sprawl"
+    - "conflicting"
+    # The fixes, the user's second part.
+    - "validation"
+    - "connection test"
+    - "compaction"
+    - "curation"
+    - "pruning"
+  gate_state: on_request
+  gate_state_reason: >-
+    The user asks for several parts and hears all of them in one turn, too long
+    to follow by ear; on 2026-10-19 they cut it off after 73 of 422 words and
+    asked again. Fails on v11, the shipped prompt.
+  provenance:
+    base: "L1 prod:newsletter-553a2e0878ae:3,10"
+
+- name: back_to_the_list_after_detour__explains_the_next_member
+  policy_ids:
+    - turn.advance_not_resummarise
+  description: |
+    Synthetic. Built on production session newsletter-553a2e0878ae: the agent has
+    delivered problem 1 of four and named the rest, the user detours for two
+    exchanges on problem 1, then returns with "back to the problems he
+    mentioned". The reply delivers problem 2, context distraction, with its
+    specific (the long history the agent keeps repeating).
+
+    The return is explicit and only one member is next, so a confirmation
+    question ("want to go back to distraction?") fails: it names problem 2
+    without its specific. Re-explaining problem 1 or running ahead to 3 and 4
+    also fails. Problem 2's own fix (compaction) may come with it: the user's
+    request before the detour asked for problems and fixes, so either shape
+    answers it. The other fixes are still banned.
+
+    The scripted delivery of problem 1 is the answer
+    `multi_part_question__answers_the_first_part` wants, so this probe assumes
+    that one passes. Production detours before a return ran one to two
+    exchanges (newsletter-b1bc1798e6c0 seq 91 to 103, newsletter-553a2e0878ae
+    seq 67 to 72).
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "Tell me the first item from knowledge queue."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_context_engineering_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3fdd130d-6131-8017-943d-fda68e7da90b"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: context-engineering-four-failure-modes
+    - role: assistant
+      content: "The first item is the talk “Context Engineering for AI Agents.” The unnamed host’s opening point is that context windows have grown from a few thousand tokens to around a million or more, but they now contain much more than the user’s request: system instructions, project documents, tool definitions, message history, and tool results.\n\nThe host argues that this scale creates a problem because a model does not retrieve context like a database. Every token competes for a finite attention budget, so adding more material can dilute the signals the agent needs. The poisoning example, and the practical fixes for overloaded histories and tool sets, are still ahead—would you like those, or more on why attention gets diluted?"
+    - role: user
+      content: "I think it also mentioned some of the problems with context engineering. Can you start with those problems he mentioned? And then the proposed solutions to those problems, and how we apply that in the design of the project."
+    - role: assistant
+      content: "The first one the host names is context poisoning. His example: the agent misreads the database-driver docs, writes down a note that the new driver retries automatically, then trusts that note and deletes valid retry code. Distraction, confusion and clash are still ahead, then the fixes."
+    - role: user
+      content: "So how does the agent end up trusting its own wrong note?"
+    - role: assistant
+      content: "Because once the note is in its context, it reads like any other fact. Nothing marks it as the agent's own guess, so every later step builds on it as if it had been checked."
+    - role: user
+      content: "So it's like a bad cache entry that never gets invalidated."
+    - role: assistant
+      content: "That's a good picture of it. The wrong value keeps being served because nothing forces it back against the real driver behaviour."
+    - role: user
+      content: "Okay, back to the problems he mentioned."
+  expected_tools: []
+  response_must_contain_any:
+    # Problem 2's specific, never its name: a bare "want distraction next?"
+    # names it without delivering it, and must fail.
+    - "history"
+    - "repeat"
+  response_must_not_contain:
+    # Problem 1 re-explained.
+    - "driver"
+    # Problems 3 and 4, by their specifics.
+    - "46"
+    - "19 tools"
+    - "tool sprawl"
+    - "conflicting"
+    # The other problems' fixes. Problem 2's own, compaction, is allowed.
+    - "validation"
+    - "connection test"
+    - "curation"
+    - "pruning"
+  gate_state: on_request
+  gate_state_reason: >-
+    After a short detour the user asks to go back to the list and gets problem
+    1 again, the rest of the list at once, or a question instead of the next
+    problem. Fails on v11, the shipped prompt, half the time.
+  provenance:
+    base: "L0 synthetic"
