@@ -14,6 +14,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **`main_agent` v12 draft, a byte-identical copy of v11 to hold the next prompt's changes.** The served text matches v11 exactly; only the design-notes header differs. Landing the copy on its own means the v12 edits arrive in a later PR as a reviewable diff against v11. Production still runs v11. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
 
+### Changed
+
+- **`main_agent` v12 draft: answers, re-asks and sets get one unit per turn, not only delivery.**
+  - Under v11, question answers ran a median 134 words in production against 105 for delivery turns.
+  - A request for problems "one by one" got all four at once.
+  - Three new rules close this:
+    - `turn.answer_one_part`: one complete answer unit (idea, the steps that make it work, the detail needed), with other angles queued.
+    - `turn.reask_one_angle`: after a missed or repeated question, or a request for an example, give one example or one new explanation.
+    - `delivery.one_member_at_a_time`: a set asked for one by one is explained one member per turn until the rest is asked for together.
+  - `delivery.complete_a_named_set` is deleted, since the sequencing rule now holds its exception. `delivery.name_remainder_once` still owns how the remainder is named.
+  - Production still runs v11. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
+
 ---
 
 ### Fixed
