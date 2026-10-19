@@ -269,6 +269,21 @@ async def test_new_session_with_a_target_generates_an_offer_naming_the_piece(
 
 
 @pytest.mark.asyncio
+async def test_offer_for_a_non_english_title_is_spoken_in_english(monkeypatch):
+    # A Chinese title quoted into the instruction made the model greet in
+    # Chinese, which the English-only TTS voice cannot speak.
+    from agent import agent as agent_mod
+
+    row = _row("kp_queue::zh", "kp_queue", author=None)
+    row.title = "徐英碩：蔡依橙談主動式防禦與孩子的國際觀"
+    monkeypatch.setattr(agent_mod, "pin_resume_target", lambda sid: row)
+    s = _agent_session()
+    await agent_mod._greet(s, "sess-g3", is_rejoin=False)
+    instructions = s.generate_reply.await_args.kwargs["instructions"]
+    assert "Speak English" in instructions
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "summary,phrase",
     [("a summary", "what they'd like to look at"), (None, "which newsletter")],
