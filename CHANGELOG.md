@@ -16,6 +16,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   - Both are `on_request` until a prompt change passes them.
   - They share a new captured narrative and listing, each byte-identical to production's tool result. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/turn_pacing.yaml`)
 
+### Changed
+
+- **The turn-pacing probes let the agent name what is left, and let one problem run through all three parts the user asked for.**
+  - The probes banned the names of the unexplained fixes ("compaction, curation and pruning"), so an allowed remainder statement failed. They now ban only the fixes' specifics, such as `lossy`, `on demand` and `superseded`.
+  - `multi_part_question__answers_the_first_part` now accepts problem 1 with its own fix and project mapping. A one-sample `main_agent` v12-draft run gave exactly that (178 words, against 377 to 422 on v11) and failed only on the old bans.
+  - Rechecked offline: the captured v11 dumps still fail, and the v12 answer passes. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/turn_pacing.yaml`)
+
 ---
 
 ## [0.59.3] — 2026-10-19
