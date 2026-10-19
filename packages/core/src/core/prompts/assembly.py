@@ -8,8 +8,8 @@
 # corpus.db and call the same functions. Neither side reimplements
 # the orchestration.
 #
-# Per-turn production append unit is `inject_per_turn` (Topic + Profile) —
-# `compose_per_turn_messages` mirrors it. `compose_policy_injection`
+# Per-turn cards (`compose_per_turn_messages`) are eval-only experimental
+# inputs; production sends none. `compose_policy_injection`
 # is replay-only since v0.30.0 — production no longer injects policy at
 # the live LLM call; replay rebuilds it from `policy_log` for A/B
 # comparison. Canonical replay order: Topic → Profile → Policy.
@@ -81,7 +81,7 @@ def compose_per_turn_messages(
     topic_card: dict[str, str | list[str]],
     profile_card: dict[str, str],
 ) -> list[Message]:
-    """Mirror what `inject_per_turn` appends to chat_ctx.
+    """Per-turn Topic + Profile Card system messages, for eval arms only.
 
     Order: Topic → Profile. Either slot drops out when its card is empty.
 

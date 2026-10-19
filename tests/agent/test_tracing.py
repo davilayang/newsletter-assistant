@@ -211,24 +211,10 @@ class TestToolCalls:
 
     def test_tool_flush_attaches_buffered_metadata(self, _setup_tracing):
         """The user-only trace that the tool_call branch flushes must carry
-        the metadata the inject phase prepared — same fix as v0.31.6's
-        flush_pending. Topic / Profile / transcript_confidence / LLM
-        metrics were all populated by the inject phase before the tool
-        body fired; pre-fix the user-flush emit dropped every one of
-        them. Empirically observed on live session pr-review-3db03f91
-        (2026-06-01) where session_turn_002 + 004 emitted with
-        metadata={} despite the inject phase having populated profile.
+        the buffered transcript_confidence and LLM metrics. Empirically
+        observed on live session pr-review-3db03f91 (2026-06-01), where
+        session_turn_002 + 004 emitted with metadata={}.
         """
-        tracing.buffer_topic_card(
-            content_id="medium-xyz",
-            attrs_count=5,
-            composed_message="Topic card:\n- core mechanism: X",
-        )
-        tracing.buffer_profile_card(
-            attrs_count=4,
-            source="card",
-            composed_message="User profile:\n- role: engineer",
-        )
         tracing.buffer_llm_metrics(
             model="llm/test",
             input_tokens=10,
@@ -250,56 +236,10 @@ class TestToolCalls:
         traces = _get_batch_calls(_setup_tracing)
         assert len(traces) == 1
         trace = traces[0]
-        # Input is chat-array because system messages were buffered.
-        assert isinstance(trace["input"], list)
-        roles = [m["role"] for m in trace["input"]]
-        assert roles == ["system", "system", "user"]
+        assert trace["input"] == "fetch this"
         meta = trace["metadata"]
-        assert meta["topic_content_id"] == "medium-xyz"
-        assert meta["profile_attrs_count"] == 4
         assert meta["transcript_confidence"] == 0.92
         assert meta["model"] == "llm/test"
-
-    def test_tool_flush_preserves_topic_profile_for_assistant_emit(
-        self, _setup_tracing
-    ):
-        """Topic / Profile buffers must NOT be cleared by the tool_call
-        user-flush emit — the assistant emit that follows the tool body
-        is the operator's primary diagnostic view and needs to carry the
-        same metadata. The tool-flush user-only trace shows it too (for
-        completeness), but clearing the buffers there would regress the
-        assistant turn from `profile_source: card` to no profile meta.
-        """
-        tracing.buffer_topic_card(
-            content_id="x", attrs_count=3, composed_message="topic"
-        )
-        tracing.buffer_profile_card(
-            attrs_count=4, source="card", composed_message="profile"
-        )
-        tracing.emit_turn_trace(role="user", content="fetch this")
-        tracing.emit_turn_trace(
-            role="tool_call",
-            content="",
-            tool_name="fetch_user_content",
-            tool_args="{}",
-            tool_result="result",
-        )
-        # Assistant emit immediately after — buffers should still be set.
-        tracing.emit_turn_trace(role="assistant", content="Done.")
-
-        traces = _get_batch_calls(_setup_tracing)
-        # Two emits: user-flush trace, then assistant trace.
-        assert len(traces) == 2
-        user_trace, assistant_trace = traces
-        # Both should carry topic/profile metadata.
-        assert user_trace["metadata"]["topic_content_id"] == "x"
-        assert user_trace["metadata"]["profile_attrs_count"] == 4
-        assert assistant_trace["metadata"]["topic_content_id"] == "x"
-        assert assistant_trace["metadata"]["profile_attrs_count"] == 4
-        # Assistant trace input is chat-array with the same system messages.
-        assert isinstance(assistant_trace["input"], list)
-        assert assistant_trace["input"][0]["content"] == "topic"
-        assert assistant_trace["input"][1]["content"] == "profile"
 
 
 # ---------------------------------------------------------------------------
@@ -341,77 +281,13 @@ class TestLLMMetrics:
         assert traces[1]["metadata"] is None  # No stale metrics
 
 
-# ---------------------------------------------------------------------------
-# Per-turn Topic / Profile Card buffering — metadata on the turn + chat array
-# ---------------------------------------------------------------------------
-
-
-class TestPerTurnInjectionBuffer:
-    def test_bare_string_input_when_nothing_buffered(self, _setup_tracing):
-        """Vanilla turns (no per-turn injection) keep the bare-string input shape."""
+class TestTurnInput:
+    def test_bare_string_input(self, _setup_tracing):
         tracing.emit_turn_trace(role="user", content="hi")
         tracing.emit_turn_trace(role="assistant", content="hello")
 
         traces = _get_batch_calls(_setup_tracing)
-        assert traces[0]["input"] == "hi"  # not a list
-
-    def test_topic_and_profile_appear_in_chat_array(self, _setup_tracing):
-        """`session_turn_NNN.input` mirrors the per-turn shaping the LLM saw —
-        Topic Card + Profile Card in append order, followed by the user message.
-        """
-        tracing.buffer_topic_card(
-            content_id="medium-xyz",
-            attrs_count=5,
-            composed_message="Topic card:\n- core_mechanism: lock weights once",
-        )
-        tracing.buffer_profile_card(
-            attrs_count=4,
-            source="card",
-            composed_message="User profile:\n- curiosity: RAG retrieval quality",
-        )
-        tracing.emit_turn_trace(role="user", content="how does this work?")
-        tracing.emit_turn_trace(role="assistant", content="It works by…")
-
-        traces = _get_batch_calls(_setup_tracing)
-        chat = traces[0]["input"]
-        assert isinstance(chat, list)
-        assert chat[0]["role"] == "system"
-        assert "Topic card" in chat[0]["content"]
-        assert chat[1]["role"] == "system"
-        assert "User profile" in chat[1]["content"]
-        assert chat[2] == {"role": "user", "content": "how does this work?"}
-
-    def test_partial_injection_only_includes_buffered_messages(self, _setup_tracing):
-        """Topic Card omitted, Profile Card present — input array skips the
-        empty slot."""
-        tracing.buffer_profile_card(
-            attrs_count=4, source="card", composed_message="User profile:\n- role: x"
-        )
-        tracing.emit_turn_trace(role="user", content="why?")
-        tracing.emit_turn_trace(role="assistant", content="because…")
-
-        traces = _get_batch_calls(_setup_tracing)
-        chat = traces[0]["input"]
-        assert isinstance(chat, list)
-        assert len(chat) == 2  # profile + user, no topic
-        assert "User profile" in chat[0]["content"]
-        assert chat[1]["role"] == "user"
-
-    def test_all_buffered_messages_cleared_after_use(self, _setup_tracing):
-        """Topic Card / Profile Card buffers reset after the assistant turn emits."""
-        tracing.buffer_topic_card(
-            content_id="x", attrs_count=1, composed_message="Topic card: x"
-        )
-        tracing.buffer_profile_card(
-            attrs_count=1, source="card", composed_message="User profile: y"
-        )
-        tracing.emit_turn_trace(role="assistant", content="turn 1")
-        tracing.emit_turn_trace(role="assistant", content="turn 2")
-
-        traces = _get_batch_calls(_setup_tracing)
-        # Second turn must not re-attach stale chat-array entries.
-        second = traces[1]["input"]
-        assert second is None or isinstance(second, str)
+        assert traces[0]["input"] == "hi"
 
 
 # ---------------------------------------------------------------------------
@@ -459,7 +335,7 @@ class TestLLMCallObservationTraceIdOverride:
         assert self._last_observation_trace_id(_setup_tracing) == triggering_trace
 
     def test_default_fallback_prefers_pending_over_last_turn(self, _setup_tracing):
-        """Sub-agent calls fired from inside the inject phase
+        """Sub-agent calls fired from inside the body
         of `on_user_turn_completed` run BEFORE the assistant emit
         advances `_last_turn_trace_id`. Reading the bare global in
         those cases attributes the observation to the PREVIOUS turn.
@@ -477,7 +353,7 @@ class TestLLMCallObservationTraceIdOverride:
         in_flight = tracing._pending_turn_trace_id
         assert in_flight is not None and in_flight != previous_turn
 
-        # Sub-agent call from inside the inject phase runs BEFORE any
+        # Sub-agent call from inside a turn-entry callback runs BEFORE any
         # assistant/tool_call emit. With the fallback fix, the
         # observation should attach to the IN-FLIGHT turn.
         tracing.add_llm_call_observation(
@@ -491,9 +367,9 @@ class TestLLMCallObservationTraceIdOverride:
 
         assert self._last_observation_trace_id(_setup_tracing) == in_flight
 
-    def test_begin_user_turn_pre_allocates_before_inject_phase(self, _setup_tracing):
+    def test_begin_user_turn_pre_allocates_before_sub_agents(self, _setup_tracing):
         """The voice + text turn-entry callbacks call `begin_user_turn`
-        BEFORE the inject phase fires sub-agents. Without pre-allocation,
+        BEFORE they fire sub-agents. Without pre-allocation,
         any per-turn sub-agent in that phase reads stale state — there is
         no `_pending_turn_trace_id` yet (user emit fires LATER via
         `conversation_item_added`), and `_last_turn_trace_id` is the
@@ -593,13 +469,13 @@ class TestTurnNesting:
     """A trace names itself from its one parentless observation, so children
     must nest under the turn rather than float loose."""
 
-    def test_inject_phase_child_parents_to_the_turn(self, _setup_tracing):
-        """An inject-phase sub-agent runs before the turn is emitted and must
+    def test_turn_entry_child_parents_to_the_turn(self, _setup_tracing):
+        """A turn-entry sub-agent runs before the turn is emitted and must
         still nest under it."""
         tracing.begin_user_turn()
         pending = tracing.snapshot_current_turn_trace_id()
         tracing.add_llm_call_observation(
-            name="llm:inject_phase",
+            name="llm:turn_entry",
             instruction="sys",
             content="usr",
             output="out",
@@ -616,7 +492,7 @@ class TestTurnNesting:
         child = next(
             o
             for o in _get_observation_calls(_setup_tracing)
-            if o["name"] == "llm:inject_phase"
+            if o["name"] == "llm:turn_entry"
         )
         assert child["parent_span_id"] == turn["span_id"]
 
@@ -761,63 +637,7 @@ class TestTurnRootRetention:
         assert _setup_tracing.start_observation.call_count == before
 
 
-class TestTopicCardBuffer:
-    def test_topic_meta_attached_to_assistant_turn(self, _setup_tracing):
-        tracing.buffer_topic_card(content_id="medium-xyz", attrs_count=5)
-        tracing.emit_turn_trace(role="user", content="what's the core idea?")
-        tracing.emit_turn_trace(role="assistant", content="…")
-
-        traces = _get_batch_calls(_setup_tracing)
-        meta = traces[0]["metadata"]
-        assert meta["topic_content_id"] == "medium-xyz"
-        assert meta["topic_attrs_count"] == 5
-
-    def test_topic_buffer_cleared_after_use(self, _setup_tracing):
-        tracing.buffer_topic_card(content_id="x", attrs_count=3)
-        tracing.emit_turn_trace(role="assistant", content="Turn 1")
-        tracing.emit_turn_trace(role="assistant", content="Turn 2")
-
-        traces = _get_batch_calls(_setup_tracing)
-        meta2 = traces[1]["metadata"] or {}
-        assert "topic_content_id" not in meta2
-        assert "topic_attrs_count" not in meta2
-
-
-class TestProfileCardBuffer:
-    def test_profile_meta_attached_to_assistant_turn(self, _setup_tracing):
-        tracing.buffer_profile_card(attrs_count=4, source="card")
-        tracing.emit_turn_trace(role="user", content="hi")
-        tracing.emit_turn_trace(role="assistant", content="hi")
-
-        traces = _get_batch_calls(_setup_tracing)
-        meta = traces[0]["metadata"]
-        assert meta["profile_attrs_count"] == 4
-        assert meta["profile_source"] == "card"
-
-    def test_profile_buffer_cleared_after_use(self, _setup_tracing):
-        tracing.buffer_profile_card(attrs_count=4, source="card")
-        tracing.emit_turn_trace(role="assistant", content="Turn 1")
-        tracing.emit_turn_trace(role="assistant", content="Turn 2")
-
-        traces = _get_batch_calls(_setup_tracing)
-        meta2 = traces[1]["metadata"] or {}
-        assert "profile_attrs_count" not in meta2
-        assert "profile_source" not in meta2
-
-
-class TestPhase35BuffersResetOnNewSession:
-    def test_set_session_id_clears_phase35_buffers(self, _setup_tracing):
-        tracing.buffer_topic_card(content_id="x", attrs_count=1)
-        tracing.buffer_profile_card(attrs_count=1, source="card")
-        tracing.set_session_id("fresh")
-        tracing.emit_turn_trace(role="assistant", content="hi")
-
-        traces = _get_batch_calls(_setup_tracing)
-        # Fresh session → no topic/profile metadata should bleed through.
-        meta = traces[0]["metadata"] or {}
-        assert "topic_content_id" not in meta
-        assert "profile_attrs_count" not in meta
-
+class TestSessionReset:
     def test_set_session_id_clears_pending_turn_trace_id(self, _setup_tracing):
         """A pre-allocated trace_id from an aborted turn must not leak into
         the next session — otherwise the next session's first user emit
@@ -896,20 +716,10 @@ class TestFlushPending:
 
     def test_attaches_buffered_metadata(self, _setup_tracing):
         """An orphaned final-turn trace (user message, no assistant reply)
-        should still carry the metadata the inject phase prepared. Before
-        the fix `flush_pending` emitted with metadata=None, dropping
-        Topic Card / Profile Card / transcript confidence / LLM metrics.
+        should still carry the buffered metadata. Before the fix
+        `flush_pending` emitted with metadata=None, dropping transcript
+        confidence and LLM metrics.
         """
-        tracing.buffer_topic_card(
-            content_id="medium-xyz",
-            attrs_count=5,
-            composed_message="Topic card:\n- core mechanism: X",
-        )
-        tracing.buffer_profile_card(
-            attrs_count=4,
-            source="card",
-            composed_message="User profile:\n- role: engineer",
-        )
         tracing.buffer_llm_metrics(
             model="llm/test",
             input_tokens=10,
@@ -926,13 +736,8 @@ class TestFlushPending:
         assert len(traces) == 1
         trace = traces[0]
         assert trace["output"] is None
-        # Input is a chat-array because system messages were buffered.
-        assert isinstance(trace["input"], list)
-        roles = [m["role"] for m in trace["input"]]
-        assert roles == ["system", "system", "user"]
+        assert trace["input"] == "orphaned"
         meta = trace["metadata"]
-        assert meta["topic_content_id"] == "medium-xyz"
-        assert meta["profile_attrs_count"] == 4
         assert meta["transcript_confidence"] == 0.91
         assert meta["model"] == "llm/test"
 
@@ -942,12 +747,6 @@ class TestFlushPending:
         is a worker reused for a follow-on session without an intervening
         `set_session_id` call.
         """
-        tracing.buffer_topic_card(
-            content_id="x", attrs_count=1, composed_message="topic"
-        )
-        tracing.buffer_profile_card(
-            attrs_count=1, source="card", composed_message="profile"
-        )
         tracing.buffer_llm_metrics(
             model="m", input_tokens=1, output_tokens=0, ttft_ms=1, is_fallback=False
         )
@@ -957,10 +756,6 @@ class TestFlushPending:
         assert tracing._pending_user_message is None
         assert tracing._pending_transcript_confidence is None
         assert tracing._pending_llm_metrics is None
-        assert tracing._pending_topic_meta is None
-        assert tracing._pending_profile_meta is None
-        assert tracing._pending_topic_card_message is None
-        assert tracing._pending_profile_card_message is None
 
 
 # ---------------------------------------------------------------------------

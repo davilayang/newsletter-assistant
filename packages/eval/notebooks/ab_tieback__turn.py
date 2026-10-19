@@ -37,11 +37,10 @@
 #
 # **What's shared with the replay substrate:** message assembly goes
 # through `core.prompts.assembly.compose_per_turn_messages` +
-# `assemble_full_context` — the same orchestrator the live agent
-# (`agent.memory.context.inject_per_turn`) and
-# `eval.session_replays.runner.build_messages` both call. Production-faithful
-# message shape; no replay-only Policy injection (production stopped in
-# v0.30.0).
+# `assemble_full_context` — the orchestrator
+# `eval.session_replays.runner.build_messages` calls. Production sends no
+# per-turn cards, so card arms here are experimental; no replay-only Policy
+# injection.
 
 # %% tags=["config", "parameters"]
 PROMPT_A: str = "v2"  # current production label

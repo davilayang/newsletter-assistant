@@ -71,7 +71,6 @@ Checked 2026-10-19: 25 Langfuse generations across 3 sessions matched item for
 item. Langfuse logs at most the last 127 items; those matched the tail.
 
 Not reproduced:
-- Per-turn cards: raises when `INJECT_TOPIC_CARD` or `INJECT_PROFILE_CARD` is on.
 - Coach turns: `agent='coach'` events are skipped; merge-back is unverified.
 - Parallel tool batches and tool errors: unit-tested only, none in production since 2026-10-09.
 

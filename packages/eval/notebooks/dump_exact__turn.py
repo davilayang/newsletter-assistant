@@ -22,9 +22,10 @@
 # and render each row as a proper OpenAI message — instead of joining
 # consecutive assistant rows and filtering tool calls out.
 #
-# Use when you want to see the **actual generation-time view** the LLM
-# had at the chosen turn, including the tool roundtrip that produced the
-# prose in the next assistant row.
+# Use when you want the walk-order message list at the chosen turn,
+# including the tool roundtrip that produced the prose in the next
+# assistant row. Its per-turn cards are eval-only: production sends none,
+# so for production's exact context use `SessionReplay.production_messages`.
 #
 # ## Known fidelity gaps (audited 2026-05-29)
 #
@@ -45,7 +46,7 @@
 # **Faithful elements:**
 #
 # - Row ordering preserved (turn-level interleave between user / assistant / tool_call).
-# - Per-turn Topic + Profile + Policy injection at the right point in the walk.
+# - Per-turn Topic + Profile + Policy slots at a consistent point in the walk (eval-only).
 # - Session-rejoin block (`build_chat_context` summaries + timestamp).
 # - prompt_body at index 0 = OpenAI cache anchor.
 #
@@ -148,7 +149,7 @@ display(
 #
 # | sessions.db role | Output message(s) |
 # |---|---|
-# | `user` | `{role: user}` then Topic Card (if any) + Profile Card + Policy (system messages — production's `inject_per_turn` ordering) |
+# | `user` | `{role: user}` then Topic Card (if any) + Profile Card + Policy (system messages — eval-only; production sends none) |
 # | `assistant` | `{role: assistant, content: ...}` |
 # | `tool_call` | `{role: assistant, content: "", tool_calls: [{id=tool_call_id, function: {name, arguments}}]}` followed immediately by `{role: tool, tool_call_id, content: <paired role='tool' row>}` |
 # | `tool` | skipped during iteration — already emitted alongside its `tool_call` |

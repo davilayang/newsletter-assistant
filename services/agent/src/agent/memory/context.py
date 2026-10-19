@@ -1,6 +1,5 @@
 # src/agent/memory/context.py
-# Session memory: context loading, per-turn Topic/Profile injection,
-# and post-session summary lifecycle.
+# Session memory: context loading and post-session summary lifecycle.
 #
 # ── Prompt-caching contract ──────────────────────────────────────────────────
 # OpenAI auto-caches any prefix ≥1024 tokens that is sent token-for-token
@@ -8,23 +7,14 @@
 # offers explicit `cache_control` breakpoints (90% discount); not used here
 # but worth revisiting if/when the primary LLM swaps to Claude.
 #
-# This module preserves the auto-cache by following two rules:
-#
-#   1. `build_chat_context` is called ONCE per session (in agent.py session
-#      handler), NOT per-turn. The timestamp it inserts is set once and never
-#      mutates for the rest of the session.
-#
-#   2. `inject_per_turn` only APPENDS messages to ChatContext — it never
-#      modifies existing messages. Each turn's prefix is a strict superset
-#      of the previous turn's, so the cached prefix from turn N-1 is reused
-#      when serving turn N.
+# This module preserves the auto-cache: `build_chat_context` is called ONCE
+# per session (in agent.py session handler), NOT per-turn. The timestamp it
+# inserts is set once and never mutates for the rest of the session.
 #
 # Within a session, the LLM's prefix grows monotonically:
 #   [system prompt]   ← static, caches across all sessions in window
 #   [timestamp]       ← session-static, caches across all turns
 #   [turn pairs ...]  ← appended only, caches incrementally as session grows
-#   [topic card]      ← per-turn (only when settings.inject_topic_card); appended, never mutated
-#   [profile card]    ← per-turn (only when settings.inject_profile_card); appended, never mutated
 #   [user message]    ← new content for this turn
 #
 # Across sessions: the timestamp differs, so cross-session cache hits are
@@ -41,44 +31,13 @@
 
 import logging
 
-from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from core.config import settings
-from core.prompts.assembly import (
-    build_session_prefix,
-    compose_per_turn_messages,
-)
-from core.prompts.composers import (
-    compose_profile_card_message,
-    compose_topic_card_message,
-)
-from knowledge import session_store, user_store
-from knowledge import store as corpus
+from core.prompts.assembly import build_session_prefix
+from knowledge import session_store
 from livekit.agents import ChatContext
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class InjectResult:
-    """What inject_per_turn did this turn — used by the caller for tracing.
-
-    Fields surfaced so the agent caller can mirror them into Langfuse
-    turn-trace metadata via the buffer_topic_card / buffer_profile_card
-    helpers. Kept on InjectResult (vs re-fetching) because inject_per_turn
-    already loaded both cards; the caller should not pay the cost twice.
-    """
-
-    topic_content_id: str | None = None
-    topic_attrs_count: int = 0
-    profile_attrs_count: int = 0
-    profile_source: str = "card"  # "card" (canonical) or "none" (empty)
-    # Composed system message text for each card — empty string when the
-    # card wasn't injected. Mirrored into the per-turn trace's chat-array
-    # input so the operator sees what shaped the response.
-    topic_card_message: str = ""
-    profile_card_message: str = ""
 
 
 def build_chat_context(*, system_as_user: bool = False) -> ChatContext:
@@ -161,70 +120,4 @@ def end_session_and_summarize(session_id: str) -> None:
     subprocess.Popen(
         [sys.executable, "-m", "agent.memory.summarize", session_id],
         start_new_session=True,
-    )
-
-
-def inject_per_turn(
-    chat_ctx: ChatContext,
-    user_text: str,
-    *,
-    session_id: str,
-    turn_index: int,
-    content_id: str | None = None,
-) -> InjectResult:
-    """Append Topic Card + Profile Card system messages for this turn.
-
-    Both cards are flag-gated and default off: the Topic Card on
-    `settings.inject_topic_card`, the Profile Card on
-    `settings.inject_profile_card`. When a flag is off the corresponding
-    card is loaded as `{}`, so no system message is appended and the
-    InjectResult reports it absent. Both default off because a system-role
-    card structurally out-ranks the tool-role source (authority inversion);
-    flip either flag on only to A/B the historical always-on behaviour.
-
-    Side effects:
-      - APPENDS system messages to chat_ctx (Topic Card then Profile Card,
-        either dropped when empty/flag-off). Strict append — never mutates
-        existing messages, preserving the prompt-cache contract documented
-        at the top of this module.
-
-    Returns an InjectResult so the caller can mirror the same data into
-    Langfuse tracing without re-deriving it.
-    """
-    db_path = user_store.DB_PATH
-    profile_card = (
-        user_store.get_profile_card(db_path=db_path)
-        if settings.inject_profile_card
-        else {}
-    )
-    topic_card: dict[str, str | list[str]] = (
-        corpus.get_topic_card(content_id, db_path=corpus.DB_PATH)
-        if content_id and settings.inject_topic_card
-        else {}
-    )
-
-    messages = compose_per_turn_messages(
-        topic_card=topic_card,
-        profile_card=profile_card,
-    )
-    for m in messages:
-        chat_ctx.add_message(role="system", content=m["content"])
-
-    topic_card_message = compose_topic_card_message(topic_card) if topic_card else ""
-    profile_card_message = (
-        compose_profile_card_message(profile_card) if profile_card else ""
-    )
-
-    logger.info(
-        "inject_per_turn: topic_attrs=%d profile_attrs=%d",
-        len(topic_card),
-        len(profile_card),
-    )
-    return InjectResult(
-        topic_content_id=content_id if topic_card else None,
-        topic_attrs_count=len(topic_card),
-        profile_attrs_count=len(profile_card),
-        profile_source="card" if profile_card else "none",
-        topic_card_message=topic_card_message,
-        profile_card_message=profile_card_message,
     )
