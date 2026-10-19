@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.60.1] — 2026-10-19
+
+### Changed
+
+- **`multi_part_question__answers_the_first_part` accepts a project lookup.** The user line names no project, so `get_user_context` is a correct move; the probe now passes either an answered first problem or a lookup, both under the same banned list. Reopening the source still fails. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/turn_pacing.yaml`)
+
+---
+
 ## [0.60.0] — 2026-10-19
 
 ### Added
