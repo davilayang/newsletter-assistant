@@ -37,10 +37,8 @@
 #
 # **What's shared with the replay substrate:** message assembly goes
 # through `core.prompts.assembly.compose_per_turn_messages` +
-# `assemble_full_context` — the orchestrator
-# `eval.session_replays.runner.build_messages` calls. Production sends no
-# per-turn cards, so card arms here are experimental; no replay-only Policy
-# injection.
+# `assemble_full_context`, as `eval.session_replays.runner.build_messages`
+# does. Card arms are experimental: production sends no per-turn cards.
 
 # %% tags=["config", "parameters"]
 PROMPT_A: str = "v2"  # current production label

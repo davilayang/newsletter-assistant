@@ -1,9 +1,7 @@
 # config/relations.yaml
 # Single source of truth for the relation taxonomy in the facts table.
 #
-# Loaded by packages/core/src/core/relations.py (load_relations()). No
-# production code reads it today: the profile UI and voice tool that did
-# were removed until the profile has a settled use.
+# Loaded by core.relations.load_relations(); no production reader today.
 
 relations:
   - key: role

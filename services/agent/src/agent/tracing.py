@@ -56,10 +56,9 @@ _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
 # Trace_id pre-allocation for the IN-FLIGHT turn. LiveKit emits
-# `function_tools_executed` AFTER the tool body runs, so a tool that triggers
-# a sub-agent call reads `_last_turn_trace_id`
-# BEFORE the tool_call's `_emit_turn` advances it — pinning the resulting
-# observation to the previous turn. Fix: when the user emit fires
+# `function_tools_executed` AFTER the tool body runs, so a sub-agent call
+# inside a tool reads `_last_turn_trace_id` BEFORE the tool_call's
+# `_emit_turn` advances it, pinning its observation to the previous turn. Fix: when the user emit fires
 # (which DOES run before the tool body), pre-allocate the upcoming turn's
 # trace_id. `_emit_turn` reuses it, and the snapshot helper exposed to
 # background regens reads it first.

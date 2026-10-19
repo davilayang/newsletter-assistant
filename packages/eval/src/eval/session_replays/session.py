@@ -1,10 +1,8 @@
 # eval/session_replays/session.py
 # Faithful loader for a recorded voice-agent session. Joins
 # sessions.db (turns + policy_log + profile_attrs) with corpus.db
-# (topic_attrs via get_topic_card). `production_messages` rebuilds the
-# context production sent; `turns` adds eval-only per-turn inputs —
-# point-in-time Profile Card, current Topic Card, ResponsePolicy rebuilt
-# from policy_log.
+# (topic_attrs via get_topic_card). `production_messages` rebuilds what
+# production sent; `turns` adds eval-only cards and policy.
 #
 # The composers are NOT reimplemented here — callers go through
 # `core.prompts.composers` (same module the agent calls) so a prompt

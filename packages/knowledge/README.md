@@ -114,7 +114,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 - By semantic similarity: `vector_store.search()`
 - By brief content: `vector_store.search_briefings()` → `list[SearchResult]`; `source_ref` in each result carries `local:<filename>` to map back to a `BriefRow` for title + status
 - By entity wiki: `vector_store.search_wiki()` → `list[WikiHit]` (summary-only hits); then `wiki_pages.fetch_entity(entity_id, expected_page_hash)` → `WikiPage` for the full page (related titles, sources, stale flag)
-- Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row. The label names a knowledge-pipeline prompt — this repo stopped running extraction itself and reads the label off kp's reply.
+- Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). No production caller today; it lets analytics join back to the extraction prompt label even after re-extraction closes the historical row. The label names a knowledge-pipeline prompt — this repo stopped running extraction itself and reads the label off kp's reply.
 
 **Track sessions (audit):**
 - `session_store.create_session()` + `record_message()` / `record_tool_call()` / `append_llm_event()` / `append_policy_log()`

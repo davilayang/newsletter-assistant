@@ -22,10 +22,9 @@
 # and render each row as a proper OpenAI message — instead of joining
 # consecutive assistant rows and filtering tool calls out.
 #
-# Use when you want the walk-order message list at the chosen turn,
-# including the tool roundtrip that produced the prose in the next
-# assistant row. Its per-turn cards are eval-only: production sends none,
-# so for production's exact context use `SessionReplay.production_messages`.
+# Walk-order message list at the chosen turn, including the tool roundtrip.
+# Per-turn cards are eval-only; for production's exact context use
+# `SessionReplay.production_messages`.
 #
 # ## Known fidelity gaps (audited 2026-05-29)
 #
