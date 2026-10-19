@@ -61,7 +61,6 @@ services/agent/
 │   │   ├── content.py                 ← fetch_user_content, ask_about_content, resume_last_piece (grounding primitives live in core.grounding — see the note below the tree)
 │   │   ├── subscriptions.py           ← list/fetch_subscription[_item]
 │   │   ├── knowledge.py               ← save_note, save_brief, recall
-│   │   ├── profile.py                 ← update_profile (user facts)
 │   │   ├── user_context.py            ← get_user_context (looks up the user's own Notion project page by name or alias) + `sync_user_context` / `start_user_context`: the session-start background sync of the Notion "Agent Context" data source into `user_model.db`; the tool is built per session and left out when Notion context is not configured
 │   │   ├── coaching.py                ← start_apply_coaching (single door into ArticulationCoachTask; opens only on an explicit request to be coached or questioned)
 │   │   └── _common.py                 ← shared helpers (extract_content, validate_url, wrap_untrusted); the `<extraction>` boundary join (`wrap_extraction`, `format_tool_result`) lives in `core.extraction_format` and is imported here, not defined here
@@ -83,7 +82,7 @@ services/agent/
 |---|---|
 | `config/models.yaml`            | STT backend; LLM + TTS chains (primary, fallback, sub_agent); `coach_voice` overrides the apply-coaching TTS voice only |
 | `config/speech_replacements.yaml` | TTS regex rules (markdown stripping, acronyms, currency) |
-| `config/relations.yaml`         | Profile-fact taxonomy (valid keys for `update_profile`) |
+| `config/relations.yaml`         | Profile-fact taxonomy (`user_store` facts) |
 | `config/help.yaml`              | `/help` text + trigger phrases |
 | `config/subscriptions.yaml`     | Subscription registry (label, type, source-specific args) |
 | `eval.session_scores.registry`  | Single-source score list for Langfuse posting (run.py posts against it) |

@@ -200,7 +200,7 @@ The LiveKit framework adds the user message to the session's chat history at the
 
 ### `function_tools_executed` fires AFTER the tool body
 
-LiveKit's `function_tools_executed` event fires once tool bodies have returned. Any sub-agent invoked from inside a tool (`fetch_user_content → extract_content`, `update_profile → profile_processor` regen) runs BEFORE `emit_turn_trace(role="tool_call")` advances `_last_turn_trace_id` to the in-flight turn.
+LiveKit's `function_tools_executed` event fires once tool bodies have returned. Any sub-agent invoked from inside a tool (`fetch_user_content → extract_content`) runs BEFORE `emit_turn_trace(role="tool_call")` advances `_last_turn_trace_id` to the in-flight turn.
 
 **Implication:** in-loop sub-agents called from within a tool that emits NO filler assistant message before the tool would pin to the previous turn. The fallback in `_add_observation_to_last_turn` prefers `_pending_turn_trace_id` over `_last_turn_trace_id`, which handles this. For daemon-thread regens, the explicit snapshot via `schedule_regeneration → triggering_trace_id` propagation handles it.
 

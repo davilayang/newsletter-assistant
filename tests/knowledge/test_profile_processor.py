@@ -215,43 +215,6 @@ def test_remove_fact_fires_regeneration(db: Path, monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_add_fact_from_frontend_path_fires_regeneration(
-    db: Path, monkeypatch
-) -> None:
-    """Regression: the data-layer hook fires regardless of caller.
-
-    Frontend's `data.py:add_fact` is `async` and dispatches via
-    `run.io_bound` to `user_store.add_fact` — no agent tool layer
-    sits in between. This test invokes the real frontend wrapper end-
-    to-end and verifies the hook fires from that dispatch path. Closing
-    the dispatch-matrix gap was the explicit motivation for moving the
-    hook to the data layer; if anyone later refactors `frontend.data.
-    add_fact` to bypass `user_store.add_fact`, this test catches it.
-    """
-    import knowledge.user_store as store
-
-    from frontend import data as frontend_data
-    from knowledge import profile_processor
-
-    calls: list[Path] = []
-    monkeypatch.setattr(
-        profile_processor, "schedule_regeneration", lambda p: calls.append(p)
-    )
-
-    # `user_store.add_fact`'s `db_path` default is bound at definition
-    # time, so monkeypatching `store.DB_PATH` doesn't reach it. Wrap the
-    # function instead so the frontend dispatch lands on the tmp DB.
-    real_add_fact = store.add_fact
-    monkeypatch.setattr(
-        store, "add_fact", lambda *a, **kw: real_add_fact(*a, db_path=db, **kw)
-    )
-
-    await frontend_data.add_fact("project", "voice agent")
-
-    assert calls == [db]
-
-
-@pytest.mark.asyncio
 async def test_schedule_regeneration_snapshots_trace_id_at_call_time(
     db: Path, monkeypatch
 ) -> None:

@@ -399,18 +399,6 @@ body { font-size: 16px; background: var(--clr-background) !important; color: var
   padding-left: 6px;
 }
 
-/* Profile sub-category labels (Roles, Projects, ...) — subordinate to the
-   Profile section header. No accent bar (that motif is reserved for top-level
-   drawer_section). Muted colour + small-caps + slight indent reads as
-   "nested group within section" rather than "peer section". */
-.q-drawer .profile-subcategory-label {
-  font-variant: small-caps;
-  letter-spacing: 0.06em;
-  color: var(--clr-muted-foreground) !important;
-  opacity: 0.9;
-  padding-left: 2px;
-}
-
 /* Session card hover — blue left-border reveal instead of bg tint */
 .q-drawer .q-card.cursor-pointer {
   border-left: 2px solid transparent;
