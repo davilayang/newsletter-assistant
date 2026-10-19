@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.59.2] — 2026-10-19
+
+### Changed
+
+- **The resume greeting stays in English when the last piece has a non-English title.** The greeting instruction quotes the title verbatim, and on 2026-10-19 a Chinese title made the agent open in Chinese (`早安，要繼續上次的「`), which the English-only Kokoro voice cannot speak. The instruction now says to speak English and name a foreign title by its English meaning. Against `gpt-5.6-luna` at high effort with the v11 system prompt, 5 of 5 greetings came out in Chinese before and 0 of 5 after. (`services/agent/src/agent/agent.py`)
+
+---
+
 ## [0.59.1] — 2026-10-19
 
 ### Changed

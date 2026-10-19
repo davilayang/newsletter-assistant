@@ -457,7 +457,8 @@ async def _greet(
                 One short line only. Greet the user for the time of day and
                 offer to pick up the piece from last time: "{resume_row.title}"{byline}.
                 Name it briefly and end on one yes-or-no question about picking
-                it back up. Mention nothing else.
+                it back up. Mention nothing else. Speak English: if the title
+                is in another language, name it by its English meaning.
             """
             )
         )
