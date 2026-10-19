@@ -50,6 +50,48 @@ Composers (`compose_policy_message`, `compose_topic_card_message`,
 both the production agent and this substrate — that's how session_replays
 stays faithful.
 
+## Production-faithful replay (start here)
+
+`SessionReplay.production_messages(prompt_body, before_seq=...)` returns what
+production's main-agent context held just before the event at `before_seq`
+was generated: the system prompt, the timestamp-only session prefix, then
+every user and assistant message, tool call and tool result in recorded
+order. Run it through production's own LLM and tools:
+
+```python
+from agent.agent import _ALL_TOOLS, _MAIN_AGENT_PROMPT_SOURCE
+from agent.model_factory import build_llm_for
+from eval._shared.prod_llm import register_llm_provider, run_turn
+
+register_llm_provider(build_llm_for)
+messages = replay.production_messages(_MAIN_AGENT_PROMPT_SOURCE, before_seq=answer_seq)
+turn = await run_turn(messages, tools=_ALL_TOOLS)
+```
+
+Set `before_seq` to the recorded assistant event you want to regenerate. For
+an answer given after a tool call, that cutoff includes the tool output the
+answer was built from.
+
+Checked against Langfuse on 2026-10-19: for 25 production generations across
+3 sessions whose full input was logged, the rebuilt list matched item for item.
+Longer contexts are logged only as their last 127 items, which matched the
+rebuilt list's tail. Answers given after a tool output send only the new items
+(the Responses API chains `previous_response_id`), so those inputs cannot be
+compared directly.
+
+What it does not reproduce:
+- **Per-turn cards.** It raises when `INJECT_TOPIC_CARD` or `INJECT_PROFILE_CARD`
+  is on, because it does not place them.
+- **Coach turns.** Events tagged `agent='coach'` are skipped, since the coach
+  task runs its own context. Whether that task's turns merge back into the main
+  context has not been verified.
+- **Parallel tool batches and tool errors.** These are covered by unit tests
+  only; no production session since 2026-10-09 had either.
+
+`run_ab` / `build_messages` below build the older shape, with no tool calls in
+history and Topic Card, Profile Card and Response Policy injected on every
+turn. Keep them for deliberate card or policy ablations only.
+
 ## API in 30 lines
 
 ```python

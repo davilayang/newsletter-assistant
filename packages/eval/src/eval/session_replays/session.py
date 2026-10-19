@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from core.config import settings
 from core.prompts.assembly import PriorSummary, build_session_prefix
 from core.prompts.composers import ResponsePolicy
 from knowledge import session_store
@@ -404,6 +405,90 @@ class SessionReplay:
             )
         ]
 
+    def production_messages(self, prompt_body: str, *, before_seq: int) -> list[dict]:
+        """What production's main-agent ChatContext held just before the event
+        at `before_seq` was generated, in the shape `build_chat_ctx` accepts.
+
+        Mirrors `agent.memory.build_chat_context` (system prompt, then a
+        timestamp-only prefix pinned at the session's start) followed by every
+        main-agent event before the cutoff. Each tool call gets an assistant
+        item of its own, as production's context holds it: the text spoken just
+        before a call is usually a tool's `session.say()` filler, not part of
+        the call's generation; a call's own filler moves after it. A parallel batch shares `group_id`, so its
+        calls stay on one assistant item with all outputs after. Coach events are skipped: the coach task runs its own
+        context. The event log keeps no interruption flag, so an interrupted
+        reply appears as the truncated text the context kept.
+        """
+        if settings.inject_topic_card or settings.inject_profile_card:
+            raise NotImplementedError(
+                "production_messages does not place per-turn cards; "
+                "unset INJECT_TOPIC_CARD / INJECT_PROFILE_CARD"
+            )
+        started = datetime.fromisoformat(self.metadata().started_at)
+        messages: list[dict] = [{"role": "system", "content": prompt_body}]
+        messages.extend(build_session_prefix([], started))
+
+        with sqlite3.connect(self.sessions_db_path) as con:
+            con.row_factory = sqlite3.Row
+            rows = con.execute(
+                "SELECT e.seq, e.type, e.content, e.group_id, tc.tool_name, "
+                "       tc.arguments, tc.result, tc.is_error, tc.provider_call_id "
+                "FROM events e LEFT JOIN tool_calls tc ON e.tool_call_ref = tc.id "
+                "WHERE e.session_id = ? AND e.seq < ? "
+                "  AND (e.agent IS NULL OR e.agent != 'coach') "
+                "ORDER BY e.seq",
+                (self.session_id, before_seq),
+            ).fetchall()
+
+        outputs: list[dict] = []
+        batch: str | None = None
+        for r in rows:
+            if r["type"] == "tool_result":
+                out = {
+                    "role": "tool",
+                    "tool_call_id": r["provider_call_id"],
+                    "content": r["result"] or "",
+                }
+                if r["is_error"]:
+                    out["is_error"] = True
+                outputs.append(out)
+                continue
+            if r["type"] == "tool_call":
+                if not r["provider_call_id"]:
+                    raise ValueError(
+                        f"tool_call at seq {r['seq']} has no provider_call_id; "
+                        "its output cannot be paired"
+                    )
+                call = {
+                    "id": r["provider_call_id"],
+                    "type": "function",
+                    "function": {"name": r["tool_name"], "arguments": r["arguments"]},
+                }
+                if batch is None or r["group_id"] != batch:
+                    messages.extend(outputs)
+                    outputs = []
+                    filler = None
+                    last = messages[-1].get("content") or ""
+                    if messages[-1]["role"] == "assistant" and last.startswith(
+                        _TOOL_FILLERS.get(r["tool_name"], ())
+                    ):
+                        filler = messages.pop()
+                    messages.append({"role": "assistant", "content": None})
+                    if filler:
+                        outputs.append(filler)
+                messages[-1].setdefault("tool_calls", []).append(call)
+                batch = r["group_id"]
+                continue
+            role = {"user_msg": "user", "assistant_msg": "assistant"}.get(r["type"])
+            if role is None or not r["content"]:
+                continue
+            messages.extend(outputs)
+            outputs = []
+            batch = None
+            messages.append({"role": role, "content": r["content"]})
+        messages.extend(outputs)
+        return messages
+
     def turns(self, *, limit: int | None = None) -> list[ReplayTurn]:
         """Load every user turn with its full per-turn context.
 
@@ -505,6 +590,18 @@ class SessionReplay:
 
 import json as _json
 import re as _re
+
+# What each tool says through `session.say()` while it runs
+# (services/agent/src/agent/tools/). `events` logs that line before the call,
+# which is only recorded once the tool finishes; production's context holds the
+# call first. Pinned against the tool source by test_replay_production_messages.
+_TOOL_FILLERS: dict[str, tuple[str, ...]] = {
+    "fetch_subscription": ("Fetching from ",),
+    "fetch_subscription_item": ("Fetching the content now.",),
+    "fetch_user_content": ("Fetching the ", "Transcribing the podcast now."),
+    "ask_about_content": ("Let me look that up in the content.",),
+    "recall": ("Let me check what you've read on this.",),
+}
 
 # Tool calls that set `_ACTIVE_CONTENT_ID_BY_SESSION` in production
 # (`services/agent/src/agent/tools/_common.py:set_active_content_id`).

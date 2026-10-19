@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Session replay can rebuild the exact context production sent the main agent.** `SessionReplay.production_messages(prompt_body, before_seq=...)` returns the system prompt, the timestamp-only prefix and every message, tool call and tool result before a recorded assistant event, ready for `eval._shared.prod_llm.run_turn` with production's tools. The older `run_ab` path left out tool calls and results, so a replayed answer never saw the source it was built from. It also injected cards and a policy message that production no longer sends. A tool's own `session.say()` filler is moved after its call, because `events` logs the call only once the tool finishes. Checked against Langfuse: 25 production generations across 3 sessions matched item for item. Regenerating 11 recorded answers 3 times each reproduced the long-answer pattern: question answers ran 178 to 519 words (12 of 12 over 150), and "go on" deliveries ran 67 to 154 (1 of 12 over 150). (`packages/eval/src/eval/session_replays/session.py`, `README.md`)
+
 ---
 
 ## [0.59.2] — 2026-10-19
