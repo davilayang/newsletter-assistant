@@ -50,6 +50,34 @@ Composers (`compose_policy_message`, `compose_topic_card_message`,
 both the production agent and this substrate — that's how session_replays
 stays faithful.
 
+## Production-faithful replay (start here)
+
+`SessionReplay.production_messages(prompt_body, before_seq=...)` rebuilds the
+main-agent context just before event `before_seq`: system prompt, timestamp
+prefix, then every message, tool call and tool result. Point `before_seq` at
+the assistant event to regenerate; tool outputs before it are included.
+
+```python
+from agent.agent import _ALL_TOOLS, _MAIN_AGENT_PROMPT_SOURCE
+from agent.model_factory import build_llm_for
+from eval._shared.prod_llm import register_llm_provider, run_turn
+
+register_llm_provider(build_llm_for)
+messages = replay.production_messages(_MAIN_AGENT_PROMPT_SOURCE, before_seq=answer_seq)
+turn = await run_turn(messages, tools=_ALL_TOOLS)
+```
+
+Checked 2026-10-19: 25 Langfuse generations across 3 sessions matched item for
+item. Langfuse logs at most the last 127 items; those matched the tail.
+
+Not reproduced:
+- Per-turn cards: raises when `INJECT_TOPIC_CARD` or `INJECT_PROFILE_CARD` is on.
+- Coach turns: `agent='coach'` events are skipped; merge-back is unverified.
+- Parallel tool batches and tool errors: unit-tested only, none in production since 2026-10-09.
+
+`run_ab` / `build_messages` below build the older shape (no tool calls, cards
+and policy every turn). Use them only for card or policy ablations.
+
 ## API in 30 lines
 
 ```python

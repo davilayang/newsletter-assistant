@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.59.3] — 2026-10-19
+
+### Added
+
+- **Session replay can rebuild the exact context production sent the main agent.** `SessionReplay.production_messages(prompt_body, before_seq=...)` includes tool calls and results, which the `run_ab` path dropped, and leaves out the cards and policy message production no longer sends. It matched 25 logged production generations item for item, and regenerating recorded answers reproduced the long-answer pattern: question answers ran over 150 words 12 of 12 times, deliveries 1 of 12. (`packages/eval/src/eval/session_replays/session.py`, `README.md`)
+
+---
+
 ## [0.59.2] — 2026-10-19
 
 ### Changed
