@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`main_agent` v12 draft, a byte-identical copy of v11 to hold the next prompt's changes.** The served text matches v11 exactly; only the design-notes header differs. Landing the copy on its own means the v12 edits arrive in a later PR as a reviewable diff against v11. Production still runs v11. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
+
 ---
 
 ## [0.60.1] — 2026-10-19
