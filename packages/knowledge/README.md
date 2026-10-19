@@ -122,7 +122,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 **User memory (facts + canonical profile):**
 - `user_store.add_fact()` / `update_fact()` / `remove_fact()` — automatically fire `schedule_regeneration()` so the canonical Profile Card stays in sync
 - `user_store.get_profile_card()` — read the currently-valid Profile Card as `{attribute: value}`
-- `user_store.is_profile_stale()` — cheap predicate the agent uses at session start to re-fire regen for UI-written facts the frontend can't regen on its own
+- `user_store.is_profile_stale()` — cheap predicate for whether facts changed since the last regen; no production caller today
 
 **User context pages (Notion copies):**
 - `user_store.upsert_context_page()`: insert or version a page keyed by `notion_page_id`; returns `"created"` or `"new_version"`

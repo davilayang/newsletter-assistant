@@ -406,8 +406,8 @@ class TestLLMCallObservationTraceIdOverride:
         self, _setup_tracing
     ):
         """LiveKit fires `function_tools_executed` AFTER the tool body runs.
-        That means a tool that triggers `schedule_regeneration` (e.g.
-        `update_profile`) runs BEFORE the tool_call's `_emit_turn` advances
+        That means a tool that triggers a sub-agent call (e.g.
+        `fetch_user_content`) runs BEFORE the tool_call's `_emit_turn` advances
         `_last_turn_trace_id`. Without pre-allocation, the snapshot lands
         on the PREVIOUS turn's trace_id — verified empirically in
         2026-05-19 live-session review of PR #292.
@@ -435,7 +435,7 @@ class TestLLMCallObservationTraceIdOverride:
         tracing.emit_turn_trace(
             role="tool_call",
             content="",
-            tool_name="update_profile",
+            tool_name="fetch_user_content",
             tool_args="{}",
             tool_result="ok",
         )

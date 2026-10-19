@@ -1,13 +1,9 @@
 # config/relations.yaml
 # Single source of truth for the relation taxonomy in the facts table.
 #
-# Consumed by:
-#   - packages/core/src/core/relations.py — loader, exposes load_relations()
-#   - services/agent/src/agent/tools/profile.py — voice tool input validation
-#   - services/frontend/src/frontend/page.py — drawer display order + dropdown
-#
-# Adding a new category: add an entry below. No code changes required for the
-# voice tool or drawer — those derive from this file.
+# Loaded by packages/core/src/core/relations.py (load_relations()). No
+# production code reads it today: the profile UI and voice tool that did
+# were removed until the profile has a settled use.
 
 relations:
   - key: role

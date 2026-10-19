@@ -35,8 +35,8 @@ class Relation:
 def load_relations() -> tuple[Relation, ...]:
     """Return all defined relations in declared order.
 
-    The order in `config/relations.yaml` is the canonical display order
-    used by the drawer. Cached; call `load_relations.cache_clear()` in
+    The order in `config/relations.yaml` is the canonical display order.
+    Cached; call `load_relations.cache_clear()` in
     tests to force a re-read.
     """
     path = settings.paths.relations_yaml

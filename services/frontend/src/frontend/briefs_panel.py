@@ -257,7 +257,7 @@ def _render_edit_mode(
 
     # ── Save / Cancel row ──
     # q-mt-sm (not q-mt-md) — fields above already carry q-mb-md, so q-mt-md
-    # here doubles the gap. Matches the Profile dialog save-row spacing.
+    # here doubles the gap.
     with ui.row().classes("items-center gap-2 q-mt-sm"):
 
         async def _on_save_click() -> None:
@@ -280,8 +280,7 @@ def _render_edit_mode(
             if asyncio.iscoroutine(result):
                 await result
 
-        # color=primary matches every other Save commit in the app (Profile
-        # dialog, Add Fact, etc.). Accent-blue Save here was a one-off.
+        # color=primary matches every other Save commit in the app.
         ui.button("Save", icon="save", on_click=_on_save_click).props(
             "unelevated color=primary"
         )
