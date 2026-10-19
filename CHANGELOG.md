@@ -16,6 +16,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
+- **`main_agent` v12 is the default prompt.** `v12_draft.md` is promoted to `v12.md` and `MAIN_AGENT_PROMPT_LABEL` defaults to `v12`; set `v11` to A/B. What changes for the user: a question, a re-ask or a request about a set gets one unit per turn, as delivery already did, instead of every part at once. Not fixed: an answer that uses one of several examples still never names the others (issue #625). Ledger regenerated against v12 (60 rules, 30 guarded).
+
 - **`main_agent` v12 draft: answers, re-asks and sets get one unit per turn, not only delivery.**
   - Under v11, question answers ran a median 134 words in production against 105 for delivery turns.
   - A request for problems "one by one" got all four at once.

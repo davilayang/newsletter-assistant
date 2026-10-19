@@ -69,7 +69,7 @@ services/agent/
 │       (all versioned prompt families — `main_agent`, `session_summary`,
 │        `articulation`, `ask_about_content` — live in `packages/core/src/core/prompts/`
 │        and are loaded via `core.prompts.get_prompt(family, label)`. Active labels:
-│        `MAIN_AGENT_PROMPT_LABEL` (default `v11`),
+│        `MAIN_AGENT_PROMPT_LABEL` (default `v12`),
 │        `SESSION_SUMMARY_PROMPT_LABEL` (default `v1`),
 │        `ARTICULATION_COACH_PROMPT_LABEL` (default `coach_v1`),
 │        `ASK_ABOUT_CONTENT_PROMPT_LABEL` (default `v3`).)
