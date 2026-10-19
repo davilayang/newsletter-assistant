@@ -26,6 +26,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   - Results on `multi_part_question__answers_the_first_part`: v11 0 of 3, the v12 draft before these edits 1 of 3, after them 5 of 5. `back_to_the_list_after_detour__explains_the_next_member` passed 3 of 3.
   - `delivery.complete_a_named_set` is deleted, since the sequencing rule now holds its exception. `delivery.name_remainder_once` still owns how the remainder is named.
   - Production still runs v11. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
+- **`main_agent` v12 draft: one rule now owns naming what a turn leaves out, for answers as well as delivery.**
+  - On a re-ask whose content held three examples, the agent explained one and never mentioned the other two in any of 15 samples. Its reasoning: mentioning them would "complicate things" against the two-or-three-sentence limit.
+  - `delivery.name_remainder_once` now fires whenever a turn leaves other examples, members or angles unexplored. It names at most two, as one short statement after the answer and outside its limits, and skips the statement when only incidental material is left.
+  - It absorbs `delivery.unreached_threads` (deleted) and the remainder sentences in `delivery.no_spoken_counts` ("let the fork carry the rest") and `turn.answer_one_part` ("queue separate angles"). The opening hand-back and moving-on rules keep their offer forms.
+  - Untested: no run on this wording yet. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
 
 ---
 
