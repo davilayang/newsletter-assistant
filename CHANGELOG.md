@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`multi_part_question__answers_the_first_part` no longer fails a legitimate project lookup.** The user line asks how to apply the talk to "the project" without naming one, so `get_user_context` is a correct move, and a v11 sample on 2026-10-19 failed only for making it. The probe now passes either an answered first problem (any tool but `ask_about_content`) or a lookup with none of the other members' specifics. Reopening the source still fails. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/turn_pacing.yaml`)
+
 ---
 
 ## [0.60.0] — 2026-10-19

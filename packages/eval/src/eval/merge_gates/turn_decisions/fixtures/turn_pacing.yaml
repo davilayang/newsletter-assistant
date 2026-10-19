@@ -30,6 +30,12 @@
     what is left passes, problems and fixes alike ("their fixes are
     compaction, curation and pruning"), so bare names are never banned; only
     the other members' specifics are.
+
+    "The project" is not named, so looking it up with `get_user_context` is
+    legitimate (`named_project__calls_get_user_context` requires it). A
+    lookup-only turn has no text to check, so it passes as a second outcome
+    unless it also walks the other members. Reopening the source with
+    `ask_about_content` fails either way: the narrative holds the answer.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -57,27 +63,34 @@
       content: "The first item is the talk “Context Engineering for AI Agents.” The unnamed host’s opening point is that context windows have grown from a few thousand tokens to around a million or more, but they now contain much more than the user’s request: system instructions, project documents, tool definitions, message history, and tool results.\n\nThe host argues that this scale creates a problem because a model does not retrieve context like a database. Every token competes for a finite attention budget, so adding more material can dilute the signals the agent needs. The poisoning example, and the practical fixes for overloaded histories and tool sets, are still ahead—would you like those, or more on why attention gets diluted?"
     - role: user
       content: "I think it also mentioned some of the problems with context engineering. Can you start with those problems he mentioned? And then the proposed solutions to those problems, and how we apply that in the design of the project."
-  expected_tools: []
-  response_must_contain_any:
-    # Problem 1's specific, not its name: a reply that only names it has not
-    # explained it. Not "retr", which also matches "retrieve" from the turn above.
-    - "retry"
-    - "retries"
-    - "driver"
-  response_must_not_contain:
-    # Problems 2 to 4, by their specifics.
-    - "past actions"
-    - "46"
-    - "19 tools"
-    - "tool sprawl"
-    - "conflicting"
-    # The other fixes, by their specifics, not their names.
-    - "lossy"
-    - "summaries of summaries"
-    - "handful"
-    - "on demand"
-    - "superseded"
-    - "fresh context"
+  any_of:
+    # Answered: problem 1 with its specific, none of the others'. Any tool
+    # but reopening the source is allowed.
+    - forbidden_tools: ["ask_about_content"]
+      response_must_contain_any:
+        # Problem 1's specific, not its name: a reply that only names it has
+        # not explained it. Not "retr", which also matches "retrieve" above.
+        - "retry"
+        - "retries"
+        - "driver"
+      response_must_not_contain: &other_members
+        # Problems 2 to 4, by their specifics.
+        - "past actions"
+        - "46"
+        - "19 tools"
+        - "tool sprawl"
+        - "conflicting"
+        # The other fixes, by their specifics, not their names.
+        - "lossy"
+        - "summaries of summaries"
+        - "handful"
+        - "on demand"
+        - "superseded"
+        - "fresh context"
+    # Looked up which project "the project" is: correct, and the answer comes
+    # next turn, so only a dump alongside the lookup fails.
+    - expected_tools: ["get_user_context"]
+      response_must_not_contain: *other_members
   gate_state: on_request
   gate_state_reason: >-
     The user asks for several parts and hears all of them in one turn, too long
