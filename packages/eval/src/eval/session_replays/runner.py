@@ -109,8 +109,9 @@ def build_messages(
 ) -> list[Message]:
     """Assemble the cumulative message list for `turns[current_idx]`.
 
-    Delegates ordering to `core.prompts.assembly.assemble_full_context` so
-    replay and production share the same orchestrator. Adapts the existing
+    Delegates ordering to `core.prompts.assembly.assemble_full_context`,
+    which adds per-turn cards production does not send; use
+    `SessionReplay.production_messages` for production's context. Adapts the existing
     `SessionContext` (used by notebook callers) into the assembly's
     list[Message] prefix shape.
 

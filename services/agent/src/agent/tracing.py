@@ -243,7 +243,8 @@ def _build_turn_payload(
     """Snapshot the currently-buffered per-turn state into (input_val, metadata).
 
     Reads (does NOT clear) the `_pending_*` buffers populated by
-    `metrics_collected` events. Callers clear the buffers themselves.
+    `emit_turn_trace(role="user")` and `metrics_collected` events. Callers
+    clear the buffers themselves.
 
     `extra_metadata` is merged FIRST so buffered fields take precedence on
     key collision (matches the pre-refactor assistant-branch ordering:

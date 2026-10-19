@@ -298,7 +298,7 @@ E.g. a new "what generated this turn?" classification that should be filterable 
 
 1. **Add a `_pending_yourthing` buffer and a `buffer_yourthing(...)` setter** in `tracing.py`.
 2. **Merge it in `_build_turn_payload`**, which every emit site (assistant, tool_call user-flush, `flush_pending`) calls.
-3. **Clear it after the assistant emit, in `flush_pending`, and in `set_session_id`.** Forgetting one is the most common bug here.
+3. **Clear it after the assistant emit, after the tool_call user-flush, in `flush_pending`, and in `set_session_id`.** Forgetting one is the most common bug here.
 4. **Call `buffer_yourthing(...)` where the data is ready**, before the assistant emit.
 5. **Add tests** in `tests/agent/test_tracing.py`: attached to the turn, cleared after use, cleared on session reset.
 

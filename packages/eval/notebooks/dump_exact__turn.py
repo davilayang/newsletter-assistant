@@ -22,9 +22,10 @@
 # and render each row as a proper OpenAI message — instead of joining
 # consecutive assistant rows and filtering tool calls out.
 #
-# Use when you want to see the **actual generation-time view** the LLM
-# had at the chosen turn, including the tool roundtrip that produced the
-# prose in the next assistant row.
+# Use when you want the walk-order message list at the chosen turn,
+# including the tool roundtrip that produced the prose in the next
+# assistant row. Its per-turn cards are eval-only: production sends none,
+# so for production's exact context use `SessionReplay.production_messages`.
 #
 # ## Known fidelity gaps (audited 2026-05-29)
 #
@@ -45,7 +46,7 @@
 # **Faithful elements:**
 #
 # - Row ordering preserved (turn-level interleave between user / assistant / tool_call).
-# - Per-turn Topic + Profile + Policy injection at the right point in the walk.
+# - Per-turn Topic + Profile + Policy slots at a consistent point in the walk (eval-only).
 # - Session-rejoin block (`build_chat_context` summaries + timestamp).
 # - prompt_body at index 0 = OpenAI cache anchor.
 #
