@@ -111,8 +111,7 @@ async def _judge_anthropic(
     # means content[0] is not the text; a preamble block before the verdict one
     # means a substring scan for "yes" would invert the answer — so take the
     # LAST text block and read its first word. And the whole max_tokens budget
-    # can go on thinking, leaving no text block at all: at max_tokens=8 that
-    # happened in live merge-gate runs, so the budget leaves room for thinking.
+    # can go on thinking, leaving no text block at all (it did at max_tokens=8).
     blocks = [b.text for b in resp.content if getattr(b, "text", None)]
     return _verdict(
         blocks[-1] if blocks else "",
