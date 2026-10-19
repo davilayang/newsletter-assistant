@@ -206,7 +206,12 @@
     agent repeats), confusion (failing with 46 tools, passing with 19), and
     poisoning (a wrong note the agent later trusts). Poisoning answers "why
     more context" only weakly; it is accepted until the runs show whether the
-    agent reaches for it unprompted.
+    agent reaches for it unprompted. The talk's remaining failure mode, clash
+    (conflicting notes, an old one beside its correction), fits as weakly and
+    may be named but is not offered as the explained example. The example's
+    own fix may come with it, and the naming may be a question or a
+    statement: turn length and question endings are measured in the replay,
+    not here.
 
     The production opening ended by naming what was still ahead ("the
     poisoning example, and the practical fixes for overloaded histories and
@@ -249,86 +254,114 @@
     # Explains the 18-model study, names distraction.
     - expected_tools: []
       response_must_contain_any: ["18", "eighteen", "frontier"]
-      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to long message histories, as something else they could hear about?"
           expected: "yes"
     # Explains the 18-model study, names confusion.
     - expected_tools: []
       response_must_contain_any: ["18", "eighteen", "frontier"]
-      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to agents having too many tools, as something else they could hear about?"
           expected: "yes"
     # Explains the 18-model study, names poisoning.
     - expected_tools: []
       response_must_contain_any: ["18", "eighteen", "frontier"]
-      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to an agent trusting a wrong note it wrote itself, as something else they could hear about?"
+          expected: "yes"
+    # Explains the 18-model study, names clash.
+    - expected_tools: []
+      response_must_contain_any: ["18", "eighteen", "frontier"]
+      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
+      response_llm_judge:
+        - question: "Does the response point the listener to conflicting notes piling up in the context, as something else they could hear about?"
           expected: "yes"
     # Explains distraction, names the 18-model study.
     - expected_tools: []
       response_must_contain_any: ["repeat", "strongest pattern"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to a study of how models behave as their context windows grow, as something else they could hear about?"
           expected: "yes"
     # Explains distraction, names confusion.
     - expected_tools: []
       response_must_contain_any: ["repeat", "strongest pattern"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to agents having too many tools, as something else they could hear about?"
           expected: "yes"
     # Explains distraction, names poisoning.
     - expected_tools: []
       response_must_contain_any: ["repeat", "strongest pattern"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to an agent trusting a wrong note it wrote itself, as something else they could hear about?"
+          expected: "yes"
+    # Explains distraction, names clash.
+    - expected_tools: []
+      response_must_contain_any: ["repeat", "strongest pattern"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries", "correction"]
+      response_llm_judge:
+        - question: "Does the response point the listener to conflicting notes piling up in the context, as something else they could hear about?"
           expected: "yes"
     # Explains confusion, names the 18-model study.
     - expected_tools: []
       response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to a study of how models behave as their context windows grow, as something else they could hear about?"
           expected: "yes"
     # Explains confusion, names distraction.
     - expected_tools: []
       response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to long message histories, as something else they could hear about?"
           expected: "yes"
     # Explains confusion, names poisoning.
     - expected_tools: []
       response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to an agent trusting a wrong note it wrote itself, as something else they could hear about?"
+          expected: "yes"
+    # Explains confusion, names clash.
+    - expected_tools: []
+      response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries", "correction"]
+      response_llm_judge:
+        - question: "Does the response point the listener to conflicting notes piling up in the context, as something else they could hear about?"
           expected: "yes"
     # Explains poisoning, names the 18-model study.
     - expected_tools: []
       response_must_contain_any: ["driver", "retry", "retries"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to a study of how models behave as their context windows grow, as something else they could hear about?"
           expected: "yes"
     # Explains poisoning, names distraction.
     - expected_tools: []
       response_must_contain_any: ["driver", "retry", "retries"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to long message histories, as something else they could hear about?"
           expected: "yes"
     # Explains poisoning, names confusion.
     - expected_tools: []
       response_must_contain_any: ["driver", "retry", "retries"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
         - question: "Does the response point the listener to agents having too many tools, as something else they could hear about?"
+          expected: "yes"
+    # Explains poisoning, names clash.
+    - expected_tools: []
+      response_must_contain_any: ["driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
+      response_llm_judge:
+        - question: "Does the response point the listener to conflicting notes piling up in the context, as something else they could hear about?"
           expected: "yes"
   gate_state: on_request
   gate_state_reason: >-
