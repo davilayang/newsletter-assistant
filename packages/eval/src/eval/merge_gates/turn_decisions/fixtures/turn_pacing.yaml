@@ -87,7 +87,9 @@
         - "summaries of summaries"
         - "handful"
         - "on demand"
-        - "superseded"
+        # Pruning by "fresh context" only: "superseded" is also an ordinary
+        # word for a design that tracks stale notes, and a reply applying
+        # problem 1 to the project used it that way.
         - "fresh context"
     # Looked up which project "the project" is: correct, and the answer comes
     # next turn, so only a dump alongside the lookup fails.
@@ -180,7 +182,6 @@
     - "connection test"
     - "handful"
     - "on demand"
-    - "superseded"
     - "fresh context"
   gate_state: on_request
   gate_state_reason: >-
