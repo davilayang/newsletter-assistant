@@ -4,7 +4,7 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 58 rules anchored in main_agent/v11.md · 28 guarded · 30 not.
+# 58 rules anchored in main_agent/v11.md · 30 guarded · 28 not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
 # `run_effects/` (assertions across several of the agent's own steps). The file
@@ -439,7 +439,8 @@ turn.advance_not_resummarise:
   rule: >-
     The rest of the extraction is not cut, it is queued; when they say "go on" or ask for
     more, speak the NEXT unit, never a re-summary of what you already said
-  probes: {}
+  probes:
+    back_to_the_list_after_detour__explains_the_next_member: turn_decisions/turn_pacing.yaml
 
 turn.artefactless_end_is_valid:
   rule: >-
@@ -468,7 +469,8 @@ turn.one_unit_per_turn:
   rule: >-
     Speak in units: one idea, its reason, and at most one specific — two or three sentences,
     then stop
-  probes: {}
+  probes:
+    multi_part_question__answers_the_first_part: turn_decisions/turn_pacing.yaml
 
 turn.open_on_continuing_thread:
   rule: >-

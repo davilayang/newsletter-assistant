@@ -7,6 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **Two turn-pacing probes, which reproduce answers that give the whole list when one part was asked for.**
+  - `multi_part_question__answers_the_first_part`: asked for the problems, then the fixes, the agent should give the first problem only. On v11 it gave all four with their fixes (0 of 3 samples passed); production answered that turn with 422 words on 2026-10-19 and the user cut it off after 73.
+  - `back_to_the_list_after_detour__explains_the_next_member`: after a two-exchange detour, "back to the problems" should get the next problem only, with its own fix allowed. On v11, 3 of 6 samples passed; the rest ran ahead into later problems.
+  - Pass and fail are decided by stem lists, with no judge.
+  - Both are `on_request` until a prompt change passes them.
+  - They share a new captured narrative and listing, each byte-identical to production's tool result. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/turn_pacing.yaml`)
+
 ---
 
 ## [0.59.3] — 2026-10-19
