@@ -44,9 +44,7 @@ session = pr-review-XXXXXXXX  (or newsletter-<short-id> for the frontend)
 │  │  ├─ llm_node                         ← per LLM call wrapper
 │  │  │  └─ llm_request (GENERATION)      ← THE model call.
 │  │  │                                     `.input` = full chronological message stack.
-│  │  │                                     This is where you see exactly what the LLM was asked,
-│  │  │                                     including every injected Topic Card / Profile Card
-│  │  │                                     system message.
+│  │  │                                     This is where you see exactly what the LLM was asked.
 │  │  ├─ function_tool                    ← LiveKit-internal, around each tool dispatch
 │  │  └─ tts_node                         ← per TTS synthesis
 │  │
@@ -65,7 +63,7 @@ session = pr-review-XXXXXXXX  (or newsletter-<short-id> for the frontend)
 └─ session_turn_NNN trace
 ```
 
-The OTel `llm_request` is the source of truth for "what did the model see?". The Langfuse SDK `session_turn_NNN` is the source of truth for "what happened on this turn, with what intent, against what topic/profile?". Both are needed.
+The OTel `llm_request` is the source of truth for "what did the model see?". The Langfuse SDK `session_turn_NNN` is the source of truth for "what happened on this turn, with what metrics and tools?". Both are needed.
 
 ---
 
@@ -81,22 +79,16 @@ Buffer state (cleared on emit + on set_session_id)
 ├─ _pending_user_message            — user text waiting for assistant or tool emit to flush
 ├─ _pending_transcript_confidence   — STT confidence; attaches to the next assistant turn
 ├─ _pending_llm_metrics             — from metrics_collected event (model, tokens, ttft, is_fallback)
-├─ _pending_topic_meta              — topic_content_id, topic_attrs_count
-├─ _pending_topic_card_message      — composed "Topic card:\n- attribute: value" block
-├─ _pending_profile_meta            — profile_attrs_count, profile_source ("card"|"none")
-├─ _pending_profile_card_message    — composed "User profile:\n- attribute: value" block
 ├─ _pending_turn_trace_id           — UUID pre-allocated at turn entry; reused by _emit_turn
 ├─ _pending_answer_stats            — list of answer_stats dicts from every ask_about_content call (observe-only — the tool never refuses); NOT cleared on turn emit — accumulates across the whole session, drained ONCE at session end into answer_* Langfuse scores
 ├─ _last_turn_trace_id              — trace_id of the most recently emitted session_turn_*
-├─ _turn_roots                      — trace_id -> the turn's root observation, opened by `_turn_root()` when the trace_id is allocated (inject-phase sub-agent calls need something to nest under before emit). Kept past the turn so late children still attach; capped at `_MAX_RETAINED_TURN_ROOTS` (64) because each holds a whole OTel span
+├─ _turn_roots                      — trace_id -> the turn's root observation, opened by `_turn_root()` when the trace_id is allocated (turn-entry sub-agent calls need something to nest under before emit). Kept past the turn so late children still attach; capped at `_MAX_RETAINED_TURN_ROOTS` (64) because each holds a whole OTel span
 ├─ _turn_root_span_ids              — trace_id -> that root's id. Never pruned, so present here but absent from `_turn_roots` means evicted; a child arriving then is dropped rather than given a second competing root
 ├─ _turn_roots_lock                 — guards the check-then-create in `_turn_root()`, which the regen thread and the voice loop can enter at once
 └─ _turn_trace_names                — trace_id -> the turn's name (`session_turn_NNN`)
-
-The two `_pending_*_message` buffers carry the literal text that was appended to the LLM's `chat_ctx`. At assistant emit, they're concatenated into the `session_turn_NNN.input` chat array (Topic Card → Profile Card → user). Empty buffers are skipped. The two `_pending_*_meta` dicts carry the FIELDS that become filterable metadata on the same trace. Pair them: every new injection layer adds one meta dict + one composed-message string.
 ```
 
-`_pending_turn_trace_id` is the trickiest. It exists because **`conversation_item_added` for the user message fires LATER than the inject phase** — see "Event-ordering gotchas" below. `begin_user_turn()` pre-allocates the id at turn entry so any sub-agent fired during the inject phase pins to the correct upcoming turn.
+`_pending_turn_trace_id` is the trickiest. It exists because **`conversation_item_added` for the user message fires LATER than the turn-entry callback** — see "Event-ordering gotchas" below. `begin_user_turn()` pre-allocates the id at turn entry so any sub-agent fired from that callback pins to the correct upcoming turn.
 
 ---
 
@@ -112,37 +104,19 @@ T0  User speaks (voice) or types (text)
 T1  on_user_turn_completed(turn_ctx, new_message)         ← voice path
     OR _safe_text_input_cb(sess, ev)                      ← text path
     │
-    ├─ /help bypass check (short-circuit, no LLM)
+    ├─ /help and stop bypass checks (short-circuit, no LLM)
     │
-    ├─ tracing.begin_user_turn()
-    │  └─ pre-allocates _pending_turn_trace_id (UUID)
-    │     Required: conversation_item_added for the user message fires
-    │     AFTER this callback returns, so without pre-allocation any
-    │     sub-agent fired during the inject phase would pin to the
-    │     previous turn's id.
-    │
-    └─ inject_context_for_turn:
-         inject_per_turn → injects Topic Card only when `content_id` is set
-         AND settings.inject_topic_card is on, and Profile Card only when
-         settings.inject_profile_card is on (both default off — flag gated
-         after a card-ablation eval found the system-role Topic Card
-         suppressed `ask_about_content`'s retrieval via authority inversion;
-         the eval ran while `ask_about_content` still had an in-tool
-         verify/hedge/refuse gate, since removed for the always-on
-         observe-only shape, but the authority-inversion finding is about
-         message-role ranking and still holds, so the Profile Card was
-         gated on the same finding). With a flag off, inject_per_turn
-         returns the corresponding count fields at 0 and the composed
-         message as "" — buffer_topic_card / buffer_profile_card still run
-         but with an empty message, so no "Topic card:" / "User profile:"
-         block appears in the turn trace.
-         → tracing.buffer_topic_card / buffer_profile_card
+    └─ tracing.begin_user_turn()
+       └─ pre-allocates _pending_turn_trace_id (UUID)
+          Required: conversation_item_added for the user message fires
+          AFTER this callback returns, so without pre-allocation any
+          sub-agent fired from the callback would pin to the previous
+          turn's id.
 
 T2  generate_reply / framework continues
     │
     └─ OTel: llm_node + llm_request GENERATION on voice_session trace
        llm_request.input = full chronological message stack
-       (THIS is where injected cards + directives become visible to the LLM)
 
 T3  conversation_item_added for the user message arrives LATE
     └─ emit_turn_trace(role="user", content=text)
@@ -170,11 +144,9 @@ T4  IF the LLM emitted a function_call:
        │
        ├─ flushes _pending_user_message into a NEW session_turn_NNN
        │  via _build_turn_payload() + _emit_turn (attaches buffered
-       │  Topic/Profile meta + transcript_confidence + LLM metrics;
+       │  transcript_confidence + LLM metrics;
        │  reuses _pending_turn_trace_id, then clears it,
        │  sets _last_turn_trace_id)
-       │  Topic/Profile buffers intentionally kept alive for the
-       │  subsequent assistant emit (operator's primary diagnostic view)
        │
        └─ adds tool:<name> SPAN nested under the new turn
 
@@ -189,8 +161,6 @@ T6  conversation_item_added for the assistant reply
           a tool_call emit already made), merging metadata from:
             - LiveKit metrics (_format_metrics)
             - _pending_llm_metrics
-            - _pending_topic_meta
-            - _pending_profile_meta
             - interrupted, transcript_confidence (if any)
             - agent (direct kwarg, not buffered — "coach" when the
               apply-coaching AgentTask produced the turn, else omitted;
@@ -199,18 +169,9 @@ T6  conversation_item_added for the assistant reply
           Both the assistant emit and the earlier tool_call user-flush
           build their (input_val, metadata) via the private helper
           `_build_turn_payload()`. The helper assembles:
-            - metadata: LLM metrics + Topic/Profile meta +
-              transcript_confidence + interrupted flag
-            - input_val: chat-message array when any system message was
-              buffered (Topic Card → Profile Card → user text), or a
-              bare user-text string when nothing was injected.
-              Slots are skipped when empty (arxiv content with no Topic
-              Card → entry omitted, not present-but-blank).
-          
-          GOAL: session_turn_NNN.input is a faithful summary of what
-          shaped THIS turn's response, so the operator can read the
-          per-turn trace without drilling into the parent voice_session
-          > llm_node > llm_request to see the system-message stack.
+            - metadata: LLM metrics + transcript_confidence +
+              interrupted flag
+            - input_val: the bare user-text string
           
           All buffers cleared. _last_turn_trace_id set.
 
@@ -233,9 +194,9 @@ These are the surprises that cost us a live-review cycle to find. Read before ch
 
 ### `conversation_item_added` fires LATE for the user message
 
-The LiveKit framework adds the user message to the session's chat history at the end of the turn-entry callback or during `sess.generate_reply(user_input=…)`. The `conversation_item_added` event handler in `agent.py` (which calls `emit_turn_trace(role="user")`) therefore fires AFTER the inject phase — too late to pre-allocate the trace_id for a sub-agent that runs during inject.
+The LiveKit framework adds the user message to the session's chat history at the end of the turn-entry callback or during `sess.generate_reply(user_input=…)`. The `conversation_item_added` event handler in `agent.py` (which calls `emit_turn_trace(role="user")`) therefore fires AFTER the turn-entry callback — too late to pre-allocate the trace_id for a sub-agent that runs inside it.
 
-**Implication:** any per-turn sub-agent fired during the inject phase needs `_pending_turn_trace_id` pre-allocated by `begin_user_turn()` before inject runs. Both `on_user_turn_completed` and `_safe_text_input_cb` already call this after the `/help` bypass.
+**Implication:** any sub-agent fired from the turn-entry callback needs `_pending_turn_trace_id` pre-allocated by `begin_user_turn()` first. Both `on_user_turn_completed` and `_safe_text_input_cb` already call this after the `/help` and stop bypasses.
 
 ### `function_tools_executed` fires AFTER the tool body
 
@@ -333,58 +294,15 @@ the provider in `tracing.init()` so `knowledge/` keeps zero dependency on
 
 ## How to add a new per-turn metadata field
 
-E.g. a new "what generated this turn?" classification that should be filterable in the Langfuse UI. If the new layer ALSO injects a system message into the LLM's chat_ctx (e.g. an additional card), do both halves — the metadata fields AND the composed message — in one pass so they stay in lockstep.
+E.g. a new "what generated this turn?" classification that should be filterable in the Langfuse UI. Mirror `buffer_llm_metrics`:
 
-1. **Add a buffer pair** in `tracing.py`, mirroring `buffer_topic_card`:
-   ```python
-   _pending_yourthing_meta: dict | None = None
-   _pending_yourthing_message: str | None = None
+1. **Add a `_pending_yourthing` buffer and a `buffer_yourthing(...)` setter** in `tracing.py`.
+2. **Merge it in `_build_turn_payload`**, which every emit site (assistant, tool_call user-flush, `flush_pending`) calls.
+3. **Clear it after the assistant emit, in `flush_pending`, and in `set_session_id`.** Forgetting one is the most common bug here.
+4. **Call `buffer_yourthing(...)` where the data is ready**, before the assistant emit.
+5. **Add tests** in `tests/agent/test_tracing.py`: attached to the turn, cleared after use, cleared on session reset.
 
-   def buffer_yourthing(
-       *,
-       field_a: str,
-       field_b: int,
-       composed_message: str | None = None,
-   ) -> None:
-       global _pending_yourthing_meta, _pending_yourthing_message
-       _pending_yourthing_meta = {
-           "yourthing_field_a": field_a,
-           "yourthing_field_b": field_b,
-       }
-       _pending_yourthing_message = composed_message or None
-   ```
-
-   Skip the `_message` buffer if your layer doesn't inject anything into chat_ctx (i.e. it's pure metadata for filtering, with no LLM-visible side effect).
-
-2. **Merge meta in `emit_turn_trace`'s assistant branch** alongside the existing meta buffers:
-   ```python
-   if _pending_yourthing_meta:
-       metadata.update(_pending_yourthing_meta)
-   ```
-
-3. **Add the composed message to the chat-array assembly in `_build_turn_payload`** — slot it in the priority order that matches what the LLM saw on the LiveKit side. `_build_turn_payload` builds the `injected_system_messages` list consumed by ALL emit sites (assistant, tool_call user-flush, flush_pending):
-   ```python
-   injected_system_messages: list[str] = [
-       msg for msg in (
-           _pending_topic_card_message,
-           _pending_profile_card_message,
-           _pending_yourthing_message,  # ← position matters: where did your layer
-                                          #    append to chat_ctx relative to the others?
-       ) if msg
-   ]
-   ```
-
-4. **Clear BOTH buffers after emit + in `set_session_id`** — both sites already clear the existing buffers, just add the two new globals to those lists. Forgetting either side is the most common bug in this dance.
-
-5. **Call `buffer_yourthing(..., composed_message=msg)` at the point your data is ready.** The natural place is inside the inject methods in `agent.py` (or `inject_per_turn` in `memory/context.py`) right next to where the message gets appended to chat_ctx. Pass the EXACT SAME string to both — never re-compose or paraphrase. Note that `_build_turn_payload` is called by both the tool_call user-flush AND the assistant emit, so the composed message will appear in whichever trace is emitted first. Topic/Profile buffers are intentionally preserved across the tool_call flush so they land on the assistant emit too — keep the same pattern for any new injection layer.
-
-6. **Add tests** in `tests/agent/test_tracing.py`:
-   - meta-attached-to-assistant-turn (mirrors `TestTopicCardBuffer`)
-   - cleared-after-use
-   - session-reset-clears-it
-   - composed message appears in trace.input chat array in the right position (mirrors `test_all_injected_system_messages_appear_in_chat_array`)
-
-Field naming convention: prefix with your subsystem name (e.g. `policy_*`, `topic_*`, `profile_*`) so Langfuse UI filters group cleanly.
+Field naming convention: prefix with your subsystem name (e.g. `stt_*`, `llm_*`) so Langfuse UI filters group cleanly.
 
 ---
 
@@ -425,7 +343,7 @@ Caveat: OTel-side spans land on the `voice_session` parent trace. They do NOT la
 |---|---|
 | `services/agent/src/agent/tracing.py` | All Langfuse SDK custom code: buffers, `emit_turn_trace` (takes a direct `agent` kwarg — "coach" tags apply-coaching turns, merged into trace metadata, no buffering), `_turn_root`, `_emit_turn`, `_add_observation_to_last_turn`, `add_llm_call_observation`, OTel setup, span allow-list, and `get_environment()` — the scores API below does not inherit the environment from the client, so callers pass it |
 | `services/agent/src/agent/evaluators/run.py` | `post_scores_to_langfuse` writes via `langfuse.api.scores.create(...)` (`POST /api/public/scores`), not the SDK's `create_score` — that queues onto the legacy `/api/public/ingestion`, removed 2026-11-16. Passes `environment` explicitly and an idempotent `id=f"{trace_id}-{name}"` so reruns overwrite |
-| `services/agent/src/agent/agent.py` (turn-entry hooks) | `on_user_turn_completed` (voice) and `_safe_text_input_cb` (text) — both call `begin_user_turn` then the inject methods |
+| `services/agent/src/agent/agent.py` (turn-entry hooks) | `on_user_turn_completed` (voice) and `_safe_text_input_cb` (text) — both call `begin_user_turn` after the `/help` and stop bypasses |
 | `services/agent/src/agent/agent.py` (event handlers) | `conversation_item_added`, `function_tools_executed`, `metrics_collected` → drive `emit_turn_trace` and `buffer_llm_metrics` |
 | `packages/core/src/core/llm/` | `call()` and `call_structured()` — post `add_llm_call_observation` after every single-turn LLM call. Both accept a `trace_id` kwarg for explicit pinning to a specific turn trace. `call_structured` also passes `extra_observation_metadata={"schema": ModelName}` so the structured-output schema is visible as a `schema` field on the Langfuse SPAN. `agent.tracing.init()` registers four injection points on this module at boot (`observation_sink`, `session_id_provider`, `llm_event_sink`, `core_llm_call_sink` — the last persists the full input/output payload to `sessions.db.core_llm_calls` so replay reads single-table); the chain factory now reads `config/models.yaml` directly and no longer needs a `chain_builder` registration. The message array sent to the model is built by the private `_build_messages(content, instruction)` helper and has a **three-message shape**: `[SystemMessage(_SUB_AGENT_ROLE_PREAMBLE), HumanMessage(content), HumanMessage(_INSTRUCTION_REFERENCE_PREFIX + instruction)]`. The stable preamble is the OpenAI auto-cache prefix that fires across repeated calls on the same article (e.g. `extract_content` → `ask_about_content` within a session). Editing `_SUB_AGENT_ROLE_PREAMBLE` or `_INSTRUCTION_REFERENCE_PREFIX` busts every in-flight prompt-cache entry for sub-agent calls. |
 | `packages/knowledge/src/knowledge/profile_processor.py` | Provider-registration pattern for daemon-thread regens (`register_trace_id_provider`) — the agent layer wires it in `tracing.init()`. Reusable for other background regens that need turn-attribution. |
@@ -441,7 +359,6 @@ After any non-trivial change to `tracing.py` or any new sub-agent call:
 3. Cross-check the run in Langfuse:
    - Per-turn `session_turn_NNN` metadata has the fields you expect.
    - Sub-agent SPANs land on the correct turn (filter by `session.id`).
-   - `llm_request.input` contains the injected system messages.
 4. If a sub-agent's SPAN is missing despite SQLite ground-truth saying it ran, the most likely cause is daemon-thread context loss — pass an explicit `trace_id`.
 
 See [`.claude/skills/review-with-livekit-session/playbook.md`](../../../.claude/skills/review-with-livekit-session/playbook.md) "Langfuse signals" section for per-component span names to look for.

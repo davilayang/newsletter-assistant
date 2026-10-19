@@ -42,7 +42,7 @@ from livekit.rtc import AudioFrame
 from . import tracing
 from .help import is_help_request, load_help
 from .input import normalize_stt_input
-from .memory import build_chat_context, end_session_and_summarize, inject_per_turn
+from .memory import build_chat_context, end_session_and_summarize
 from .model_factory import (
     build_agent_llm,
     build_agent_stt,
@@ -191,30 +191,21 @@ async def _try_stop_bypass(session: AgentSession, text: str, *, source: str) -> 
 class NewsletterAssistant(Agent):
     """The voice agent's per-session subclass of livekit.agents.Agent.
 
-    Constructed once per voice session. Two responsibilities beyond the
-    base ``Agent``:
-
-    1. **Tool registration + system prompt.** Loads
-       ``core.prompts.get_prompt("main_agent", <label>)`` at import time
-       (label set by ``Settings.main_agent_prompt_label``), attaches the
-       full ``_ALL_TOOLS`` list. The prompt is
-       plain text (no Jinja); subscription metadata is exposed via the
-       ``list_subscription_sources`` tool rather than inlined.
-    2. **Per-turn context injection.** Each user turn (voice or text) goes
-       through ``inject_context_for_turn`` which appends the Topic Card +
-       Profile Card system messages to the chat context and mirrors the
-       activation into Langfuse. Fail-soft — a memory bug must never break
-       the conversation.
+    Constructed once per voice session. Loads
+    ``core.prompts.get_prompt("main_agent", <label>)`` at import time
+    (label set by ``Settings.main_agent_prompt_label``) and attaches the
+    full ``_ALL_TOOLS`` list. The prompt is plain text (no Jinja);
+    subscription metadata is exposed via the ``list_subscription_sources``
+    tool rather than inlined.
 
     LiveKit pipeline hooks overridden here:
-      - ``on_user_turn_completed``: voice (STT) entry point. Catches /help
-        triggers before the LLM, then delegates to context injection.
+      - ``on_user_turn_completed``: voice (STT) entry point. Rewrites STT
+        garbles and catches /help and stop triggers before the LLM.
       - ``tts_node``: pre-TTS text normalisation (decimal numbers, common
         mispronunciations) via ``normalize_for_speech``.
 
     The text-input path (chat box) wires up separately in ``entrypoint``
-    via ``room.register_text_stream_handler``; both paths share
-    ``inject_context_for_turn``.
+    via ``room.register_text_stream_handler``.
 
     See: https://docs.livekit.io/agents/logic/nodes/
     """
@@ -236,69 +227,6 @@ class NewsletterAssistant(Agent):
             allow_interruptions=True,
         )
         self._session_id = session_id
-        self._turn_index = 0
-
-    async def inject_context_for_turn(
-        self,
-        chat_ctx: ChatContext,
-        user_text: str,
-        *,
-        turn_index: int | None = None,
-    ) -> None:
-        """Inject Topic Card + Profile Card system messages for this turn.
-
-        Shared by both turn-entry paths since LiveKit doesn't unify them:
-          - voice (STT): on_user_turn_completed → this method
-          - text (chat box): _safe_text_input_cb → this method
-
-        Fail-soft: a memory bug must never break the conversation.
-
-        Turn counter management: when the caller supplies an explicit
-        `turn_index`, the caller owns the counter and we skip the bump.
-        Otherwise the method advances `self._turn_index` itself in `finally`.
-        The turn-entry paths in `on_user_turn_completed` and
-        `_safe_text_input_cb` use this so they can pre-allocate the
-        Langfuse trace_id against the same turn_index.
-        """
-        if self._session_id is None:
-            return  # safety — should never happen post-construction
-        caller_owns_counter = turn_index is not None
-        effective_turn = turn_index if turn_index is not None else self._turn_index
-        try:
-            from .tools._common import get_active_content_id
-
-            result = inject_per_turn(
-                chat_ctx,
-                user_text=user_text,
-                session_id=self._session_id,
-                turn_index=effective_turn,
-                content_id=get_active_content_id(self._session_id),
-            )
-            # Mirror Topic Card + Profile Card injection state. `inject_per_turn`
-            # already loaded both cards; re-using its result avoids a second
-            # round-trip to corpus / session_store. The composed messages
-            # are passed through so the per-turn trace's `input` chat array
-            # shows the literal text the LLM saw.
-            tracing.buffer_topic_card(
-                content_id=result.topic_content_id,
-                attrs_count=result.topic_attrs_count,
-                composed_message=result.topic_card_message,
-            )
-            tracing.buffer_profile_card(
-                attrs_count=result.profile_attrs_count,
-                source=result.profile_source,
-                composed_message=result.profile_card_message,
-            )
-        except Exception:
-            logger.warning(
-                "inject_per_turn failed for session %s turn %d",
-                self._session_id,
-                effective_turn,
-                exc_info=True,
-            )
-        finally:
-            if not caller_owns_counter:
-                self._turn_index += 1
 
     @override
     async def on_user_turn_completed(
@@ -306,11 +234,11 @@ class NewsletterAssistant(Agent):
         turn_ctx: ChatContext,
         new_message,  # livekit ChatMessage
     ) -> None:
-        """Voice (STT) entry point: inject Topic/Profile context before the LLM responds.
+        """Voice (STT) entry point, run before the LLM responds.
 
-        First: if user_text is a /help trigger, emit the pre-rendered help
-        message via TTS and skip the LLM for this turn entirely.
-        Otherwise: delegate to inject_context_for_turn.
+        Rewrites STT garbles, then: if user_text is a /help or stop trigger,
+        answer deterministically and skip the LLM for this turn entirely.
+        Otherwise pre-allocate the turn's Langfuse trace_id.
         """
         if self._session_id is None:
             return  # safety — should never happen post-construction
@@ -330,23 +258,17 @@ class NewsletterAssistant(Agent):
         # Must `raise StopResponse()` to actually skip the LLM; just returning
         # from this hook lets the framework continue and generate a response.
         if await _try_help_bypass(self.session, user_text, source="voice"):
-            self._turn_index += 1  # keep counter monotonic across all turn types
             raise StopResponse()
 
         # Stop bypass — control event halted deterministically before the LLM.
         # Same StopResponse pattern as /help.
         if await _try_stop_bypass(self.session, user_text, source="voice"):
-            self._turn_index += 1
             raise StopResponse()
 
-        # Pre-allocate the upcoming turn's Langfuse trace_id BEFORE the
-        # inject method fires any per-turn sub-agent calls. LiveKit's
-        # `conversation_item_added` event arrives AFTER this hook returns.
+        # Pre-allocate the upcoming turn's Langfuse trace_id BEFORE any
+        # sub-agent call this turn fires. LiveKit's `conversation_item_added`
+        # event arrives AFTER this hook returns.
         tracing.begin_user_turn()
-
-        current_turn = self._turn_index
-        await self.inject_context_for_turn(turn_ctx, user_text, turn_index=current_turn)
-        self._turn_index += 1
 
     @override
     async def tts_node(
@@ -502,8 +424,7 @@ async def session(ctx: JobContext):
 
     # Pick up any facts written from a no-LLM caller (frontend container).
     # Fire-and-forget; the regen completes in 5–30s while session start
-    # continues. First turn may inject a stale Profile Card; subsequent
-    # turns pick up the fresh one.
+    # continues; the coach reads the refreshed Profile Card.
     _schedule_regen_if_stale()
     # Sync the user's Notion context pages in the background; the tool waits briefly for it.
     user_context_tool = start_user_context()
@@ -796,9 +717,8 @@ async def session(ctx: JobContext):
         """Like the default callback, but tolerate non-interruptible speech.
 
         Text input goes straight to generate_reply, bypassing
-        on_user_turn_completed. So the /help bypass and context injection
-        must also be invoked here — otherwise typed "/help" reaches the LLM
-        and typed turns get an un-personalised response.
+        on_user_turn_completed. So the /help and stop bypasses must also be
+        invoked here — otherwise typed "/help" reaches the LLM.
         """
         try:
             await sess.interrupt()
@@ -818,18 +738,6 @@ async def session(ctx: JobContext):
         # Pre-allocate trace_id BEFORE sub-agent calls fire (same reason
         # as on_user_turn_completed — message commit happens later).
         tracing.begin_user_turn()
-
-        # Voice path mutates the writable turn_ctx given by LiveKit; for the
-        # text path we copy the read-only Agent.chat_ctx, mutate the copy,
-        # then commit via update_chat_ctx so the injected Topic/Profile
-        # system messages are included in the LLM call generate_reply triggers below.
-        agent = sess.current_agent
-        if isinstance(agent, NewsletterAssistant):
-            new_ctx = agent.chat_ctx.copy()
-            current_turn = agent._turn_index
-            await agent.inject_context_for_turn(new_ctx, text, turn_index=current_turn)
-            agent._turn_index += 1
-            await agent.update_chat_ctx(new_ctx)
 
         sess.generate_reply(user_input=text)
 

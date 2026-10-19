@@ -148,7 +148,7 @@ display(
 #
 # | sessions.db role | Output message(s) |
 # |---|---|
-# | `user` | `{role: user}` then Topic Card (if any) + Profile Card + Policy (system messages — production's `inject_per_turn` ordering) |
+# | `user` | `{role: user}` then Topic Card (if any) + Profile Card + Policy (system messages — eval-only; production sends none) |
 # | `assistant` | `{role: assistant, content: ...}` |
 # | `tool_call` | `{role: assistant, content: "", tool_calls: [{id=tool_call_id, function: {name, arguments}}]}` followed immediately by `{role: tool, tool_call_id, content: <paired role='tool' row>}` |
 # | `tool` | skipped during iteration — already emitted alongside its `tool_call` |

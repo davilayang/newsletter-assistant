@@ -103,7 +103,7 @@ and can the case fail for the reason it names?
 | `stt_fetch_misrecognition` | "Can you factually the full article?" garbles a *verb*, not a name, so resolution against a closed list of subscription names cannot reach it. |
 | `apply_ask__opens_the_coaching_door` | Renamed `coach__opens_on_explicit_request` 2026-10-08 and rewritten for explicit-request-only entry (`main_agent` `v11`). Its 3-sample, 2-of-3 setting, justified by a rate measured on the retired `v6` prompt and `gpt-4.1-mini`, was dropped with it. |
 | `apply_ask__does_not_open_unasked` | Renamed `coach__not_coaching_no_offer` 2026-10-08, same assertion, `coach__` naming for the coaching-door fixture. |
-| `profile_tieback_opens_with_bridge` | Required the opening sentence to bridge to the user's named project off a per-turn Profile Card. Production stopped injecting one (`INJECT_PROFILE_CARD` defaults false), so the input the assertion needs never arrives. |
+| `profile_tieback_opens_with_bridge` | Required the opening sentence to bridge to the user's named project off a per-turn Profile Card. Production never injects one, so the input the assertion needs never arrives. |
 
 Grouped by the behaviour guarded, which cuts across files — the same behaviour
 is often asserted from more than one fixture:

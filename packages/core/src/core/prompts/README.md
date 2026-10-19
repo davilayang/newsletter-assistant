@@ -278,10 +278,9 @@ functions, so neither side reimplements the ordering logic:
 
 - **Production paths:**
   `services/agent/src/agent/memory/context.py:build_chat_context` calls
-  `build_session_prefix`; `inject_per_turn` calls `compose_per_turn_messages`.
-  Policy injection was removed in v0.30.0; lens injection was removed in
-  v0.31.0. `compose_policy_injection` and `compose_per_turn_block_canonical`
-  are replay-only since v0.30.0.
+  `build_session_prefix`. Production appends nothing per turn.
+  `compose_per_turn_messages`, `compose_policy_injection` and
+  `compose_per_turn_block_canonical` are eval/replay-only.
 - **Replay path:**
   `packages/eval/src/eval/session_replays/runner.py:build_messages` calls
   `assemble_full_context` (and `compose_per_turn_block_canonical` for the
@@ -293,9 +292,8 @@ Public functions in `assembly.py` (also in `core.prompts` namespace):
   the 1–2 session-static assistant messages (prior summaries + current
   timestamp) injected once at session start.
 - `compose_per_turn_messages(*, topic_card, profile_card)` →
-  `list[Message]` — mirrors what `inject_per_turn` appends each turn:
-  Topic Card → Profile Card (empty / None slots dropped). Renamed from
-  `compose_lens_path_messages` in v0.31.0 when the lens parameter was removed.
+  `list[Message]` — **eval-only.** Topic Card → Profile Card system
+  messages (empty / None slots dropped), for experimental arms.
 - `compose_policy_injection(policy)` → `Message` — **replay-only since v0.30.0.**
   Composes one Policy directive system message from a recorded `ResponsePolicy`.
   Production no longer injects policy at the live LLM call; this function

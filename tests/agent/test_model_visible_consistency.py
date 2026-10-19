@@ -82,16 +82,9 @@ def test_no_promise_of_the_follow_up_questions_extraction_section(all_tools):
 
 @pytest.mark.parametrize("card", ["Topic Card", "Profile Card"])
 def test_no_instruction_about_a_card_that_is_never_injected(all_tools, card):
-    settings = Settings()
-    injected = {
-        "Topic Card": settings.inject_topic_card,
-        "Profile Card": settings.inject_profile_card,
-    }[card]
-    if injected:
-        pytest.skip(f"{card} injection is on; instructions about it are legitimate")
     _assert_absent(
         all_tools,
         card,
-        f"{card} injection is off by default, so the agent is told how to use "
-        "an input it never receives — which invites it to invent one.",
+        f"The main agent never receives a {card}, so an instruction about it "
+        "invites the model to invent one.",
     )

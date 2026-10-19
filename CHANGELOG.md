@@ -23,6 +23,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   - `multi_part_question__answers_the_first_part` now accepts problem 1 with its own fix and project mapping. A one-sample `main_agent` v12-draft run gave exactly that (178 words, against 377 to 422 on v11) and failed only on the old bans.
   - Rechecked offline: the captured v11 dumps still fail, and the v12 answer passes. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/turn_pacing.yaml`)
 
+### Removed
+
+- **Per-turn Topic Card and Profile Card injection into the main agent.** Both `INJECT_TOPIC_CARD` and `INJECT_PROFILE_CARD` had been off in production, so every turn ran the injection path and appended nothing; the production log read `inject_per_turn: topic_attrs=0 profile_attrs=0` on 2026-10-19. Deleted: `inject_per_turn` and `InjectResult` (`services/agent/src/agent/memory/context.py`), `NewsletterAssistant.inject_context_for_turn` and its unused `_turn_index` counter, the text path's chat-context copy and `update_chat_ctx` commit that existed only to carry the cards, both `Settings` flags, the `buffer_topic_card` / `buffer_profile_card` tracing buffers, and the replay guard that rejected the flags. Langfuse turn traces no longer carry `topic_content_id`, `topic_attrs_count`, `profile_attrs_count` or `profile_source`. The main agent's context is unchanged. The coach still reads both cards directly, and the eval-side card arguments in `core.prompts.assembly` stay as experimental inputs. 16 tests that exercised only the removed code went with it; `test_no_instruction_about_a_card_that_is_never_injected` now runs unconditionally.
+
 ---
 
 ## [0.59.3] — 2026-10-19

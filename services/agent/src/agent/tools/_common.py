@@ -36,13 +36,9 @@ _SCHEMA_NAMES: dict[str, str | None] = {
 
 
 # Per-session "active content_id" — the most recently extracted content.
-# Read by `inject_per_turn` to look up the prepared Topic Card for the
-# current voice turn (plan: thinking-partner front door, Phase 2).
-# Module-level dict keyed by session_id; small for a single user, evicted
-# when the session ends (see `clear_active_content_id`). Bypasses needing
-# to thread a content_id through Agent instance state — the fetch tool
-# sets it via `tracing._session_id`, the per-turn injection reads via the
-# Agent's `_session_id`.
+# Read by `save_note`, `save_brief` and the coach to know which piece is
+# open. Module-level dict keyed by session_id; small for a single user,
+# evicted when the session ends (see `clear_active_content_id`).
 _ACTIVE_CONTENT_ID_BY_SESSION: dict[str, str] = {}
 
 

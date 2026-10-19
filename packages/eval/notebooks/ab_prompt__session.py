@@ -26,8 +26,8 @@
 # production agent imports — so this notebook cannot silently drift from
 # prod.
 #
-# **Injection stack** (matches `services/agent/src/agent/memory/context.py:build_chat_context`
-# + `inject_per_turn`), assembled in `eval.session_replays.build_messages`:
+# **Injection stack** (session prefix matches `services/agent/src/agent/memory/context.py:build_chat_context`;
+# per-turn cards are eval-only), assembled in `eval.session_replays.build_messages`:
 #
 # 1. system: main_agent prompt body
 # 2. assistant: recent prior-session summaries (up to 3)

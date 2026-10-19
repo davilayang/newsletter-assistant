@@ -52,16 +52,6 @@ _pending_user_message: str | None = None
 _pending_transcript_confidence: float | None = None  # Buffered from user ChatMessage
 _pending_stt_metrics: dict | None = None  # STT latency, from user ChatMessage
 _pending_llm_metrics: dict | None = None  # Buffered from metrics_collected event
-# Per-turn metadata buffers for the Topic Card + Profile Card injection
-# layers. Set by `inject_context_for_turn`, merged into the assistant
-# turn's metadata dict, cleared on emit.
-_pending_topic_meta: dict | None = None
-_pending_profile_meta: dict | None = None
-# Composed system-message text for each per-turn injection. Concatenated into
-# `session_turn_NNN.input` at assistant emit so the per-turn trace view shows
-# what shaped the response without drilling into the parent observation.
-_pending_topic_card_message: str | None = None
-_pending_profile_card_message: str | None = None
 _last_turn_trace_id: str | None = (
     None  # Trace ID of last emitted turn (for adding observations)
 )
@@ -108,8 +98,6 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     global _session_id, _trace_id, _turn_counter
     global _pending_user_message, _pending_transcript_confidence
     global _pending_stt_metrics, _pending_llm_metrics
-    global _pending_topic_meta, _pending_profile_meta
-    global _pending_topic_card_message, _pending_profile_card_message
     global _last_turn_trace_id, _pending_turn_trace_id
     global _pending_answer_stats, _turn_root_span_ids, _turn_roots
     global _turn_trace_names
@@ -120,10 +108,6 @@ def set_session_id(session_id: str, *, initial_turn_count: int = 0) -> None:
     _pending_transcript_confidence = None
     _pending_stt_metrics = None
     _pending_llm_metrics = None
-    _pending_topic_meta = None
-    _pending_profile_meta = None
-    _pending_topic_card_message = None
-    _pending_profile_card_message = None
     _last_turn_trace_id = None
     _pending_turn_trace_id = None
     _pending_answer_stats = []
@@ -188,14 +172,12 @@ def begin_user_turn() -> None:
     `emit_turn_trace(role="user")` also pre-allocates, but it fires LATE
     in the LiveKit flow: `conversation_item_added` for the user message
     is triggered by `sess.generate_reply(user_input=…)` (text path) /
-    framework-internal commit (voice path) AFTER `inject_*_for_turn`
-    has already run. By that time per-turn sub-agent calls fired during
-    the inject phase have already read `_last_turn_trace_id` — the
-    previous turn's id.
+    framework-internal commit (voice path) AFTER the turn-entry callback
+    has run. A sub-agent call fired from that callback would otherwise read
+    `_last_turn_trace_id` — the previous turn's id.
 
-    Call this at the very top of `on_user_turn_completed` /
-    `_safe_text_input_cb` (after the /help bypass) so any per-turn
-    sub-agent fired during the inject phase pins to the correct turn.
+    Call this in `on_user_turn_completed` / `_safe_text_input_cb` (after the
+    /help and stop bypasses) so any such call pins to the correct turn.
     Idempotent — second call within the same turn is a no-op.
     """
     global _pending_turn_trace_id
@@ -253,52 +235,6 @@ def buffer_llm_metrics(
         _pending_llm_metrics["ttft_ms"] = round(ttft_ms)
 
 
-def buffer_topic_card(
-    *,
-    content_id: str | None,
-    attrs_count: int,
-    composed_message: str | None = None,
-) -> None:
-    """Buffer Topic Card injection fields for the next assistant turn.
-
-    `attrs_count == 0` is a valid signal — it means a Topic Card lookup ran
-    but the card was empty (no content_id or no extracted attrs yet).
-
-    `composed_message` mirrors the system message appended to the agent's
-    ChatContext into `session_turn_NNN.input` so the per-turn trace view
-    is a faithful summary of what shaped the response.
-    """
-    global _pending_topic_meta, _pending_topic_card_message
-    _pending_topic_meta = {
-        "topic_content_id": content_id,
-        "topic_attrs_count": attrs_count,
-    }
-    _pending_topic_card_message = composed_message or None
-
-
-def buffer_profile_card(
-    *,
-    attrs_count: int,
-    source: str,
-    composed_message: str | None = None,
-) -> None:
-    """Buffer Profile Card injection fields for the next assistant turn.
-
-    `source` is either `"card"` (canonical `profile_attrs`) or `"none"`
-    (no card available). Tracking this in Langfuse metadata lets the
-    operator confirm at-a-glance whether the turn saw a Profile Card.
-
-    `composed_message` mirrors the system message into the per-turn
-    trace's chat-array input.
-    """
-    global _pending_profile_meta, _pending_profile_card_message
-    _pending_profile_meta = {
-        "profile_attrs_count": attrs_count,
-        "profile_source": source,
-    }
-    _pending_profile_card_message = composed_message or None
-
-
 def _build_turn_payload(
     *,
     extra_metadata: dict | None = None,
@@ -306,10 +242,8 @@ def _build_turn_payload(
 ) -> tuple[object, dict | None]:
     """Snapshot the currently-buffered per-turn state into (input_val, metadata).
 
-    Reads (does NOT clear) the seven `_pending_*` buffers populated during
-    the inject phase and by `metrics_collected` events. Callers clear the
-    buffers themselves — tool_call user-flush keeps topic/profile alive
-    for the next assistant emit, assistant + flush_pending clear all.
+    Reads (does NOT clear) the `_pending_*` buffers populated by
+    `metrics_collected` events. Callers clear the buffers themselves.
 
     `extra_metadata` is merged FIRST so buffered fields take precedence on
     key collision (matches the pre-refactor assistant-branch ordering:
@@ -320,35 +254,12 @@ def _build_turn_payload(
         metadata.update(_pending_stt_metrics)
     if _pending_llm_metrics:
         metadata.update(_pending_llm_metrics)
-    if _pending_topic_meta:
-        metadata.update(_pending_topic_meta)
-    if _pending_profile_meta:
-        metadata.update(_pending_profile_meta)
     if interrupted:
         metadata["interrupted"] = True
     if _pending_transcript_confidence is not None:
         metadata["transcript_confidence"] = round(_pending_transcript_confidence, 3)
 
-    injected_system_messages: list[str] = [
-        msg
-        for msg in (
-            _pending_topic_card_message,
-            _pending_profile_card_message,
-        )
-        if msg
-    ]
-    input_val: object
-    if injected_system_messages:
-        chat_array: list[dict] = [
-            {"role": "system", "content": msg} for msg in injected_system_messages
-        ]
-        if _pending_user_message is not None:
-            chat_array.append({"role": "user", "content": _pending_user_message})
-        input_val = chat_array
-    else:
-        input_val = _pending_user_message
-
-    return input_val, metadata or None
+    return _pending_user_message, metadata or None
 
 
 def emit_turn_trace(
@@ -394,10 +305,9 @@ def emit_turn_trace(
             _pending_user_message = content
             # First user message of this turn — pre-allocate the trace_id
             # if `begin_user_turn` hasn't already (in-callback entry paths
-            # call it first to ensure per-turn sub-agents fired during
-            # the inject phase share this id). Reusing an existing id is
-            # critical: overwriting would orphan observations posted by
-            # the inject phase to the pre-allocated id.
+            # call it first so sub-agents fired from those callbacks share
+            # this id). Reusing an existing id is critical: overwriting
+            # would orphan observations already posted to it.
             if _pending_turn_trace_id is None:
                 import uuid as _uuid
 
@@ -419,10 +329,7 @@ def emit_turn_trace(
 
     if role == "tool_call" and tool_name:
         # If there's a pending user message, emit it as a turn first
-        # so the tool call attaches to the correct turn. Topic / Profile
-        # buffers are intentionally preserved so the assistant emit that
-        # follows the tool body still carries them — operator's primary
-        # diagnostic view is the assistant turn.
+        # so the tool call attaches to the correct turn.
         if _pending_user_message:
             _turn_counter += 1
             input_val, metadata = _build_turn_payload()
@@ -439,8 +346,6 @@ def emit_turn_trace(
         return
 
     if role == "assistant":
-        global _pending_topic_meta, _pending_profile_meta
-        global _pending_topic_card_message, _pending_profile_card_message
         _turn_counter += 1
         seed = _format_metrics(metrics) if metrics else None
         if agent:
@@ -459,10 +364,6 @@ def emit_turn_trace(
         _pending_transcript_confidence = None
         _pending_stt_metrics = None
         _pending_llm_metrics = None
-        _pending_topic_meta = None
-        _pending_profile_meta = None
-        _pending_topic_card_message = None
-        _pending_profile_card_message = None
 
 
 def add_llm_call_observation(
@@ -550,16 +451,13 @@ def flush_pending() -> None:
 
     Call from the shutdown callback to avoid losing the last user message
     if the assistant never responded (e.g. disconnect). Attaches any
-    buffered metadata (Topic Card, Profile Card, transcript confidence,
-    LLM metrics) so the orphaned turn trace shows what the inject phase
-    prepared. Clears every per-turn buffer so module-level state cannot
+    buffered metadata (transcript confidence, STT and LLM metrics) to the
+    orphaned turn trace. Clears every per-turn buffer so module-level state cannot
     leak into a subsequent session that reuses this worker.
     """
     global _turn_counter, _pending_user_message
     global _pending_transcript_confidence, _pending_stt_metrics
     global _pending_llm_metrics
-    global _pending_topic_meta, _pending_profile_meta
-    global _pending_topic_card_message, _pending_profile_card_message
     if not _langfuse_client or not _session_id:
         return
     if not _pending_user_message:
@@ -572,10 +470,6 @@ def flush_pending() -> None:
     _pending_transcript_confidence = None
     _pending_stt_metrics = None
     _pending_llm_metrics = None
-    _pending_topic_meta = None
-    _pending_profile_meta = None
-    _pending_topic_card_message = None
-    _pending_profile_card_message = None
 
 
 def _to_ms(metrics: dict, keys: tuple[str, ...]) -> dict:
@@ -736,8 +630,8 @@ def _add_observation_to_last_turn(
     `emit_turn_trace(role="user")` before any assistant/tool_call emit
     advances `_last_turn_trace_id`), then falls back to
     `_last_turn_trace_id`. This is critical for sub-agent calls fired
-    from inside `on_user_turn_completed` / `_safe_text_input_cb` during
-    the inject phase: they run BEFORE the assistant emit, so reading
+    from inside `on_user_turn_completed` / `_safe_text_input_cb`: they
+    run BEFORE the assistant emit, so reading
     `_last_turn_trace_id` directly returns the PREVIOUS turn.
 
     """
@@ -745,8 +639,8 @@ def _add_observation_to_last_turn(
     if not target_trace_id or not _langfuse_client:
         return
     try:
-        # Opens the turn root if this child got here first (the inject-phase
-        # ordering), so there is always something to nest under.
+        # Opens the turn root if this child got here first (a turn-entry
+        # callback), so there is always something to nest under.
         root = _turn_root(target_trace_id, _next_turn_name())
         if root is None:
             return

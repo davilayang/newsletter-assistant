@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from core.config import settings
 from core.prompts.assembly import PriorSummary, build_session_prefix
 from core.prompts.composers import ResponsePolicy
 from knowledge import session_store
@@ -411,10 +410,6 @@ class SessionReplay:
         before the cutoff. Each tool call gets its own assistant item and its own
         `say()` filler moves after it. Coach events are skipped.
         """
-        if settings.inject_topic_card or settings.inject_profile_card:
-            raise NotImplementedError(
-                "per-turn cards not supported; unset INJECT_*_CARD"
-            )
         started = datetime.fromisoformat(self.metadata().started_at)
         messages: list[dict] = [{"role": "system", "content": prompt_body}]
         messages.extend(build_session_prefix([], started))
