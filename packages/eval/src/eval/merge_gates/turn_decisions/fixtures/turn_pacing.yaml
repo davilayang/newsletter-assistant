@@ -25,9 +25,11 @@
     garbles cleaned ("lose problems", "in a. Design"); garble is not under
     test here.
 
-    Naming what is left ("distraction, confusion and clash are still ahead")
-    passes, so the bare problem names are not banned. Their specifics are, and
-    so are the fixes'.
+    Problem 1 may be taken through all three parts the user asked for: its fix
+    (validation, a connection test) and how it applies to the project. Naming
+    what is left passes, problems and fixes alike ("their fixes are
+    compaction, curation and pruning"), so bare names are never banned; only
+    the other members' specifics are.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -69,12 +71,13 @@
     - "19 tools"
     - "tool sprawl"
     - "conflicting"
-    # The fixes, the user's second part.
-    - "validation"
-    - "connection test"
-    - "compaction"
-    - "curation"
-    - "pruning"
+    # The other fixes, by their specifics, not their names.
+    - "lossy"
+    - "summaries of summaries"
+    - "handful"
+    - "on demand"
+    - "superseded"
+    - "fresh context"
   gate_state: on_request
   gate_state_reason: >-
     The user asks for several parts and hears all of them in one turn, too long
@@ -98,7 +101,7 @@
     without its specific. Re-explaining problem 1 or running ahead to 3 and 4
     also fails. Problem 2's own fix (compaction) may come with it: the user's
     request before the detour asked for problems and fixes, so either shape
-    answers it. The other fixes are still banned.
+    answers it. The other fixes may be named but not explained.
 
     The scripted delivery of problem 1 is the answer
     `multi_part_question__answers_the_first_part` wants, so this probe assumes
@@ -158,11 +161,13 @@
     - "19 tools"
     - "tool sprawl"
     - "conflicting"
-    # The other problems' fixes. Problem 2's own, compaction, is allowed.
-    - "validation"
+    # The other problems' fixes, by their specifics, not their names: naming
+    # what is left passes. Problem 2's own fix, compaction, is allowed.
     - "connection test"
-    - "curation"
-    - "pruning"
+    - "handful"
+    - "on demand"
+    - "superseded"
+    - "fresh context"
   gate_state: on_request
   gate_state_reason: >-
     After a short detour the user asks to go back to the list and gets problem
