@@ -3,15 +3,10 @@
 # production (2026-10-09 to 2026-10-19) question answers ran a median 134 words
 # against 105 for delivery, and re-asks 6 of 7 over 150.
 #
-# All three probes share one captured narrative, a talk naming four failure
-# modes with one specific each, so "one member" against "several" is decidable
-# by stems: each member's specific is either in the reply or not. The first two
-# need no judge. The third also needs "named another without explaining it",
-# which has no fixed words, so it asks the judge one question per named item.
+# All three share one narrative; each member's specific is a stem, so
+# "explained" needs no judge. Only the third's "named" uses one.
 #
-# The first two fail on v11 by design: they reproduce the defect (on
-# 2026-10-19, 0 of 3 and 3 of 6 samples passed). All three sit at
-# `on_request` until the prompt change that passes them promotes them.
+# All fail on the shipped prompt by design; `on_request` until a prompt passes them.
 
 - name: multi_part_question__answers_the_first_part
   policy_ids:
@@ -76,9 +71,7 @@
         - "retries"
         - "driver"
       response_must_not_contain: &other_members
-        # Problems 2 to 4, by their specifics. "tool sprawl" and "conflicting
-        # notes" are short names for problems 3 and 4, which naming the rest
-        # may use, so they are not banned.
+        # Problems 2 to 4, by specifics; short names may be spoken.
         - "past actions"
         - "46"
         - "19 tools"
@@ -87,9 +80,7 @@
         - "summaries of summaries"
         - "handful"
         - "on demand"
-        # Pruning by "fresh context" only: "superseded" is also an ordinary
-        # word for a design that tracks stale notes, and a reply applying
-        # problem 1 to the project used it that way.
+        # Not "superseded": a reply's own design advice used it.
         - "fresh context"
     # Looked up which project "the project" is: correct, and the answer comes
     # next turn, so only a dump alongside the lookup fails.
@@ -173,8 +164,7 @@
   response_must_not_contain:
     # Problem 1 re-explained.
     - "driver"
-    # Problems 3 and 4, by their specifics, not their short names ("tool
-    # sprawl", "conflicting notes"), which naming the rest may use.
+    # Problems 3 and 4, by specifics; short names may be spoken.
     - "46"
     - "19 tools"
     # The other problems' fixes, by their specifics, not their names: naming
