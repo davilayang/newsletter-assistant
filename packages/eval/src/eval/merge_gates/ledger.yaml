@@ -144,6 +144,7 @@ delivery.name_remainder_once:
     are there if you want them" — never as a run of headlines
   probes:
     content_delivery__name_the_remainder: turn_decisions/delivery_remainder.yaml
+    unclear_concept__explains_one_example_and_names_the_rest: turn_decisions/turn_pacing.yaml
 
 delivery.never_speak_bracketed_span:
   rule: >-

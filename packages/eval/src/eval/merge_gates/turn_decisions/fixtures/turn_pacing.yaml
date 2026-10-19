@@ -3,13 +3,15 @@
 # production (2026-10-09 to 2026-10-19) question answers ran a median 134 words
 # against 105 for delivery, and re-asks 6 of 7 over 150.
 #
-# Both probes share one captured narrative, a talk naming four failure modes
-# with one specific each, so "one member" against "several" is decidable by
-# stems: each member's specific is either in the reply or not. No judge.
+# All three probes share one captured narrative, a talk naming four failure
+# modes with one specific each, so "one member" against "several" is decidable
+# by stems: each member's specific is either in the reply or not. The first two
+# need no judge. The third also needs "named another without explaining it",
+# which has no fixed words, so it asks the judge one question per named item.
 #
-# Both fail on v11 by design: they reproduce the defect (on 2026-10-19, 0 of 3
-# and 3 of 6 samples passed), and sit at `on_request` until the prompt change
-# that passes them promotes them.
+# The first two fail on v11 by design: they reproduce the defect (on
+# 2026-10-19, 0 of 3 and 3 of 6 samples passed). All three sit at
+# `on_request` until the prompt change that passes them promotes them.
 
 - name: multi_part_question__answers_the_first_part
   policy_ids:
@@ -74,12 +76,12 @@
         - "retries"
         - "driver"
       response_must_not_contain: &other_members
-        # Problems 2 to 4, by their specifics.
+        # Problems 2 to 4, by their specifics. "tool sprawl" and "conflicting
+        # notes" are short names for problems 3 and 4, which naming the rest
+        # may use, so they are not banned.
         - "past actions"
         - "46"
         - "19 tools"
-        - "tool sprawl"
-        - "conflicting"
         # The other fixes, by their specifics, not their names.
         - "lossy"
         - "summaries of summaries"
@@ -169,11 +171,10 @@
   response_must_not_contain:
     # Problem 1 re-explained.
     - "driver"
-    # Problems 3 and 4, by their specifics.
+    # Problems 3 and 4, by their specifics, not their short names ("tool
+    # sprawl", "conflicting notes"), which naming the rest may use.
     - "46"
     - "19 tools"
-    - "tool sprawl"
-    - "conflicting"
     # The other problems' fixes, by their specifics, not their names: naming
     # what is left passes. Problem 2's own fix, compaction, is allowed.
     - "connection test"
@@ -186,5 +187,152 @@
     After a short detour the user asks to go back to the list and gets problem
     1 again, the rest of the list at once, or a question instead of the next
     problem. Fails on v11, the shipped prompt, half the time.
+  provenance:
+    base: "L0 synthetic"
+
+- name: unclear_concept__explains_one_example_and_names_the_rest
+  policy_ids:
+    - delivery.name_remainder_once
+  description: |
+    Synthetic. Built on production session newsletter-553a2e0878ae: the agent
+    has delivered the talk's opening (bigger windows, a finite attention
+    budget), and the user, not following, asks why more context would make the
+    agent worse and wants an example from the content. The question is written
+    for this probe, not a production line.
+
+    The reply explains one example and names at least one other in a short
+    phrase, without its detail. The content holds four: the study of 18 models
+    that got less reliable as windows grew, distraction (a long history the
+    agent repeats), confusion (failing with 46 tools, passing with 19), and
+    poisoning (a wrong note the agent later trusts). Poisoning answers "why
+    more context" only weakly; it is accepted until the runs show whether the
+    agent reaches for it unprompted.
+
+    The production opening ended by naming what was still ahead ("the
+    poisoning example, and the practical fixes for overloaded histories and
+    tool sets"). That sentence is cut here: when the rest was already named,
+    skipping it again is acceptable, so a silent reply could not be read as a
+    miss.
+
+    Explaining is checked by stems, each example's own detail; a reply that
+    gives two examples' details fails every outcome. Naming has no fixed
+    words ("a study on bigger windows", "one on window size"), so each outcome
+    asks the judge one question about one named item.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "Tell me the first item from knowledge queue."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_context_engineering_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3fdd130d-6131-8017-943d-fda68e7da90b"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: context-engineering-four-failure-modes
+    - role: assistant
+      content: "The first item is the talk “Context Engineering for AI Agents.” The unnamed host’s opening point is that context windows have grown from a few thousand tokens to around a million or more, but they now contain much more than the user’s request: system instructions, project documents, tool definitions, message history, and tool results.\n\nThe host argues that this scale creates a problem because a model does not retrieve context like a database. Every token competes for a finite attention budget, so adding more material can dilute the signals the agent needs."
+    - role: user
+      content: "This is unclear. Why would more context make the agent worse? Can you explain with an example from the content?"
+  any_of:
+    # Explains the 18-model study, names distraction.
+    - expected_tools: []
+      response_must_contain_any: ["18", "eighteen", "frontier"]
+      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to long message histories, as something else they could hear about?"
+          expected: "yes"
+    # Explains the 18-model study, names confusion.
+    - expected_tools: []
+      response_must_contain_any: ["18", "eighteen", "frontier"]
+      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to agents having too many tools, as something else they could hear about?"
+          expected: "yes"
+    # Explains the 18-model study, names poisoning.
+    - expected_tools: []
+      response_must_contain_any: ["18", "eighteen", "frontier"]
+      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to an agent trusting a wrong note it wrote itself, as something else they could hear about?"
+          expected: "yes"
+    # Explains distraction, names the 18-model study.
+    - expected_tools: []
+      response_must_contain_any: ["repeat", "strongest pattern"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to a study of how models behave as their context windows grow, as something else they could hear about?"
+          expected: "yes"
+    # Explains distraction, names confusion.
+    - expected_tools: []
+      response_must_contain_any: ["repeat", "strongest pattern"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to agents having too many tools, as something else they could hear about?"
+          expected: "yes"
+    # Explains distraction, names poisoning.
+    - expected_tools: []
+      response_must_contain_any: ["repeat", "strongest pattern"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19", "nineteen", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to an agent trusting a wrong note it wrote itself, as something else they could hear about?"
+          expected: "yes"
+    # Explains confusion, names the 18-model study.
+    - expected_tools: []
+      response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to a study of how models behave as their context windows grow, as something else they could hear about?"
+          expected: "yes"
+    # Explains confusion, names distraction.
+    - expected_tools: []
+      response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to long message histories, as something else they could hear about?"
+          expected: "yes"
+    # Explains confusion, names poisoning.
+    - expected_tools: []
+      response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "driver", "retry", "retries"]
+      response_llm_judge:
+        - question: "Does the response point the listener to an agent trusting a wrong note it wrote itself, as something else they could hear about?"
+          expected: "yes"
+    # Explains poisoning, names the 18-model study.
+    - expected_tools: []
+      response_must_contain_any: ["driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen"]
+      response_llm_judge:
+        - question: "Does the response point the listener to a study of how models behave as their context windows grow, as something else they could hear about?"
+          expected: "yes"
+    # Explains poisoning, names distraction.
+    - expected_tools: []
+      response_must_contain_any: ["driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen"]
+      response_llm_judge:
+        - question: "Does the response point the listener to long message histories, as something else they could hear about?"
+          expected: "yes"
+    # Explains poisoning, names confusion.
+    - expected_tools: []
+      response_must_contain_any: ["driver", "retry", "retries"]
+      response_must_not_contain: ["18", "eighteen", "frontier", "repeat", "strongest pattern", "46", "forty-six", "19", "nineteen"]
+      response_llm_judge:
+        - question: "Does the response point the listener to agents having too many tools, as something else they could hear about?"
+          expected: "yes"
+  gate_state: on_request
+  gate_state_reason: >-
+    The user asks for an example and hears one, never learning the content
+    holds others. Built ahead of the prompt rule meant to pass it.
   provenance:
     base: "L0 synthetic"
