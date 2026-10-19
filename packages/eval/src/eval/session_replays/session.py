@@ -406,23 +406,14 @@ class SessionReplay:
         ]
 
     def production_messages(self, prompt_body: str, *, before_seq: int) -> list[dict]:
-        """What production's main-agent ChatContext held just before the event
-        at `before_seq` was generated, in the shape `build_chat_ctx` accepts.
-
-        Mirrors `agent.memory.build_chat_context` (system prompt, then a
-        timestamp-only prefix pinned at the session's start) followed by every
-        main-agent event before the cutoff. Each tool call gets an assistant
-        item of its own, as production's context holds it: the text spoken just
-        before a call is usually a tool's `session.say()` filler, not part of
-        the call's generation; a call's own filler moves after it. A parallel batch shares `group_id`, so its
-        calls stay on one assistant item with all outputs after. Coach events are skipped: the coach task runs its own
-        context. The event log keeps no interruption flag, so an interrupted
-        reply appears as the truncated text the context kept.
+        """Production's main-agent context just before event `before_seq`, as
+        `build_chat_ctx` input: system prompt, timestamp prefix, then every event
+        before the cutoff. Each tool call gets its own assistant item and its own
+        `say()` filler moves after it. Coach events are skipped.
         """
         if settings.inject_topic_card or settings.inject_profile_card:
             raise NotImplementedError(
-                "production_messages does not place per-turn cards; "
-                "unset INJECT_TOPIC_CARD / INJECT_PROFILE_CARD"
+                "per-turn cards not supported; unset INJECT_*_CARD"
             )
         started = datetime.fromisoformat(self.metadata().started_at)
         messages: list[dict] = [{"role": "system", "content": prompt_body}]
@@ -456,8 +447,7 @@ class SessionReplay:
             if r["type"] == "tool_call":
                 if not r["provider_call_id"]:
                     raise ValueError(
-                        f"tool_call at seq {r['seq']} has no provider_call_id; "
-                        "its output cannot be paired"
+                        f"tool_call seq {r['seq']} has no provider_call_id"
                     )
                 call = {
                     "id": r["provider_call_id"],
@@ -591,10 +581,7 @@ class SessionReplay:
 import json as _json
 import re as _re
 
-# What each tool says through `session.say()` while it runs
-# (services/agent/src/agent/tools/). `events` logs that line before the call,
-# which is only recorded once the tool finishes; production's context holds the
-# call first. Pinned against the tool source by test_replay_production_messages.
+# Each tool's `session.say()` filler; `events` logs it before the call. Pinned by a test.
 _TOOL_FILLERS: dict[str, tuple[str, ...]] = {
     "fetch_subscription": ("Fetching from ",),
     "fetch_subscription_item": ("Fetching the content now.",),

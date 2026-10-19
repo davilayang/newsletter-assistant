@@ -1,8 +1,4 @@
-# tests/eval/test_replay_production_messages.py
-#
-# Pins SessionReplay.production_messages(): the message list production's
-# main-agent ChatContext held when a recorded user turn reached the LLM,
-# just before a recorded assistant event was generated, in the fixture shape `eval._shared.prod_chat_ctx.build_chat_ctx` accepts.
+# SessionReplay.production_messages: production's main-agent context before a recorded event.
 
 from pathlib import Path
 
@@ -55,8 +51,7 @@ def test_history_carries_the_tool_call_and_its_result(dbs) -> None:
     assert messages[1]["content"].startswith("Current date and time:")
     assert messages[2:] == [
         {"role": "user", "content": "tell me the first item"},
-        # A tool's own `session.say()` filler lands as a separate message;
-        # production's context keeps the call on an assistant item of its own.
+        # Filler from the previous tool stays a separate message.
         {"role": "assistant", "content": "Fetching now."},
         {
             "role": "assistant",
@@ -152,9 +147,7 @@ def test_coach_events_are_left_out(dbs) -> None:
 
 
 def test_a_tools_own_filler_follows_its_call(dbs) -> None:
-    # The tool speaks its filler while it runs, but `events` records the call
-    # only when it finishes, so the filler is logged first. Production's
-    # context inserted the call when the model generated it.
+    # `events` logs the filler before the call; production's context has the call first.
     sessions_db, corpus_db = dbs
     create_session("s4", db_path=sessions_db)
     record_message("s4", "user", "what else?", db_path=sessions_db)
@@ -188,7 +181,7 @@ def test_a_tools_own_filler_follows_its_call(dbs) -> None:
 
 
 def test_filler_table_matches_what_the_tools_say() -> None:
-    # Coaching's handoff line is excluded: coach events are skipped anyway.
+    # Coaching excluded: coach events are skipped.
     import re
 
     from eval.session_replays.session import _TOOL_FILLERS
