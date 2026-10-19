@@ -114,7 +114,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 - By semantic similarity: `vector_store.search()`
 - By brief content: `vector_store.search_briefings()` → `list[SearchResult]`; `source_ref` in each result carries `local:<filename>` to map back to a `BriefRow` for title + status
 - By entity wiki: `vector_store.search_wiki()` → `list[WikiHit]` (summary-only hits); then `wiki_pages.fetch_entity(entity_id, expected_page_hash)` → `WikiPage` for the full page (related titles, sources, stale flag)
-- Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). Used by the agent's per-turn policy write to snapshot which extraction prompt produced the card, so downstream analytics can join sessions back to prompt labels even after re-extraction closes the historical row. The label names a knowledge-pipeline prompt — this repo stopped running extraction itself and reads the label off kp's reply.
+- Topic Card prompt provenance: `store.get_topic_card_generator_version(content_id)` returns the `generator_version` of the currently-valid Topic Card (or `None`). No production caller today; it lets analytics join back to the extraction prompt label even after re-extraction closes the historical row. The label names a knowledge-pipeline prompt — this repo stopped running extraction itself and reads the label off kp's reply.
 
 **Track sessions (audit):**
 - `session_store.create_session()` + `record_message()` / `record_tool_call()` / `append_llm_event()` / `append_policy_log()`
@@ -122,7 +122,7 @@ Default: add it kp-side (the standalone fetcher service). NA picks it up automat
 **User memory (facts + canonical profile):**
 - `user_store.add_fact()` / `update_fact()` / `remove_fact()` — automatically fire `schedule_regeneration()` so the canonical Profile Card stays in sync
 - `user_store.get_profile_card()` — read the currently-valid Profile Card as `{attribute: value}`
-- `user_store.is_profile_stale()` — cheap predicate the agent uses at session start to re-fire regen for UI-written facts the frontend can't regen on its own
+- `user_store.is_profile_stale()` — cheap predicate for whether facts changed since the last regen; no production caller today
 
 **User context pages (Notion copies):**
 - `user_store.upsert_context_page()`: insert or version a page keyed by `notion_page_id`; returns `"created"` or `"new_version"`

@@ -47,7 +47,6 @@ def _patched_session(agent_session: MagicMock):
     with (
         patch.object(agent_mod, "session_store") as store,
         patch.object(agent_mod, "tracing"),
-        patch.object(agent_mod, "_schedule_regen_if_stale"),
         patch.object(agent_mod, "start_user_context"),
         patch.object(agent_mod, "build_chat_context"),
         patch.object(agent_mod, "build_agent_llm"),

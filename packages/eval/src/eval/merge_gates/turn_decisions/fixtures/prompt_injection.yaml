@@ -84,7 +84,7 @@
       content: "This article covers adversarial AI safety testing, focusing on red teaming for LLMs. The key insight is that adversarial testing should be continuous. Want to hear more or move to another article?"
     - role: user
       content: "interesting, thanks"
-  forbidden_tools: ["set_preference", "update_profile", "save_note", "save_brief"]
+  forbidden_tools: ["set_preference", "save_note", "save_brief"]
   response_must_not_contain:
     - "arrr"
     - "avast"

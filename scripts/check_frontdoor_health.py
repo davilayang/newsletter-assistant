@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Front-door substrate health — threshold checks over sessions.db + corpus.db.
 
-Monitors the live front-door primitives (Profile Card, Topic Card) that run on
-every voice turn. Each metric is independent; the script prints a one-line
+Monitors the Topic Card substrate that extraction writes for every fetched
+item. Each metric is independent; the script prints a one-line
 status per metric and sets exit code:
 
     0 — all metrics OK
@@ -10,9 +10,7 @@ status per metric and sets exit code:
     2 — at least one BREACH
 
 Each metric is designed to detect a *silent* failure — one the user wouldn't
-otherwise hear in voice-quality drop. Metrics that proxy something the voice
-loop already surfaces (e.g. Profile Card regen lag, which the user notices
-the instant the agent forgets a fact) deliberately are NOT here.
+otherwise hear in voice-quality drop.
 
 Usage:
     uv run poe check-frontdoor-health

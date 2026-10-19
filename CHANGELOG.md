@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.60.0] — 2026-10-19
+
 ### Added
 
 - **Two turn-pacing probes, which reproduce answers that give the whole list when one part was asked for.**
@@ -22,14 +26,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   - The probes banned the names of the unexplained fixes ("compaction, curation and pruning"), so an allowed remainder statement failed. They now ban only the fixes' specifics, such as `lossy`, `on demand` and `superseded`.
   - `multi_part_question__answers_the_first_part` now accepts problem 1 with its own fix and project mapping. A one-sample `main_agent` v12-draft run gave exactly that (178 words, against 377 to 422 on v11) and failed only on the old bans.
   - Rechecked offline: the captured v11 dumps still fail, and the v12 answer passes. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/turn_pacing.yaml`)
-
-### Fixed
-
-- **`/help` no longer promises things the agent does not do.** It said "By default I tie content to your role and projects", which has been untrue since the Profile Card was turned off; it now says naming a project lets the agent tie content to it (`get_user_context`). It also sent briefs to a "research-panel session", retired in favour of an external coding-agent session. (`config/help.yaml`)
+- **`/help` no longer claims the agent ties content to your role and projects, points briefs at the retired research panel, or offers "remember I'm working on X".** (`config/help.yaml`)
 
 ### Removed
 
-- **Per-turn Topic Card and Profile Card injection into the main agent.** Both `INJECT_TOPIC_CARD` and `INJECT_PROFILE_CARD` had been off in production, so every turn ran the injection path and appended nothing; the production log read `inject_per_turn: topic_attrs=0 profile_attrs=0` on 2026-10-19. Deleted: `inject_per_turn` and `InjectResult` (`services/agent/src/agent/memory/context.py`), `NewsletterAssistant.inject_context_for_turn` and its unused `_turn_index` counter, the text path's chat-context copy and `update_chat_ctx` commit that existed only to carry the cards, both `Settings` flags, the `buffer_topic_card` / `buffer_profile_card` tracing buffers, and the replay guard that rejected the flags. Langfuse turn traces no longer carry `topic_content_id`, `topic_attrs_count`, `profile_attrs_count` or `profile_source`. The main agent's context is unchanged. The coach still reads both cards directly, and the eval-side card arguments in `core.prompts.assembly` stay as experimental inputs. 16 tests that exercised only the removed code went with it; `test_no_instruction_about_a_card_that_is_never_injected` now runs unconditionally.
+- **Per-turn Topic Card and Profile Card injection, with the `INJECT_TOPIC_CARD` / `INJECT_PROFILE_CARD` flags.** Both were off in production, so the main agent's context is unchanged; Langfuse turn traces lose their `topic_*` / `profile_*` fields. (`services/agent/src/agent/memory/context.py`)
+- **The drawer's Profile section, the unregistered `update_profile` tool and the session-start Profile Card regeneration.** The main agent never read the profile, so editing it implied an effect that did not exist. Its tables, `user_store` and `profile_processor` stay; the coach still reads the frozen card (#615). (`services/frontend/src/frontend/page.py`)
 
 ---
 

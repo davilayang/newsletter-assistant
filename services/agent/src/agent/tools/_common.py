@@ -36,9 +36,8 @@ _SCHEMA_NAMES: dict[str, str | None] = {
 
 
 # Per-session "active content_id" — the most recently extracted content.
-# Read by `save_note`, `save_brief` and the coach to know which piece is
-# open. Module-level dict keyed by session_id. Nothing in production calls
-# `clear_active_content_id`, so entries live as long as the worker.
+# Read by `save_note`, `save_brief` and the coach. Never cleared in
+# production: nothing calls `clear_active_content_id`.
 _ACTIVE_CONTENT_ID_BY_SESSION: dict[str, str] = {}
 
 

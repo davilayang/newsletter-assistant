@@ -13,13 +13,11 @@ Available Tools:
   - save_note                 — append a note about an article to today's notes file
   - save_brief                — save an unresolved question as an exit-ramp brief
   - recall                    — search indexed articles and past conversations
-  - update_profile            — add/update/remove user profile facts
 """
 
 from .coaching import start_apply_coaching
 from .content import ask_about_content, fetch_user_content, resume_last_piece
 from .knowledge import recall, save_brief, save_note
-from .profile import update_profile
 from .subscriptions import (
     fetch_subscription,
     fetch_subscription_item,
@@ -38,6 +36,5 @@ __all__ = [
     "save_note",
     "save_brief",
     "recall",
-    "update_profile",
     "start_apply_coaching",
 ]

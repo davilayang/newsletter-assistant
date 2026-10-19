@@ -265,7 +265,7 @@ services/
     memory/               # context, summarize
     subscriptions/        # from_email, from_rss, from_youtube, registry — per-source fetchers
     articulation.py       # Apply-coaching AgentTask — multi-turn articulation loop; coach gets cards + thread tail, never raw content; hands back {user_articulation, target, status}
-    tools/                # @function_tool registrations (content, subscriptions, knowledge, profile, coaching, user_context, _common)
+    tools/                # @function_tool registrations (content, subscriptions, knowledge, coaching, user_context, _common)
     evaluators/run.py     # Post-session evaluator orchestrator + Langfuse posting
 
   frontend/src/frontend/  # NiceGUI web UI (served on port 8080)

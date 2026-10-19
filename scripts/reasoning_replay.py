@@ -94,11 +94,10 @@ def tool_schemas() -> list[dict]:
         save_brief,
         save_note,
         start_apply_coaching,
-        update_profile,
     )
     tools = [ask_about_content, fetch_subscription, fetch_subscription_item,
              fetch_user_content, list_subscription_sources, recall, save_brief,
-             save_note, start_apply_coaching, update_profile]
+             save_note, start_apply_coaching]
     return [
         {"type": "function", "name": s["function"]["name"],
          "description": s["function"]["description"],

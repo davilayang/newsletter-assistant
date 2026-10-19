@@ -17,7 +17,7 @@ from typing import Any
 
 from core import briefs as _briefs
 from core import notes as _notes
-from knowledge import session_store, store, user_store, vector_store, wiki_pages
+from knowledge import session_store, store, vector_store, wiki_pages
 from nicegui import run
 
 log = logging.getLogger(__name__)
@@ -124,33 +124,6 @@ async def delete_session(session_id: str) -> None:
     delete_content). A stale hit may linger until the next producer re-ingest.
     """
     await run.io_bound(session_store.delete_session, session_id)
-
-
-# ── Facts / Profile (sessions.db) ───────────────────────────────────────────
-
-
-async def list_facts(relations: list[str] | None = None) -> list[user_store.FactRow]:
-    """Return facts (currently-valid only) optionally filtered by relation list."""
-    return await _io(user_store.list_facts, relations=relations)
-
-
-async def add_fact(relation: str, text: str) -> int:
-    """Add a fact. Returns new (or existing-idempotent) fact id.
-
-    `text` is the triplet's `object` field at the storage layer. Renamed
-    here to avoid shadowing Python's `object` builtin in the facade.
-    """
-    return await _io(user_store.add_fact, relation=relation, object=text)
-
-
-async def update_fact(fact_id: int, *, text: str) -> None:
-    """Update a fact's display text."""
-    await run.io_bound(user_store.update_fact, fact_id, object=text)
-
-
-async def remove_fact(fact_id: int) -> None:
-    """Hard-delete a fact."""
-    await run.io_bound(user_store.remove_fact, fact_id)
 
 
 # ── Briefs (data/briefs/*.md) ────────────────────────────────────────────────

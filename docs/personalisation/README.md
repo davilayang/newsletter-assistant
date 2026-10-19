@@ -17,7 +17,7 @@ This is the second of the two critical, iterating subsystems (the first is
 
 ## Where the design lives right now
 
-The substrate pieces that personalisation builds on already exist in code:
+The substrate pieces that personalisation builds on exist in code; the main agent receives neither card:
 
 - **Profile Card** — compact stable user memory (role, project, expertise,
   curiosity, preference).

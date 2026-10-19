@@ -38,9 +38,6 @@ help_message: |
   you want to re-read. If you just say "save this" without saying which,
   I will ask which one you mean.
 
-  Profile: "remember I'm working on X" adds, "remove that from my profile"
-  retires. Open the drawer to see and edit everything.
-
   Past content: "have we discussed this before" or "what notes do I have
   on X" searches your history.
 

@@ -133,7 +133,7 @@ T4  IF the LLM emitted a function_call:
     │    advanced via _emit_turn → falls back correctly there
     │
     │  For profile_processor (daemon-thread regen, fires from
-    │  user_store.add_fact via _schedule_profile_regen):
+    │  user_store.add_fact; nothing calls add_fact today):
     │  schedule_regeneration snapshots _pending_turn_trace_id at
     │  SCHEDULE time and forwards it as the trace_id param to
     │  core.llm.call.
@@ -200,7 +200,7 @@ The LiveKit framework adds the user message to the session's chat history at the
 
 ### `function_tools_executed` fires AFTER the tool body
 
-LiveKit's `function_tools_executed` event fires once tool bodies have returned. Any sub-agent invoked from inside a tool (`fetch_user_content → extract_content`, `update_profile → profile_processor` regen) runs BEFORE `emit_turn_trace(role="tool_call")` advances `_last_turn_trace_id` to the in-flight turn.
+LiveKit's `function_tools_executed` event fires once tool bodies have returned. Any sub-agent invoked from inside a tool (`fetch_user_content → extract_content`) runs BEFORE `emit_turn_trace(role="tool_call")` advances `_last_turn_trace_id` to the in-flight turn.
 
 **Implication:** in-loop sub-agents called from within a tool that emits NO filler assistant message before the tool would pin to the previous turn. The fallback in `_add_observation_to_last_turn` prefers `_pending_turn_trace_id` over `_last_turn_trace_id`, which handles this. For daemon-thread regens, the explicit snapshot via `schedule_regeneration → triggering_trace_id` propagation handles it.
 

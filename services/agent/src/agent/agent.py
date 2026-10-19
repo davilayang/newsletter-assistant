@@ -8,7 +8,6 @@ import sqlite3
 import uuid
 
 from datetime import UTC, datetime
-from pathlib import Path
 from textwrap import dedent
 from typing import AsyncIterable, override
 
@@ -20,7 +19,7 @@ preimport_langchain_without_transformers()
 
 from core.config import settings
 from core.prompts import get_prompt
-from knowledge import session_store, user_store
+from knowledge import session_store
 from livekit import agents
 from livekit.agents import (
     Agent,
@@ -85,8 +84,6 @@ _ALL_TOOLS = [
     recall,
     resume_last_piece,
     get_user_context,
-    # TODO: Unregistered for now, added when main prompt enables it
-    # update_profile,
     start_apply_coaching,
 ]
 
@@ -324,21 +321,6 @@ def prewarm(proc: JobProcess):
     tracing.init()
 
 
-def _schedule_regen_if_stale(db_path: Path | None = None) -> None:
-    """Fire Profile Card regen if facts have changed since the last regen.
-
-    The frontend container has no LLM stack, so the data-layer regen hook
-    in `user_store.add_fact` silently no-ops on UI writes. The agent
-    (which DOES have the LLM stack) picks up the slack at session start:
-    cheap staleness check, fire-and-forget schedule if stale.
-    """
-    if not user_store.is_profile_stale(db_path=db_path or user_store.DB_PATH):
-        return
-    from knowledge import profile_processor
-
-    profile_processor.schedule_regeneration(db_path)
-
-
 server = AgentServer(
     setup_fnc=prewarm,
     # default 10.0s; prod init measured 9.7s and the pool respawn-looped once
@@ -422,10 +404,6 @@ async def session(ctx: JobContext):
     # On rejoin, continue turn numbering from where the previous connection left off.
     tracing.set_session_id(session_id, initial_turn_count=len(existing_turns))
 
-    # Pick up any facts written from a no-LLM caller (frontend container).
-    # Fire-and-forget; the regen completes in 5–30s while session start
-    # continues; the coach reads the refreshed Profile Card.
-    _schedule_regen_if_stale()
     # Sync the user's Notion context pages in the background; the tool waits briefly for it.
     user_context_tool = start_user_context()
 
