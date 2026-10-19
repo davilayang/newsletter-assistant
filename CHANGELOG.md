@@ -22,7 +22,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
   - Three new rules close this:
     - `turn.answer_one_part`: one complete answer unit (idea, the steps that make it work, the detail needed), with other angles queued.
     - `turn.reask_one_angle`: after a missed or repeated question, or a request for an example, give one example or one new explanation.
-    - `delivery.one_member_at_a_time`: a set asked for one by one is explained one member per turn until the rest is asked for together.
+    - `delivery.one_member_at_a_time`: a set asked for one by one, or with several things wanted about each member, gets one member per turn, taken as far as asked, until the rest is asked for together.
+  - Three v11 sentences stated a whole-conversation goal as if each turn owed it:
+    - The opening ("every interaction should leave them ready to apply") now names the conversation as the unit.
+    - `delivery.lead_from_beats` no longer calls naming a set a delivery shape.
+  - Results on `multi_part_question__answers_the_first_part`: v11 0 of 3, the v12 draft before these edits 1 of 3, after them 5 of 5. `back_to_the_list_after_detour__explains_the_next_member` passed 3 of 3.
   - `delivery.complete_a_named_set` is deleted, since the sequencing rule now holds its exception. `delivery.name_remainder_once` still owns how the remainder is named.
   - Production still runs v11. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
 
