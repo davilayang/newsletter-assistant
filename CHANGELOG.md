@@ -13,6 +13,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+### Fixed
+
+- **The merge-gate judge no longer runs out of room before giving a verdict.** `_judge_anthropic` in `packages/eval/src/eval/_shared/judges.py` called the judge model with `max_tokens=8`, and the model sometimes spent all 8 on a thinking block, so a judge-backed probe went red with `JudgeDidNotAnswer` whatever the agent said. The budget is now 1024. `content_delivery__names_a_specific` had failed this way on both v11 and v12_draft; after the change all 3 of its cases passed. Closes #619.
+
 ## [0.60.1] — 2026-10-19
 
 ### Changed
