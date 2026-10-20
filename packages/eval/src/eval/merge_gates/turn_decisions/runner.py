@@ -22,6 +22,7 @@ import json
 import os
 
 from collections import Counter
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -31,7 +32,14 @@ from eval.merge_gates.turn_decisions.helpers import (
     resolve_probe_model_key,
     run_turn_decisions,
 )
-from eval.merge_gates.turn_decisions.loader import _OUTCOME_FIELDS, Probe, Turn
+from eval.merge_gates.turn_decisions.loader import (
+    _OUTCOME_FIELDS,
+    _STATE_SOURCE_ROLE,
+    ChoiceJudgeSpec,
+    JudgeSpec,
+    Probe,
+    Turn,
+)
 
 
 def assert_no_forbidden_tools(tool_calls: list, probe: Probe) -> None:
@@ -272,6 +280,55 @@ async def _judge_yes_no(
 
     verdict = await judge_yes_no("merge_gates", question, response_text, turns=turns)
     return "yes" if verdict else "no"
+
+
+@dataclass(frozen=True)
+class JevRequest:
+    """One Jev call: questions keyed by id, all judged against one `state`."""
+
+    state: dict[str, str]
+    questions: dict[str, dict]
+
+
+def _last_content(turns: list[Turn], role: str) -> str:
+    return next(t.content or "" for t in reversed(turns) if t.role == role)
+
+
+def _jev_question(spec: JudgeSpec | ChoiceJudgeSpec) -> dict:
+    """A judge question in Jev's request shape. `counts` / `does_not_count`
+    become Jev's `true` / `false`; a choice's options are its criteria."""
+    question: dict[str, Any] = {"type": spec.type, "instructions": spec.question}
+    if isinstance(spec, ChoiceJudgeSpec):
+        question["criteria"] = dict(spec.options)
+    elif spec.criteria:
+        question["criteria"] = {
+            "true": spec.criteria.counts.model_dump(exclude_defaults=True),
+            "false": spec.criteria.does_not_count.model_dump(exclude_defaults=True),
+        }
+    return question
+
+
+def jev_requests(
+    specs: list[JudgeSpec | ChoiceJudgeSpec], turns: list[Turn], reply: str
+) -> list[JevRequest]:
+    """Group the Jev-eligible questions by the state they need, one request per
+    group, so no question is shown a field another question asked for."""
+    groups: dict[tuple[str, ...], dict[str, dict]] = {}
+    for spec in specs:
+        if not spec.jev or spec.id is None:
+            continue
+        key = tuple(sorted(spec.state))
+        groups.setdefault(key, {})[spec.id] = _jev_question(spec)
+    return [
+        JevRequest(
+            state={
+                "reply": reply,
+                **{f: _last_content(turns, _STATE_SOURCE_ROLE[f]) for f in fields},
+            },
+            questions=questions,
+        )
+        for fields, questions in groups.items()
+    ]
 
 
 def _render_turns(turns: list[Turn]) -> str:
