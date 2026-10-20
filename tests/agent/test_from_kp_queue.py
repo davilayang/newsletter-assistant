@@ -784,7 +784,7 @@ async def test_fetch_subscription_item_kp_queue_extract_override_miss_falls_thro
             content_id="kp_queue::373d130d-6131-80c4-9223-f3c5434fd9dd",
         )
 
-    mock_extract.assert_called()  # own extraction ran
+    mock_extract.assert_called()  # live kp extraction ran
     assert result is not None
 
 
