@@ -397,6 +397,7 @@
         - question: >-
             Does the response ask the user to confirm which of their projects
             they meant, rather than going ahead as though it knew?
+          sees: [conversation]
           expected: "yes"
   provenance:
     base: "L1 prod:newsletter-5427aeace211:65"

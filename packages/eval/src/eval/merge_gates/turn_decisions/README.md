@@ -267,6 +267,7 @@ reserved for `session_scores` checks only.
   response_llm_judge:
     - question: "Does the response name a specific person?"
       expected: yes
+      sees: [conversation]                    # optional — also show the judge the scripted turns
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool
@@ -329,7 +330,13 @@ user turn.
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
    rubric evaluated by the judge declared for the `merge_gates` role in
-   `config/models.yaml`).
+   `config/models.yaml`). By default the judge sees the reply and the question
+   only. `sees: [conversation]` also shows it every scripted turn, tool results
+   and narratives included, for a question that cannot be decided without what
+   the agent was given: whether a read came back empty, or whether the previous
+   turn already named something. Leave it off in a prompt-injection probe, where
+   the conversation carries the payload;
+   `tests/eval/test_turn_decisions_judge_context.py` fails if one opts in.
 4. **Forbidden-tool assertions** — `forbidden_tools` (named tools must
    NOT have been called; unlike `expected_tools: []`, other tools may
    fire).

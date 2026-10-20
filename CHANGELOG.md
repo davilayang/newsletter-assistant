@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **A merge-gate judge question can now be shown the conversation, not only the reply.** `sees: [conversation]` on a `response_llm_judge` question adds every scripted turn to the judge's prompt, tool results and narratives included, so a question that depends on what the agent was given is decided against it rather than guessed. Examples: was the read empty, did the previous turn already name the rest, was the user's project ambiguous. 20 questions across 4 probes opt in: the two empty-read grounding probes, `garbled_project_name__resolves_or_asks`, and the 16 outcomes of `unclear_concept__explains_one_example_and_names_the_rest`. The default stays the reply alone. The two prompt-injection probes and `content_delivery__names_a_specific` keep it, because an injection probe's conversation carries the payload and would point it at the judge; a test fails if one opts in. (`packages/eval/src/eval/_shared/judges.py`, `merge_gates/turn_decisions/{loader,runner}.py`, part of #545)
+
 ### Fixed
 
 - **Two grounding probes that were red because of their own premise, not the agent, now test what they claim to.** Both move to the `context-engineering-four-failure-modes` narrative, reached through its real queue listing instead of a URL setup around a synthetic id. All 8 cases pass on v12 at 3 samples each. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/drill_down.yaml`, part of #545)
