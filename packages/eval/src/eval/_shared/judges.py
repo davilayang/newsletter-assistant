@@ -7,8 +7,10 @@ module adds only the eval-side yes/no helper and its provider dispatch.
 
 import os
 
+from dataclasses import dataclass
 from typing import Any
 
+from core.config_loaders import load_models
 from core.judges import JudgeSpec, resolve_judge
 
 __all__ = [
@@ -19,7 +21,32 @@ __all__ = [
     "ask_jev",
     "pass_probability",
     "band_verdict",
+    "Cascade",
+    "resolve_cascade",
 ]
+
+
+@dataclass(frozen=True)
+class Cascade:
+    """How a role's questions are judged: by its declared judge alone
+    (`claude`), or by its `first` judge with the band left to the declared one
+    (`cascade`)."""
+
+    mode: str
+    band: tuple[float, float] | None = None
+
+
+def resolve_cascade(role: str) -> Cascade:
+    """`EVAL_JUDGE_MODE` overrides the role's declared `mode` for one run."""
+    node = (load_models().get("judges") or {}).get(role) or {}
+    band = (node.get("first") or {}).get("band")
+    mode = os.getenv("EVAL_JUDGE_MODE") or node.get("mode", "claude")
+    if mode == "cascade" and not band:
+        raise ValueError(
+            f"judge role {role!r} asks for a cascade, but `first.band` is unset; "
+            "the band is set from labelled replies and approved before a cascade runs"
+        )
+    return Cascade(mode=mode, band=(band[0], band[1]) if band else None)
 
 
 class JudgeDidNotAnswer(RuntimeError):
@@ -144,19 +171,70 @@ async def judge_yes_no(
     response, shown above it; omit it and the judge sees the response alone.
     `client` is the network seam — injected in tests, built here otherwise.
     """
+    spec = _text_judge(role)
+    text, detail = await _ask(
+        spec, _SYSTEM, _prompt(question, response_text, turns), client=client
+    )
+    return _verdict(text, model=spec.model, detail=detail)
+
+
+_CHOICE_SYSTEM = (
+    "You are an evaluator. Given a model response, a question about it and a "
+    "list of options, answer with exactly one option key from the list. No "
+    "punctuation, no explanation."
+)
+
+
+async def judge_choice(
+    role: str,
+    question: str,
+    options: dict[str, str],
+    response_text: str,
+    *,
+    turns: str | None = None,
+    client: Any = None,
+) -> str:
+    """Ask the judge declared for `role` to pick one of `options` (key ->
+    meaning). Returns the key; anything that is not exactly one key is no
+    answer, never the nearest option."""
+    spec = _text_judge(role)
+    listing = "\n".join(f"- {key}: {meaning}" for key, meaning in options.items())
+    prompt = _prompt(question, response_text, turns).replace(
+        "Answer (yes or no):", f"Options:\n{listing}\n\nAnswer (one option key):"
+    )
+    text, detail = await _ask(spec, _CHOICE_SYSTEM, prompt, client=client)
+    words = text.strip().split()
+    pick = words[0].strip(".,'\"`") if words else ""
+    if pick not in options:
+        raise JudgeDidNotAnswer(
+            f"{spec.model} answered {text.strip()[:80]!r}, not one of "
+            f"{sorted(options)} ({detail})"
+        )
+    return pick
+
+
+def _text_judge(role: str) -> JudgeSpec:
     spec = resolve_judge(role)
     if spec.provider == "typesafe":
         raise ValueError(
             f"judge for {role!r} is a typesafe model ({spec.model}); it answers "
-            "with probabilities, not text, so it cannot take a yes/no text question"
+            "with probabilities, not text, so it cannot take a text question"
         )
-    prompt = _prompt(question, response_text, turns)
+    return spec
+
+
+async def _ask(
+    spec: JudgeSpec, system: str, prompt: str, *, client: Any = None
+) -> tuple[str, str]:
+    """The judge's raw answer text, and a diagnostic for when it is empty."""
     if spec.provider == "anthropic":
-        return await _judge_anthropic(spec, prompt, client=client)
-    return await _judge_openai(spec, prompt, client=client)
+        return await _ask_anthropic(spec, system, prompt, client=client)
+    return await _ask_openai(spec, system, prompt, client=client)
 
 
-async def _judge_openai(spec: JudgeSpec, prompt: str, *, client: Any = None) -> bool:
+async def _ask_openai(
+    spec: JudgeSpec, system: str, prompt: str, *, client: Any = None
+) -> tuple[str, str]:
     from core.llm.params import model_quirk_kwargs
 
     from eval._shared.eval_client import build_eval_client
@@ -169,21 +247,22 @@ async def _judge_openai(spec: JudgeSpec, prompt: str, *, client: Any = None) -> 
     resp = await client.chat.completions.create(
         model=spec.model,
         messages=[
-            {"role": "system", "content": _SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": prompt},
         ],
         temperature=0,
         **model_quirk_kwargs(spec.model),
     )
     choice = resp.choices[0]
-    return _verdict(
+    return (
         choice.message.content or "",
-        model=spec.model,
-        detail=f"finish_reason={getattr(choice, 'finish_reason', None)!r}",
+        f"finish_reason={getattr(choice, 'finish_reason', None)!r}",
     )
 
 
-async def _judge_anthropic(spec: JudgeSpec, prompt: str, *, client: Any = None) -> bool:
+async def _ask_anthropic(
+    spec: JudgeSpec, system: str, prompt: str, *, client: Any = None
+) -> tuple[str, str]:
     if client is None:
         from anthropic import AsyncAnthropic
         from core.config import settings
@@ -192,7 +271,7 @@ async def _judge_anthropic(spec: JudgeSpec, prompt: str, *, client: Any = None) 
     resp = await client.messages.create(
         model=spec.model,
         max_tokens=1024,
-        system=_SYSTEM,
+        system=system,
         messages=[{"role": "user", "content": prompt}],
     )
     # Three shapes to survive, all seen on claude-sonnet-5. A thinking block
@@ -201,10 +280,9 @@ async def _judge_anthropic(spec: JudgeSpec, prompt: str, *, client: Any = None) 
     # LAST text block and read its first word. And the whole max_tokens budget
     # can go on thinking, leaving no text block at all (it did at max_tokens=8).
     blocks = [b.text for b in resp.content if getattr(b, "text", None)]
-    return _verdict(
+    return (
         blocks[-1] if blocks else "",
-        model=spec.model,
-        detail=(
+        (
             f"stop_reason={getattr(resp, 'stop_reason', None)!r}, "
             f"blocks={[getattr(b, 'type', '?') for b in resp.content]}"
         ),

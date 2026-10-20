@@ -319,6 +319,33 @@ async def test_a_question_jev_did_not_answer_is_no_answer(monkeypatch):
         )
 
 
+def test_a_cascade_without_an_approved_band_refuses_to_run(monkeypatch):
+    """A band nobody set from labelled replies would let Jev's answers stand
+    unchecked; asking for a cascade then is an error, not Claude-only."""
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setenv("EVAL_JUDGE_MODE", "cascade")
+    monkeypatch.setattr(
+        judges_mod,
+        "load_models",
+        lambda: {
+            "judges": {
+                "merge_gates": {
+                    "model": "claude-sonnet-5",
+                    "provider": "anthropic",
+                    "first": {
+                        "model": "jev-1.14.0",
+                        "provider": "typesafe",
+                        "band": None,
+                    },
+                }
+            }
+        },
+    )
+    with pytest.raises(ValueError, match="band"):
+        judges_mod.resolve_cascade("merge_gates")
+
+
 def test_malformed_declaration_names_the_role(monkeypatch):
     import core.judges as judges
 

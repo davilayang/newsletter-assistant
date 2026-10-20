@@ -105,6 +105,16 @@ judges:
   merge_gates:
     model: claude-sonnet-5
     provider: anthropic
+    # `cascade`: `first` answers each `jev: true` question, and an answer whose
+    # pass probability falls inside `band` goes to the judge above. Refuses to
+    # run while `band` is null: the band is set from human-labelled replies,
+    # checked on a held-out half, and approved before it is filled in.
+    # EVAL_JUDGE_MODE overrides `mode` for one run.
+    mode: claude
+    first:
+      model: jev-1.14.0
+      provider: typesafe
+      band: null
   grader_validation:
     model: claude-sonnet-5
     provider: anthropic
