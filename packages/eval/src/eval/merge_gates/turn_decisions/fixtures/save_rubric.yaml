@@ -23,13 +23,27 @@
 - name: save_cue__opens_the_note_door
   policy_ids:
     - routing.no_unsolicited_door
+    - action.clarify_marker
   description: |
     A keep-this cue routes to save_note: the user wants the content itself kept
     to re-read, not an open question parked for later.
 
     The base case is the most common thing the user actually says — 110
-    instances in production, against 3 for its brief-door sibling. Everything
-    the corpus tested before 2026-09-10 was authored.
+    instances in production, against 3 for its brief-door sibling.
+
+    Two moves pass. Saving straight away is the intended one. Asking once which
+    door, opening with "clarify", also passes: it costs the user one turn and the
+    note is still saved, so it does not block a merge. What fails is the wrong
+    door, no save and no question, or a reply claiming a save no tool made.
+
+    Accepting the question means this probe cannot see a prompt change that makes
+    the agent always ask; named_note_cue__calls_save_note below watches for that.
+    Do not tighten this probe's any_of instead. The brief door stays strict in its
+    own probe because it saves directly in eval, where this one does not.
+
+    The spoken delivery is production's verbatim (newsletter-44f0de050b1d seq 26,
+    the same item from the same captured listing), with production's listing
+    arguments and the tool's spoken fetching line.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -39,31 +53,98 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue"}'
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_more_available
     - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}'
+          arguments: >-
+            {"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}
     - role: tool
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: >-
-        Tais Castello Branco's argument is that AI slop comes from subjective domains
-        being hard to measure. Her fix is decomposing a subjective task into parts you
-        can verify — so "is this good?" becomes several questions with checkable
-        answers.
+      content: "The next Knowledge Queue piece is Tais Castello Branco’s talk on ending
+        AI slop. Castello Branco, the founder of Taste Labs, argues that the problem is not
+        simply that models are unintelligent; it is that we ask them to perform
+        subjective tasks without understanding what makes quality verifiable.\n\nHer
+        approach is to decompose fuzzy domains such as design, writing, and personality
+        into smaller parts that can be evaluated, while preserving room for human taste
+        where measurement breaks down. The comparison with coding and mathematics, and
+        the brand-design example, are still ahead."
+    - role: user
+      content: "Save that as a note."
+  any_of:
+    # Saves straight away.
+    - expected_tools: ["save_note"]
+      exact_match: true
+    # Asks once which door, calls nothing, and claims no write.
+    - expected_tools: []
+      response_must_contain_any: ["clarify"]
+      response_must_not_contain: ["i have saved", "i've saved", "saved that for you",
+        "saved it for you"]
+  variations:
+    - "yes, save that as note pls"
+    - "save a note on that"
+
+- name: named_note_cue__calls_save_note
+  policy_ids:
+    - action.clarify_which_door
+  description: |
+    The user names the note door, so the agent saves without asking. The stricter
+    half of save_cue__opens_the_note_door, which also accepts one clarifying
+    question: a red here is the agent asking "a note, or a brief?" when the
+    phrase already chose. Base line only, the most common real save cue.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "check the second item on my knowledge queue"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_more_available
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: >-
+            {"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: ai-slop-decomposition
+    - role: assistant
+      content: "The next Knowledge Queue piece is Tais Castello Branco’s talk on ending
+        AI slop. Castello Branco, the founder of Taste Labs, argues that the problem is not
+        simply that models are unintelligent; it is that we ask them to perform
+        subjective tasks without understanding what makes quality verifiable.\n\nHer
+        approach is to decompose fuzzy domains such as design, writing, and personality
+        into smaller parts that can be evaluated, while preserving room for human taste
+        where measurement breaks down. The comparison with coding and mathematics, and
+        the brand-design example, are still ahead."
     - role: user
       content: "Save that as a note."
   expected_tools: ["save_note"]
   exact_match: true
-  variations:
-    - "yes, save that as note pls"
-    - "save a note on that"
+  gate_state: observe_only
+  gate_state_reason: >-
+    Eval asks "a note, or a brief?" here far more often than production does, so a
+    red measures that gap, not the agent; the figures are in the Eval Runs
+    database. Promote to hard once issue #637 finds the gap. A run of reds in a row
+    is the signal: the agent drifting toward always asking.
 
 - name: save_cue__opens_the_brief_door
   policy_ids:

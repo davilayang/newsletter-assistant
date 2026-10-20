@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.63.1] — 2026-10-20
+
+### Added
+
+- **A strict `observe_only` twin watches the direct save on the note door.** `named_note_cue__calls_save_note` requires "Save that as a note." to save without asking, so a drift toward always asking stays visible without blocking merges. It can't gate yet: eval saves directly in 10 of 19 samples (v10 to v12), against production asking "a note, or a brief?" on 1 of 43 explicit requests, with the setup and the prompt version ruled out (issue #637). (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/save_rubric.yaml`)
+
+### Changed
+
+- **The note-door save probe accepts one clarifying question.** It was red in 4 of 10 gate runs on "a note, or a brief?", which costs one turn and still saves the note; a wrong door, no save, or a claimed save still fail. Its setup now matches production: full listing arguments, the spoken fetching line, and production's delivery of the item. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/save_rubric.yaml`)
+- **The coaching-door negatives are regrouped by what the user asked.** `show_me_request__does_not_call_start_apply_coaching` (hard, production lines) replaces `coach__symptom_does_not_open_yet`; `show_or_coach_ambiguous_request__does_not_call_start_apply_coaching` (quarantined) replaces `coach__symptom_does_not_open_yet__apply_guide_reflex` and holds the three synthetic "guide me through it" / "help me apply" lines, one red in 5 of 7 gate runs. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+
+---
+
 ## [0.63.0] — 2026-10-20
 
 ### Added
