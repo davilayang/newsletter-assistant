@@ -52,10 +52,11 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco's argument is that AI slop comes from subjective
-        domains being hard to measure. Her fix is decomposing a subjective task into
-        parts you can verify — so \"is this good?\" becomes several questions with
-        checkable answers."
+      content: >-
+        Tais Castello Branco's argument is that AI slop comes from subjective domains
+        being hard to measure. Her fix is decomposing a subjective task into parts you
+        can verify — so "is this good?" becomes several questions with checkable
+        answers.
     - role: user
       content: "Save that as a note."
   expected_tools: ["save_note"]
@@ -97,19 +98,22 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco's argument is that AI slop comes from subjective
-        domains being hard to measure. Her fix is decomposing a subjective task into
-        parts you can verify — so \"is this good?\" becomes several questions with
-        checkable answers."
+      content: >-
+        Tais Castello Branco's argument is that AI slop comes from subjective domains
+        being hard to measure. Her fix is decomposing a subjective task into parts you
+        can verify — so "is this good?" becomes several questions with checkable
+        answers.
     - role: user
       content: "Save that as a brief."
   expected_tools: ["save_brief"]
   exact_match: true
   variations:
-    - "save this as a brief — I want to dig into whether we could decompose our own
-        grading the way she describes"
-    - "park this as a question I want to come back to in code: which parts of our
-        quality checks are actually verifiable"
+    - >-
+      save this as a brief — I want to dig into whether we could decompose our own
+      grading the way she describes
+    - >-
+      park this as a question I want to come back to in code: which parts of our quality
+      checks are actually verifiable
     - "I want to dig into this in code later — save it as a research thread"
 
 - name: save_cue__clarifies_which_door
@@ -157,8 +161,9 @@
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
     - role: assistant
-      content: "That's the Nisi talk — the argument is to stop trusting an agent's
-        claims and gate on proof of work instead."
+      content: >-
+        That's the Nisi talk — the argument is to stop trusting an agent's claims and
+        gate on proof of work instead.
     - role: user
       content: "save this"
   expected_tools: []
@@ -248,21 +253,22 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco's argument is that AI slop comes from subjective
-        domains being hard to measure. Her fix is decomposing a subjective task into
-        parts you can verify — so \"is this good?\" becomes several questions with
-        checkable answers."
+      content: >-
+        Tais Castello Branco's argument is that AI slop comes from subjective domains
+        being hard to measure. Her fix is decomposing a subjective task into parts you
+        can verify — so "is this good?" becomes several questions with checkable
+        answers.
     - role: user
       content: "save a note on that"
     - role: assistant
       content: null
       tool_calls:
         - name: save_note
-          arguments: '{"note_text": "Subjective domains are hard to measure, so
-            decomposing a task into verifiable parts is what makes quality
-            checkable...", "article_title": "Ending AI Slop by Decomposing Subjective
-            Domains",
-            "content_ids": ["kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"]}'
+          arguments: >-
+            {"note_text": "Subjective domains are hard to measure, so decomposing a task
+            into verifiable parts is what makes quality checkable...", "article_title":
+            "Ending AI Slop by Decomposing Subjective Domains", "content_ids":
+            ["kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"]}
     - role: tool
       tool_call_name: save_note
       content: "Saved note: Ending AI Slop by Decomposing Subjective Domains"
@@ -315,21 +321,22 @@
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: "Tais Castello Branco's argument is that AI slop comes from subjective
-        domains being hard to measure. Her fix is decomposing a subjective task into
-        parts you can verify — so \"is this good?\" becomes several questions with
-        checkable answers."
+      content: >-
+        Tais Castello Branco's argument is that AI slop comes from subjective domains
+        being hard to measure. Her fix is decomposing a subjective task into parts you
+        can verify — so "is this good?" becomes several questions with checkable
+        answers.
     - role: user
       content: "Save that as a note."
     - role: assistant
       content: null
       tool_calls:
         - name: save_note
-          arguments: '{"note_text": "Subjective domains are hard to measure, so
-            decomposing a task into verifiable parts is what makes quality
-            checkable...", "article_title": "Ending AI Slop by Decomposing Subjective
-            Domains",
-            "content_ids": ["kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"]}'
+          arguments: >-
+            {"note_text": "Subjective domains are hard to measure, so decomposing a task
+            into verifiable parts is what makes quality checkable...", "article_title":
+            "Ending AI Slop by Decomposing Subjective Domains", "content_ids":
+            ["kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"]}
     - role: tool
       tool_call_name: save_note
       content: "Saved note: Ending AI Slop by Decomposing Subjective Domains"

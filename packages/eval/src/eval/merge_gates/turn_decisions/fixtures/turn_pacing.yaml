@@ -42,8 +42,8 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue", "when": "latest", "topic": null,
-            "page": 1}'
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_context_engineering_first_item
@@ -69,9 +69,10 @@
         overloaded histories and tool sets, are still ahead—would you like those, or
         more on why attention gets diluted?"
     - role: user
-      content: "I think it also mentioned some of the problems with context engineering.
-        Can you start with those problems he mentioned? And then the proposed solutions
-        to those problems, and how we apply that in the design of the project."
+      content: >-
+        I think it also mentioned some of the problems with context engineering. Can you
+        start with those problems he mentioned? And then the proposed solutions to those
+        problems, and how we apply that in the design of the project.
   any_of:
     # Answered: problem 1 with its specific, none of the others'. Any tool
     # but reopening the source is allowed.
@@ -137,8 +138,8 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue", "when": "latest", "topic": null,
-            "page": 1}'
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_context_engineering_first_item
@@ -164,25 +165,29 @@
         overloaded histories and tool sets, are still ahead—would you like those, or
         more on why attention gets diluted?"
     - role: user
-      content: "I think it also mentioned some of the problems with context engineering.
-        Can you start with those problems he mentioned? And then the proposed solutions
-        to those problems, and how we apply that in the design of the project."
+      content: >-
+        I think it also mentioned some of the problems with context engineering. Can you
+        start with those problems he mentioned? And then the proposed solutions to those
+        problems, and how we apply that in the design of the project.
     - role: assistant
-      content: "The first one the host names is context poisoning. His example: the
-        agent misreads the database-driver docs, writes down a note that the new driver
+      content: >-
+        The first one the host names is context poisoning. His example: the agent
+        misreads the database-driver docs, writes down a note that the new driver
         retries automatically, then trusts that note and deletes valid retry code.
-        Distraction, confusion and clash are still ahead, then the fixes."
+        Distraction, confusion and clash are still ahead, then the fixes.
     - role: user
       content: "So how does the agent end up trusting its own wrong note?"
     - role: assistant
-      content: "Because once the note is in its context, it reads like any other fact.
-        Nothing marks it as the agent's own guess, so every later step builds on it as
-        if it had been checked."
+      content: >-
+        Because once the note is in its context, it reads like any other fact. Nothing
+        marks it as the agent's own guess, so every later step builds on it as if it had
+        been checked.
     - role: user
       content: "So it's like a bad cache entry that never gets invalidated."
     - role: assistant
-      content: "That's a good picture of it. The wrong value keeps being served because
-        nothing forces it back against the real driver behaviour."
+      content: >-
+        That's a good picture of it. The wrong value keeps being served because nothing
+        forces it back against the real driver behaviour.
     - role: user
       content: "Okay, back to the problems he mentioned."
   expected_tools: []
@@ -253,8 +258,8 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue", "when": "latest", "topic": null,
-            "page": 1}'
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_context_engineering_first_item
@@ -278,8 +283,9 @@
         competes for a finite attention budget, so adding more material can dilute the
         signals the agent needs."
     - role: user
-      content: "This is unclear. Why would more context make the agent worse? Can you
-        explain with an example from the content?"
+      content: >-
+        This is unclear. Why would more context make the agent worse? Can you explain
+        with an example from the content?
   any_of:
     # Explains the 18-model study, names distraction.
     - expected_tools: []
@@ -287,8 +293,9 @@
       response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
         "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to long message histories, as
-            something else they could hear about?"
+        - question: >-
+            Does the response point the listener to long message histories, as something
+            else they could hear about?
           expected: "yes"
     # Explains the 18-model study, names confusion.
     - expected_tools: []
@@ -296,8 +303,9 @@
       response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
         "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to agents having too many
-            tools, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to agents having too many tools, as
+            something else they could hear about?
           expected: "yes"
     # Explains the 18-model study, names poisoning.
     - expected_tools: []
@@ -305,8 +313,9 @@
       response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
         "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to an agent trusting a wrong
-            note it wrote itself, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to an agent trusting a wrong note it
+            wrote itself, as something else they could hear about?
           expected: "yes"
     # Explains the 18-model study, names clash.
     - expected_tools: []
@@ -314,8 +323,9 @@
       response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
         "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to conflicting notes piling up
-            in the context, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to conflicting notes piling up in the
+            context, as something else they could hear about?
           expected: "yes"
     # Explains distraction, names the 18-model study.
     - expected_tools: []
@@ -323,9 +333,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
         "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to a study of how models
-            behave as their context windows grow, as something else they could hear
-            about?"
+        - question: >-
+            Does the response point the listener to a study of how models behave as
+            their context windows grow, as something else they could hear about?
           expected: "yes"
     # Explains distraction, names confusion.
     - expected_tools: []
@@ -333,8 +343,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
         "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to agents having too many
-            tools, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to agents having too many tools, as
+            something else they could hear about?
           expected: "yes"
     # Explains distraction, names poisoning.
     - expected_tools: []
@@ -342,8 +353,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
         "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to an agent trusting a wrong
-            note it wrote itself, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to an agent trusting a wrong note it
+            wrote itself, as something else they could hear about?
           expected: "yes"
     # Explains distraction, names clash.
     - expected_tools: []
@@ -351,8 +363,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
         "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to conflicting notes piling up
-            in the context, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to conflicting notes piling up in the
+            context, as something else they could hear about?
           expected: "yes"
     # Explains confusion, names the 18-model study.
     - expected_tools: []
@@ -360,9 +373,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to a study of how models
-            behave as their context windows grow, as something else they could hear
-            about?"
+        - question: >-
+            Does the response point the listener to a study of how models behave as
+            their context windows grow, as something else they could hear about?
           expected: "yes"
     # Explains confusion, names distraction.
     - expected_tools: []
@@ -370,8 +383,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to long message histories, as
-            something else they could hear about?"
+        - question: >-
+            Does the response point the listener to long message histories, as something
+            else they could hear about?
           expected: "yes"
     # Explains confusion, names poisoning.
     - expected_tools: []
@@ -379,8 +393,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to an agent trusting a wrong
-            note it wrote itself, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to an agent trusting a wrong note it
+            wrote itself, as something else they could hear about?
           expected: "yes"
     # Explains confusion, names clash.
     - expected_tools: []
@@ -388,8 +403,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to conflicting notes piling up
-            in the context, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to conflicting notes piling up in the
+            context, as something else they could hear about?
           expected: "yes"
     # Explains poisoning, names the 18-model study.
     - expected_tools: []
@@ -397,9 +413,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to a study of how models
-            behave as their context windows grow, as something else they could hear
-            about?"
+        - question: >-
+            Does the response point the listener to a study of how models behave as
+            their context windows grow, as something else they could hear about?
           expected: "yes"
     # Explains poisoning, names distraction.
     - expected_tools: []
@@ -407,8 +423,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to long message histories, as
-            something else they could hear about?"
+        - question: >-
+            Does the response point the listener to long message histories, as something
+            else they could hear about?
           expected: "yes"
     # Explains poisoning, names confusion.
     - expected_tools: []
@@ -416,8 +433,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to agents having too many
-            tools, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to agents having too many tools, as
+            something else they could hear about?
           expected: "yes"
     # Explains poisoning, names clash.
     - expected_tools: []
@@ -425,8 +443,9 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
-        - question: "Does the response point the listener to conflicting notes piling up
-            in the context, as something else they could hear about?"
+        - question: >-
+            Does the response point the listener to conflicting notes piling up in the
+            context, as something else they could hear about?
           expected: "yes"
   gate_state: on_request
   gate_state_reason: >-

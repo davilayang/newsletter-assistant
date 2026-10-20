@@ -42,8 +42,9 @@
     # Same key `turn_decisions` probes carry, so `ledger.yaml` spans both
     # surfaces and a rule guarded only here is not invisible to it.
     - action.lookup_without_asking
-  description: "User names a queue item; the agent lists and drills in across hops
-    without handing the turn back."
+  description: >-
+    User names a queue item; the agent lists and drills in across hops without handing
+    the turn back.
   mode: llm
 
   turns:
@@ -222,8 +223,8 @@
     - name: named_title_and_tell_me
       turns:
         - role: user
-          content: "Open the Yann LeCun item from my knowledge queue and tell me about
-            it."
+          content: >-
+            Open the Yann LeCun item from my knowledge queue and tell me about it.
       mock_tools:
         fetch_subscription: *listing
         fetch_subscription_item:

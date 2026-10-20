@@ -273,8 +273,8 @@
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
     - role: user
-      content: "Tell me the first item from KPQ, that's not a book summary, not a book
-        chapter."
+      content: >-
+        Tell me the first item from KPQ, that's not a book summary, not a book chapter.
   variations:
     - "Tell me about KPQ items, the first one."
   expected_tools: ["fetch_subscription"]
@@ -344,8 +344,8 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue", "when": "latest", "topic": null,
-            "page": 1}'
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_matt_pocock_first_item
