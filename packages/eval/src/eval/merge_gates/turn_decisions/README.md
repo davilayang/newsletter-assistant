@@ -436,7 +436,7 @@ already editing a probe; grep the old name first.
 
 ### Referencing a capture instead of inlining one
 
-Two directories hold real production output, and a turn names a file in one
+Three directories hold real production output, and a turn names a file in one
 rather than carrying its own copy:
 
 ```yaml
@@ -446,13 +446,21 @@ rather than carrying its own copy:
 - role: tool
   tool_call_name: fetch_subscription_item
   narrative: ai-slop-decomposition      # fixtures/narratives/ — composed into a fetch result
+- role: tool
+  tool_call_name: resume_last_piece
+  resume: olickel-everything-ill-forget-about-evals  # fixtures/resumes/ — verbatim
 ```
 
 A **narrative** is composed through `core.extraction_format.format_tool_result`,
 the writer production uses, so the fixture cannot drift onto a shape production
 never emits. A **listing** is substituted verbatim, because what a listing fetch
 returns is already the whole string, wrapper included — there is nothing to
-assemble.
+assemble. A **resume** (a `resume_last_piece` result: everything said about a
+piece in an earlier session) is substituted verbatim for the same reason.
+
+A probe scripted from a production session puts every tool result of this kind
+in a capture, so the fixture holds the decisions and the turns around them, not
+tens of kilobytes of tool output.
 
 Both reject an unresolvable reference at load: a probe pointing at a missing
 file would otherwise run with an empty turn and report green. Both also
