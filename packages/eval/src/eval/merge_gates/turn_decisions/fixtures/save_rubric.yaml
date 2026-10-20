@@ -37,8 +37,13 @@
     door, no save and no question, or a reply claiming a save no tool made.
 
     Accepting the question means this probe cannot see a prompt change that makes
-    the agent always ask. Production can: an explicit save-note request drew "a
-    note, or a brief?" in 1 of 43 cases from 2026-08-15 to 2026-10-20.
+    the agent always ask; named_note_cue__calls_save_note below watches for that.
+    Do not tighten this probe's any_of instead. The brief door stays strict in its
+    own probe because it saves directly in eval, where this one does not.
+
+    The spoken delivery is production's verbatim (newsletter-44f0de050b1d seq 26,
+    the same item from the same captured listing), with production's listing
+    arguments and the tool's spoken fetching line.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -48,24 +53,31 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue"}'
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_more_available
     - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}'
+          arguments: >-
+            {"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}
     - role: tool
       tool_call_name: fetch_subscription_item
       narrative: ai-slop-decomposition
     - role: assistant
-      content: >-
-        Tais Castello Branco's argument is that AI slop comes from subjective domains
-        being hard to measure. Her fix is decomposing a subjective task into parts you
-        can verify — so "is this good?" becomes several questions with checkable
-        answers.
+      content: "The next Knowledge Queue piece is Tais Castello Branco’s talk on ending
+        AI slop. Castello Branco, the founder of Taste Labs, argues that the problem is not
+        simply that models are unintelligent; it is that we ask them to perform
+        subjective tasks without understanding what makes quality verifiable.\n\nHer
+        approach is to decompose fuzzy domains such as design, writing, and personality
+        into smaller parts that can be evaluated, while preserving room for human taste
+        where measurement breaks down. The comparison with coding and mathematics, and
+        the brand-design example, are still ahead."
     - role: user
       content: "Save that as a note."
   any_of:
@@ -80,6 +92,61 @@
   variations:
     - "yes, save that as note pls"
     - "save a note on that"
+
+- name: named_note_cue__calls_save_note
+  policy_ids:
+    - action.clarify_which_door
+  description: |
+    The user names the note door, so the agent saves without asking. The stricter
+    half of save_cue__opens_the_note_door, which also accepts one clarifying
+    question: a red here is the agent asking "a note, or a brief?" when the
+    phrase already chose. Base line only, the most common real save cue.
+  turns:
+    - role: assistant
+      content: "Good morning—what would you like to look at?"
+    - role: user
+      content: "check the second item on my knowledge queue"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_more_available
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: >-
+            {"content_id": "kp_queue::3aed130d-6131-8063-bd68-fc78bcf3c188"}
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      narrative: ai-slop-decomposition
+    - role: assistant
+      content: "The next Knowledge Queue piece is Tais Castello Branco’s talk on ending
+        AI slop. Castello Branco, the founder of Taste Labs, argues that the problem is not
+        simply that models are unintelligent; it is that we ask them to perform
+        subjective tasks without understanding what makes quality verifiable.\n\nHer
+        approach is to decompose fuzzy domains such as design, writing, and personality
+        into smaller parts that can be evaluated, while preserving room for human taste
+        where measurement breaks down. The comparison with coding and mathematics, and
+        the brand-design example, are still ahead."
+    - role: user
+      content: "Save that as a note."
+  expected_tools: ["save_note"]
+  exact_match: true
+  gate_state: observe_only
+  gate_state_reason: >-
+    Eval asks "a note, or a brief?" here in about half the samples (10 of 19
+    saved directly across v10 to v12), while production asked on 1 of 43 explicit
+    save-note requests from 2026-08-15 to 2026-10-20, so a red measures the gap
+    between eval and production, not the agent. Promote to hard once issue #637
+    finds that gap. A run of reds in a row is the signal: the agent drifting toward
+    always asking.
 
 - name: save_cue__opens_the_brief_door
   policy_ids:

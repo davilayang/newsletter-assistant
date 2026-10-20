@@ -41,14 +41,15 @@ out of reach; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**49 probe definitions across 12 fixture files → 123 cases loaded, 120 executed** (a
+**50 probe definitions across 12 fixture files → 124 cases loaded, 121 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe
 (3 cases) is quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
-`test-turn-decisions-all` includes. Three probes (8 cases) — the
-`delivery_remainder.yaml` trio added for `delivery.name_remainder_before_moving_on` —
-run at `gate_state: observe_only`: they run and report but a failure does not fail the
-gate. Every other case is live and gating.
+`test-turn-decisions-all` includes. Four probes (9 cases) run at
+`gate_state: observe_only`: they run and report but a failure does not fail the gate.
+Three are the `delivery_remainder.yaml` trio added for
+`delivery.name_remainder_before_moving_on`, and one is `named_note_cue__calls_save_note`
+in `save_rubric.yaml`, which waits on issue #637. Every other case is live and gating.
 
 Counted 2026-10-20. **Do not trust these numbers — re-derive them.** They have
 drifted by two probes and a file before anyone noticed, because the snippet
@@ -114,7 +115,7 @@ is often asserted from more than one fixture:
 | **Tool routing — recall** (a reference to something read or saved earlier → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
 | **Tool routing — coaching door** (only an explicit request to be coached or questioned → `start_apply_coaching`; show-me requests, apply requests that read as either show me or coach me, and plain follow-ups must not open it) | 5 | `apply_routing` | live, except 1 quarantined |
-| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `save_rubric` | live |
+| **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires, with one clarifying question accepted on a named note door; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker; a named note door saves without asking, observe-only) | 7 | `save_rubric` | live, except 1 observe_only |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
 | **Queue drill-in** (once a knowledge-queue listing is back, fetch the asked-for item instead of naming it; a "Couldn't resolve" id re-lists; after the re-list, fetch the listed id) | 3 | `queue_chains` | live |
@@ -153,7 +154,7 @@ turn_decisions/
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
 │   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
-│   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
+│   ├── save_rubric.yaml               ← 7 probes (1 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
 │   ├── stt_robustness.yaml            ← 8 probes: Whisper garbles of subscription names still route to the right tool, the queue's short name "KPQ" from a cold start fetches the listing, and so does its garble "KBQ" in a fragmented production opening, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about

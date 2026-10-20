@@ -45,6 +45,7 @@ action.clarify_which_door:
     question, opening with the marker word: *"to clarify — a note, or a brief?"* Then call
     the chosen tool
   probes:
+    named_note_cue__calls_save_note: turn_decisions/save_rubric.yaml
     save_cue__clarifies_which_door: turn_decisions/save_rubric.yaml
 
 action.confirm_garble:
