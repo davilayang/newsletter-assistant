@@ -238,7 +238,7 @@ npx cap run android
 | 17 | Google Maps nav prompt mid-utterance | Maps prompt plays cleanly; agent goes silent during the prompt and resumes when it ends. Logcat shows `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK — muting TTS` then `AUDIOFOCUS_GAIN — unmuting TTS` |
 | 18 | WhatsApp chirp mid-utterance | Brief chirp over slightly quieter agent voice; session continues |
 | 19 | Unplug headphones mid-utterance | **Known v2 gap** — TTS continues through phone speaker. Document; do not block on this |
-| 20 | Tap a YouTube link in content mid-session, return within 3 min | Notification disappears while away; page shows "Session paused · ends in m:ss"; Resume rejoins the same conversation with audio. Logcat shows `AUDIOFOCUS_LOSS` |
+| 20 | Tap a YouTube link in content mid-session, return within 3 min | Notification disappears while away; page shows "Session paused · ends in m:ss"; Resume rejoins the same conversation with audio. If the page reloads on return, it shows "Checking for a session…" and then Resume, never Connect. Logcat shows `AUDIOFOCUS_LOSS` when the video starts playing, not when the link opens |
 
 ## Cleanup
 

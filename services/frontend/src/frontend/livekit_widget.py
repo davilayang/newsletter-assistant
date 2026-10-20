@@ -16,10 +16,12 @@ _AUDIO_WIDGET_HTML = """
   <div id="lk-session-header">
     <span id="lk-session-icon" class="material-icons" aria-hidden="true">mic_off</span>
     <!-- title removed — tab already says "Voice", icon+status is enough -->
-    <span id="lk-status" aria-live="polite">Disconnected</span>
+    <span id="lk-status" aria-live="polite">Checking for a session\u2026</span>
   </div>
   <div id="lk-session-sep"></div>
-  <button id="lk-connect" class="lk-btn lk-btn-primary" onclick="lkConnect(_getSavedSession()?.room)">
+  <!-- Hidden until /session/live answers: Connect closes every session room,
+       so it must not be tappable while a paused session may still be offered. -->
+  <button id="lk-connect" class="lk-btn lk-btn-primary" onclick="lkConnect(_getSavedSession()?.room)" style="display:none">
     <span class="material-icons lk-btn-icon" aria-hidden="true" style="font-size:1.1em">mic</span>
     Connect
   </button>
@@ -666,6 +668,8 @@ const _ROOM_DEPARTURE_MS = 180 * 1000;  // routes.py _ROOM_DEPARTURE_TIMEOUT
 let _live = null;            // last /session/live answer while paused or active
 let _countdownTimer = null;
 let _lookupGen = 0;          // bumped by each lookup and connect; stale answers are dropped
+let _checked = false;        // the first /session/live answer (or failure) has been painted
+const _LOOKUP_TIMEOUT_MS = 5000;
 
 function _showChoice(primaryId) {
   for (const id of ['lk-resume', 'lk-takeover', 'lk-new']) {
@@ -687,9 +691,14 @@ async function _checkLive() {
   const gen = ++_lookupGen;
   let live;
   try {
-    live = await (await fetch('/session/live')).json();
+    // Bounded: until the first answer Connect is hidden, so a hung lookup
+    // would leave the page with no way to start a session.
+    live = await (await fetch('/session/live', { signal: AbortSignal.timeout(_LOOKUP_TIMEOUT_MS) })).json();
   } catch {
-    return;  // lookup failed: leave plain Connect
+    // First lookup failed: offer Connect. A later one leaves the page as it is,
+    // so a failed check on return keeps a paused offer standing.
+    if (!_checked && gen === _lookupGen && !_room && !_connectInFlight()) _offerLive({ state: 'none' });
+    return;
   }
   // Answered after a newer lookup or a connect began: this page moved on.
   if (gen !== _lookupGen || _room || _connectInFlight()) return;
@@ -699,6 +708,8 @@ async function _checkLive() {
 // Paint a /session/live answer: Resume with a countdown, Take over, or plain
 // Connect.
 function _offerLive(live) {
+  const firstCheck = !_checked;
+  _checked = true;
   clearInterval(_countdownTimer);
   _countdownTimer = null;
   const wasOffered = _live !== null;
@@ -706,6 +717,7 @@ function _offerLive(live) {
   if (!_live) {
     _showChoice(null);
     if (wasOffered) _offerEnded();
+    else if (firstCheck) lkSetStatus('Disconnected');
     return;
   }
   emitEvent('lk_restore', { room: live.room, preview: true });
