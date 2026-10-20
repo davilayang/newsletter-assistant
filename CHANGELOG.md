@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.62.1] — 2026-10-20
+
 ### Changed
 
-- **The garbled next-item probe now tests speech-to-text resolution instead of contradicting the remainder rule.** `garbled_next_item_mid_discussion__calls_fetch_subscription_item` scripted the previous queue item as delivered in one sentence, so `delivery.name_remainder_before_moving_on` (since `main_agent` v10) correctly had the agent offer the undelivered beats instead of fetching, and the probe failed every v11 and v12 gate run. The delivery now covers every beat of the narrative. On v12 the same garbles then resolve to the next item: 53 of 55 samples on `Okay, so let's item of KPQ.`, against 0 of 5 with the old context. Three cases were dropped. `Terminus item in a QB` meant the last item in production, where the user re-asked for "last item" and carried on with item 10. `Tell me once I turn in the queue.` resolved 4 of 5. `Nice item on TPQ.` reads as praise without the garbled request the user made just before it (0 of 10 alone, 10 of 10 with it). `Let's item in the queue please.`, removed for issue #548, is restored at 25 of 25, and `Let's talk about nice content in KPQ.`, a production garble of "next" from 2026-10-17, is added at 10 of 10. Both cases now carry `provenance:` tags checked against production. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/stt_robustness.yaml`)
+- **The garbled next-item probe now tests speech-to-text resolution instead of contradicting the remainder rule.** `garbled_next_item_mid_discussion__calls_fetch_subscription_item` scripted the previous queue item as delivered in one sentence, so `delivery.name_remainder_before_moving_on` (since `main_agent` v10) correctly had the agent offer the undelivered beats instead of fetching, and the probe failed every v11 and v12 gate run. The delivery now covers every beat of the narrative. On v12 the same garbles then resolve to the next item: 53 of 55 samples on `Okay, so let's item of KPQ.`, against 0 of 5 with the old context. Three cases were dropped. `Terminus item in a QB` meant the last item in production, where the user re-asked for "last item" and carried on with item 10. `Tell me once I turn in the queue.` resolved 4 of 5. `Nice item on TPQ.` reads as praise without the garbled request the user made just before it (0 of 10 alone, 10 of 10 with it). `Let's item in the queue please.`, removed for issue #548, is restored at 25 of 25, and `Let's talk about nice content in KPQ.`, a production garble of "next" from 2026-10-17, is added at 39 of 40. All three cases now carry `provenance:` tags checked against production. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/stt_robustness.yaml`)
 
 ---
 
