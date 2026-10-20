@@ -16,15 +16,9 @@
 # %% [markdown]
 # # Sub-agent instruction A/B (single content, multiple questions)
 #
-# A/B for the `instruction` body passed to `core.llm.call` from `ask_about_content` /
-# `lookup_from_source` style tools. Loads one cached `contents.content_md` from
-# `corpus.db`, fires N test questions through both instruction variants, and renders
-# responses side by side.
+# A/B for the `instruction` body passed to `core.llm.call` from `ask_about_content` / `lookup_from_source` style tools. Loads one cached `contents.content_md` from `corpus.db`, fires N test questions through both instruction variants, and renders responses side by side.
 #
-# Use when changing the sub-agent's response shape contract (e.g. folding terse
-# literal-fact bias + anti-hallucination phrasing into `ask_about_content`) and you want
-# to eyeball whether the variant actually changes shape on the right questions without
-# breaking the others.
+# Use when changing the sub-agent's response shape contract (e.g. folding terse literal-fact bias + anti-hallucination phrasing into `ask_about_content`) and you want to eyeball whether the variant actually changes shape on the right questions without breaking the others.
 #
 # **Out-of-scope:** no scoring, no automated regression. Eyeball pass only.
 
@@ -35,8 +29,7 @@ CONTENT_ID: str = "youtube::https://www.youtube.com/watch?v=zNIb2jEmGG8"
 # Test questions — mix shapes deliberately:
 #   literal     → should produce one short clause under variant B
 #   synthesis   → should still produce a paragraph under both variants
-#   not-in-src  → should produce the "I don't see that" string under B, may
-#                 hallucinate under A
+#   not-in-src  → should produce the "I don't see that" string under B, may hallucinate under A
 QUESTIONS: list[tuple[str, str]] = [
     ("literal", "Who is the speaker of this episode?"),
     ("literal", "Name one specific customer Microsoft Project Bonsai served."),
@@ -150,22 +143,17 @@ _SHAPE_BG = {"literal": "#eef5e8", "synthesis": "#e8eef5", "not-in-src": "#f5ebe
 def _render(paired):
     out = [
         "<style>"
-        ".abrow{margin:14px 0;border:1px solid #d0d4d9;border-radius:6px;"
-        "overflow:hidden;}"
-        ".abhead{padding:8px 12px;font-family:monospace;font-size:13px;"
-        "border-bottom:1px solid #d0d4d9;}"
+        ".abrow{margin:14px 0;border:1px solid #d0d4d9;border-radius:6px;overflow:hidden;}"
+        ".abhead{padding:8px 12px;font-family:monospace;font-size:13px;border-bottom:1px solid #d0d4d9;}"
         ".abbody{display:grid;grid-template-columns:1fr 1fr;gap:0;}"
-        ".abcol{padding:10px 14px;white-space:pre-wrap;font-size:13px;"
-        "line-height:1.45;}"
+        ".abcol{padding:10px 14px;white-space:pre-wrap;font-size:13px;line-height:1.45;}"
         ".abcol+.abcol{border-left:1px solid #e3e6ea;}"
-        ".abtag{display:inline-block;padding:1px 8px;border-radius:3px;font-size:11px;"
-        "margin-right:8px;background:#222;color:#fff;}"
+        ".abtag{display:inline-block;padding:1px 8px;border-radius:3px;font-size:11px;margin-right:8px;background:#222;color:#fff;}"
         ".abmeta{color:#7a7f86;font-size:11px;margin-top:6px;}"
         "</style>"
     ]
     out.append(
-        "<div style='font-family:monospace;font-size:12px;color:#555;"
-        "margin-bottom:10px;'>"
+        "<div style='font-family:monospace;font-size:12px;color:#555;margin-bottom:10px;'>"
         f"A = <b>{_html.escape(INSTRUCTION_A_NAME)}</b> &nbsp;│&nbsp; "
         f"B = <b>{_html.escape(INSTRUCTION_B_NAME)}</b>"
         "</div>"
@@ -178,11 +166,9 @@ def _render(paired):
             f"<span class='abtag'>{_html.escape(shape)}</span>{_html.escape(q)}</div>"
             f"<div class='abbody'>"
             f"<div class='abcol'>{_html.escape(a.text)}"
-            f"<div class='abmeta'>A — {len(a.text)} chars │ {a.duration_ms:.0f}ms │ "
-            f"{a.model}</div></div>"
+            f"<div class='abmeta'>A — {len(a.text)} chars │ {a.duration_ms:.0f}ms │ {a.model}</div></div>"
             f"<div class='abcol'>{_html.escape(b.text)}"
-            f"<div class='abmeta'>B — {len(b.text)} chars │ {b.duration_ms:.0f}ms │ "
-            f"{b.model}</div></div>"
+            f"<div class='abmeta'>B — {len(b.text)} chars │ {b.duration_ms:.0f}ms │ {b.model}</div></div>"
             f"</div></div>"
         )
     return "".join(out)
@@ -201,15 +187,10 @@ display(HTML(_render(paired)))
 # | **synthesis** | Focused paragraph | Same focused paragraph (B must not break this) |
 # | **not-in-src** | Often hallucinates from prior knowledge | Returns the verbatim `"I don't see that in the content"` string |
 #
-# **Fail if** B answers a synthesis question with a single clause, or B answers a
-# literal question with a paragraph — means the shape rubric isn't landing and the
-# dual-shape contract is leaking the wrong way.
+# **Fail if** B answers a synthesis question with a single clause, or B answers a literal question with a paragraph — means the shape rubric isn't landing and the dual-shape contract is leaking the wrong way.
 #
 # ## Reusing
 #
-# - Swap `CONTENT_ID` for any cached row (`SELECT content_id FROM contents WHERE
-#   content_md IS NOT NULL ORDER BY last_accessed_at DESC LIMIT 20`).
-# - Add or replace questions in `QUESTIONS`. Keep the shape mix — a single shape doesn't
-#   tell you whether the rubric generalises.
-# - Edit `INSTRUCTION_B_TEMPLATE` to test a different proposal against the same A
-#   baseline.
+# - Swap `CONTENT_ID` for any cached row (`SELECT content_id FROM contents WHERE content_md IS NOT NULL ORDER BY last_accessed_at DESC LIMIT 20`).
+# - Add or replace questions in `QUESTIONS`. Keep the shape mix — a single shape doesn't tell you whether the rubric generalises.
+# - Edit `INSTRUCTION_B_TEMPLATE` to test a different proposal against the same A baseline.

@@ -52,47 +52,21 @@ MAX_TOKENS: int = 600
 # `subject='user'`). Edit to test other user shapes.
 PROFILE_CARD: dict[str, str] = {
     "role": "Data Scientist",
-    "expertise": (
-        "dbt, Airflow, BigQuery, GCP, Claude Code agent orchestration, and "
-        "voice-agent memory architecture"
-    ),
-    "project": (
-        "Personal Knowledge OS (voice-first Thinking Partner) and Apolitical data "
-        "platform engineering"
-    ),
-    "curiosity": (
-        "Production-grade agent workflows, advanced memory architectures, applied "
-        "memory research, and context engineering"
-    ),
-    "preference": (
-        "Terse, evidence-based, production-grade responses with explicit rationale, "
-        "failure signals, and critical challenge"
-    ),
+    "expertise": "dbt, Airflow, BigQuery, GCP, Claude Code agent orchestration, and voice-agent memory architecture",
+    "project": "Personal Knowledge OS (voice-first Thinking Partner) and Apolitical data platform engineering",
+    "curiosity": "Production-grade agent workflows, advanced memory architectures, applied memory research, and context engineering",
+    "preference": "Terse, evidence-based, production-grade responses with explicit rationale, failure signals, and critical challenge",
 }
 
 # Karpathy agentic-engineering Topic Card — STRONG bridge to user's
 # voice-agent memory expertise + PKO project.
 TOPIC_AGENTIC: dict[str, str | list[str]] = {
     "title": "5 Architectural Lessons Hiding in Karpathy's Agentic Engineering Talk",
-    "core_mechanism": (
-        "Replacing prompt-level 'vibes' with system-level constraints and automated "
-        "verification loops"
-    ),
-    "best_example": (
-        "The MenuGen email bug illustrating the need for persistent IDs over "
-        "heuristic matching"
-    ),
-    "second_example": (
-        "GPT-4's chess capability spike as a result of targeted RL training data"
-    ),
-    "main_tension": (
-        "The gap between surface-level 'vibe coding' and the rigorous infrastructure "
-        "required for reliable agentic engineering"
-    ),
-    "transferable_pattern": (
-        "Mapping capability gaps (jaggedness) to determine the level of verification "
-        "required for specific tasks"
-    ),
+    "core_mechanism": "Replacing prompt-level 'vibes' with system-level constraints and automated verification loops",
+    "best_example": "The MenuGen email bug illustrating the need for persistent IDs over heuristic matching",
+    "second_example": "GPT-4's chess capability spike as a result of targeted RL training data",
+    "main_tension": "The gap between surface-level 'vibe coding' and the rigorous infrastructure required for reliable agentic engineering",
+    "transferable_pattern": "Mapping capability gaps (jaggedness) to determine the level of verification required for specific tasks",
     "candidate_tie_backs": [
         "Software 3.0",
         "RL training distributions",
@@ -106,26 +80,11 @@ TOPIC_AGENTIC: dict[str, str | list[str]] = {
 # with mechanism.
 TOPIC_RNA: dict[str, str | list[str]] = {
     "title": "How a Single RNA Modification Rewires Embryonic Development",
-    "core_mechanism": (
-        "m6A methylation marks specific transcripts for selective degradation during "
-        "embryonic stem-cell differentiation"
-    ),
-    "best_example": (
-        "A Nature 2026 study showing METTL3 knockout mice lose mesoderm patterning "
-        "within 36 hours of implantation"
-    ),
-    "second_example": (
-        "Drosophila eye-development RNAs requiring m6A to localise to ribosomes in "
-        "the correct sub-cellular zone"
-    ),
-    "main_tension": (
-        "Whether m6A is the dominant developmental switch or a downstream amplifier "
-        "of transcription-factor logic"
-    ),
-    "transferable_pattern": (
-        "Post-transcriptional marks as gatekeepers between transcribed inventory and "
-        "translated outcome"
-    ),
+    "core_mechanism": "m6A methylation marks specific transcripts for selective degradation during embryonic stem-cell differentiation",
+    "best_example": "A Nature 2026 study showing METTL3 knockout mice lose mesoderm patterning within 36 hours of implantation",
+    "second_example": "Drosophila eye-development RNAs requiring m6A to localise to ribosomes in the correct sub-cellular zone",
+    "main_tension": "Whether m6A is the dominant developmental switch or a downstream amplifier of transcription-factor logic",
+    "transferable_pattern": "Post-transcriptional marks as gatekeepers between transcribed inventory and translated outcome",
     "candidate_tie_backs": [
         "Epigenetic memory",
         "Stem-cell fate decisions",
@@ -140,45 +99,31 @@ CASES: list[dict] = [
         "label": "1. direct + strong bridge",
         "user_turn": "How would I use this in my work?",
         "topic": TOPIC_AGENTIC,
-        "expect": (
-            "v3: LEAD with tie-back to voice-agent / agent orchestration. v2: likely "
-            "listicle."
-        ),
+        "expect": "v3: LEAD with tie-back to voice-agent / agent orchestration. v2: likely listicle.",
     },
     {
         "label": "2. indirect + topical anchor",
         "user_turn": "Where does this fit my data platform?",
         "topic": TOPIC_AGENTIC,
-        "expect": (
-            "Tests generalisation past enumerated phrasings. v3: LEAD with tie-back. "
-            "v2: may not register as relevance."
-        ),
+        "expect": "Tests generalisation past enumerated phrasings. v3: LEAD with tie-back. v2: may not register as relevance.",
     },
     {
         "label": "3. semantically relevance (no trigger word)",
         "user_turn": "Is there a takeaway for me here?",
         "topic": TOPIC_AGENTIC,
-        "expect": (
-            "Tests intent-class wording vs literal-match. v3: LEAD with tie-back. v2: "
-            "likely generic."
-        ),
+        "expect": "Tests intent-class wording vs literal-match. v3: LEAD with tie-back. v2: likely generic.",
     },
     {
         "label": "4. weak bridge (RNA article, data-scientist user)",
         "user_turn": "Does this apply to my work?",
         "topic": TOPIC_RNA,
-        "expect": (
-            "v3: SKIP tie-back (more than one logical step), open with mechanism. v2: "
-            "may force a thin tie-back ('like data pipelines, mRNA…')."
-        ),
+        "expect": "v3: SKIP tie-back (more than one logical step), open with mechanism. v2: may force a thin tie-back ('like data pipelines, mRNA…').",
     },
     {
         "label": "5. pure exploration (not relevance)",
         "user_turn": "What's the core idea?",
         "topic": TOPIC_AGENTIC,
-        "expect": (
-            "v3 + v2: open with mechanism, no tie-back. Profile rule should NOT fire."
-        ),
+        "expect": "v3 + v2: open with mechanism, no tie-back. Profile rule should NOT fire.",
     },
 ]
 

@@ -58,10 +58,7 @@
 #     SELECT session_id, MAX(run_len) FROM runs GROUP BY 1 HAVING MAX(run_len) >= 4 ORDER BY 2 DESC"
 import re
 
-# post-PR #311 (v2 label, faithful prompt body); 6 max consecutive same-anchor turns;
-# ran 2026-05-27 BEFORE the 2026-05-29 anchor-suppression hotfix so live agent injected
-# the anchor — comparison vs recorded validates leg2_anchor_on
-SESSION_ID: str = "newsletter-94b0b07bf9ec"
+SESSION_ID: str = "newsletter-94b0b07bf9ec"  # post-PR #311 (v2 label, faithful prompt body); 6 max consecutive same-anchor turns; ran 2026-05-27 BEFORE the 2026-05-29 anchor-suppression hotfix so live agent injected the anchor — comparison vs recorded validates leg2_anchor_on
 PROMPT_LABEL: str = "v2"
 MODEL: str = "gpt-4.1-mini"
 TEMPERATURE: float = 0.3
@@ -182,8 +179,7 @@ display(
         f"**Session:** `{meta.session_id}` (started `{meta.started_at[:19]}`)  \n"
         f"**Loaded turns:** {len(loaded_turns)}  \n"
         f"**Distinct anchors selected:** {distinct}  \n"
-        f"**Top anchor:** {top_n}/{len(anchors)} ({top_n/len(anchors):.0%}) — "
-        f"`{(top_anchor or '')[:80]}…`  \n"
+        f"**Top anchor:** {top_n}/{len(anchors)} ({top_n/len(anchors):.0%}) — `{(top_anchor or '')[:80]}…`  \n"
         f"**Lock-rate probe:** `{LOCK_TERMS.pattern}`"
     )
 )
@@ -224,8 +220,7 @@ def _compose_with_anchor(policy: ResponsePolicy) -> str:
         parts.append(f"Anchor on: {policy.hook_anchor}")
     if policy.next_move_type == "drill_down" and policy.topic_content_id:
         parts.append(
-            "Next move: drill_down via "
-            f'ask_about_content(content_id="{policy.topic_content_id}")'
+            f'Next move: drill_down via ask_about_content(content_id="{policy.topic_content_id}")'
         )
     else:
         parts.append(f"Next move: {policy.next_move_type}")
@@ -363,8 +358,7 @@ _JUDGE = ChatOpenAI(
 _JUDGE_PROMPT = (
     "You score a voice-agent response on three dimensions, 1-5 each.\n\n"
     "Dimensions:\n"
-    "- specificity: does the response cite named entities, numbers, or concrete "
-    "examples\n"
+    "- specificity: does the response cite named entities, numbers, or concrete examples\n"
     "  drawn from the Topic Card / user context? (5 = many specifics, 1 = abstract)\n"
     "- focus: does the response orient around ONE concept tightly, or sprawl\n"
     "  across many unrelated points? (5 = tight focus, 1 = sprawl)\n"
@@ -442,11 +436,9 @@ print(f"done. {len(judgements)} judgements.")
 # ## Aggregate verdict
 #
 # Per-leg mean scores plus dimension breakdown. Look for:
-# - which leg wins on `focus` (rotation/deletion should beat suppressed-but-locked if
-#   anchor matters)
+# - which leg wins on `focus` (rotation/deletion should beat suppressed-but-locked if anchor matters)
 # - which leg wins on `specificity` (anchor injection should help if it's load-bearing)
-# - whether `leg3_no_policy` is comparable to `leg1` / `leg2` — that's the Notion-idea
-#   call
+# - whether `leg3_no_policy` is comparable to `leg1` / `leg2` — that's the Notion-idea call
 #
 
 # %%
@@ -457,8 +449,7 @@ for j in judgements:
     by_leg[j.leg].append(j)
 
 print(
-    f"{'leg':>18}  {'n':>3}  {'specificity':>11}  {'focus':>6}  {'fit':>5}  "
-    f"{'total':>5}"
+    f"{'leg':>18}  {'n':>3}  {'specificity':>11}  {'focus':>6}  {'fit':>5}  {'total':>5}"
 )
 for label, js in by_leg.items():
     if not js:
@@ -467,8 +458,7 @@ for label, js in by_leg.items():
     fo = mean(j.score.focus for j in js)
     fi = mean(j.score.fit for j in js)
     print(
-        f"{label:>18}  {len(js):>3}  {sp:>11.2f}  {fo:>6.2f}  {fi:>5.2f}  "
-        f"{(sp+fo+fi):>5.2f}"
+        f"{label:>18}  {len(js):>3}  {sp:>11.2f}  {fo:>6.2f}  {fi:>5.2f}  {(sp+fo+fi):>5.2f}"
     )
 
 
@@ -491,12 +481,10 @@ def html_for_judgement(j):
         else ("#cc8800" if (s.specificity + s.focus + s.fit) / 3 >= 3 else "#a72929")
     )
     return (
-        f"<div style='border-left:3px solid {color};padding:0.5em;margin:0.3em 0;"
-        "font-size:0.9em'>"
+        f"<div style='border-left:3px solid {color};padding:0.5em;margin:0.3em 0;font-size:0.9em'>"
         f"<b>{j.leg}</b> · spec={s.specificity} foc={s.focus} fit={s.fit} "
         f"<span style='color:#888'>· {s.why}</span><br>"
-        "<pre style='white-space:pre-wrap;background:#f8f8f8;padding:0.5em;"
-        f"margin:0.3em 0;font-size:0.85em'>{j.response[:1200]}</pre>"
+        f"<pre style='white-space:pre-wrap;background:#f8f8f8;padding:0.5em;margin:0.3em 0;font-size:0.85em'>{j.response[:1200]}</pre>"
         f"</div>"
     )
 
@@ -515,8 +503,7 @@ for ord_idx in sorted(by_ord):
     )
     display(
         HTML(
-            "<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;"
-            "margin:0.5em 0'>"
+            f"<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;margin:0.5em 0'>"
             f"<b>Turn {ord_idx}</b> · {sample.user_turn[:200]}"
             f"{html_blocks}</div>"
         )
@@ -528,21 +515,16 @@ for ord_idx in sorted(by_ord):
 #
 # From the aggregate table above:
 #
-# - **If `leg3_no_policy` ≥ `leg2_anchor_on` ≥ `leg1_current` on total score** → the
-#   Notion idea ('delete intent_classifier + policy router; reshape policy_log as
-#   descriptive observability') is directionally validated. Next session deletes the
-#   policy machinery. Close tasks #1, #3, #10, #12.
-# - **If `leg2_anchor_on` ≥ `leg3_no_policy` AND `leg2_anchor_on` > `leg1_current`** →
-#   anchor injection earns its keep IF rotation is added. Task #1 (rotation) + task #3
-#   (shorter values) become worth shipping.
-# - **If `leg1_current` is competitive with both alternatives** → the hotfix-suppressed
-#   state is fine. Close #1 + #3 as not worth doing. The substrate paid off by saying
-#   'stop, don't patch'.
+# - **If `leg3_no_policy` ≥ `leg2_anchor_on` ≥ `leg1_current` on total score** → the Notion idea
+#   ('delete intent_classifier + policy router; reshape policy_log as descriptive observability')
+#   is directionally validated. Next session deletes the policy machinery. Close tasks #1, #3, #10, #12.
+# - **If `leg2_anchor_on` ≥ `leg3_no_policy` AND `leg2_anchor_on` > `leg1_current`** → anchor injection
+#   earns its keep IF rotation is added. Task #1 (rotation) + task #3 (shorter values) become worth shipping.
+# - **If `leg1_current` is competitive with both alternatives** → the hotfix-suppressed state is fine.
+#   Close #1 + #3 as not worth doing. The substrate paid off by saying 'stop, don't patch'.
 #
 # Caveats:
 # - N = 1 session × 1 judge × 1 sample per turn. Directional, not significant.
-# - Re-run on 2-3 more lock-in sessions before locking in the decision (loop the
-#   SESSION_ID config).
-# - The judge isn't self-eval'd; if its scores feel surprising vs the eyeball render,
-#   suspect the rubric first.
+# - Re-run on 2-3 more lock-in sessions before locking in the decision (loop the SESSION_ID config).
+# - The judge isn't self-eval'd; if its scores feel surprising vs the eyeball render, suspect the rubric first.
 #

@@ -20,10 +20,8 @@
 #
 # - **What this workbench answers.** One sentence.
 # - **Substrate it builds on.** Bench / replay / scenario / raw stores.
-# - **Out-of-scope fidelity gaps.** Anything the substrate cannot model (tool bindings,
-#   session intent…).
-# - **Decision the output supports.** Eyeball-pass? Score-driven? What ships if the
-#   answer is positive?
+# - **Out-of-scope fidelity gaps.** Anything the substrate cannot model (tool bindings, session intent…).
+# - **Decision the output supports.** Eyeball-pass? Score-driven? What ships if the answer is positive?
 
 # %% tags=["config", "parameters"]
 # Single source of truth for every dial — papermill injects overrides into this cell
@@ -55,14 +53,12 @@ for sub in ("packages/eval/src", "packages/core/src", "packages/knowledge/src"):
         sys.path.insert(0, p)
 
 # %% tags=["load"]
-# Read fixtures / sessions / contents. Read-only — do not mutate stores from a
-# workbench.
+# Read fixtures / sessions / contents. Read-only — do not mutate stores from a workbench.
 
 # %% tags=["adapter"]
 # Bridge from raw input to the canonical assembly surface.
-# Always route through `core.prompts.assembly` (or
-# `eval.session_replays.runner._per_turn_injection`) — never hand-roll a
-# `build_messages` here, that's how composer drift creeps in.
+# Always route through `core.prompts.assembly` (or `eval.session_replays.runner._per_turn_injection`)
+# — never hand-roll a `build_messages` here, that's how composer drift creeps in.
 
 # %% tags=["fire"]
 # Issue the LLM / judge calls per variant.
@@ -82,6 +78,4 @@ for sub in ("packages/eval/src", "packages/core/src", "packages/knowledge/src"):
 # %% [markdown] tags=["act"]
 # ## Act
 #
-# What ships if the result is positive, what changes if it is negative. Findings worth
-# keeping go in local gitignored scratch; the notebook itself is the reproducible
-# source.
+# What ships if the result is positive, what changes if it is negative. Findings worth keeping go in local gitignored scratch; the notebook itself is the reproducible source.

@@ -51,14 +51,12 @@ MAX_TOKENS: int = 1024
 TURN_LIMIT: int = 21
 
 # Lock-rate probe — set these to the concept production locked onto.
-# Inspect with: SELECT hook_anchor, COUNT(*) FROM policy_log WHERE session_id=... GROUP
-# BY 1 ORDER BY 2 DESC.
+# Inspect with: SELECT hook_anchor, COUNT(*) FROM policy_log WHERE session_id=... GROUP BY 1 ORDER BY 2 DESC.
 LOCK_TERMS = re.compile(
     r"\b(grounded continuous evaluation|gce|monte carlo|reward hack)\b", re.I
 )
 
-# explore-intent predicate — fires for turns whose user_text looks like "give me
-# something else".
+# explore-intent predicate — fires for turns whose user_text looks like "give me something else".
 EXPLORE_PHRASES = (
     "something else",
     "what else",
@@ -122,11 +120,9 @@ top_anchor, top_n = Counter(input_anchors).most_common(1)[0]
 display(
     Markdown(
         f"**Session:** `{meta.session_id}` (started `{meta.started_at[:19]}`)  \n"
-        f"**Recorded with prompt:** `{meta.main_agent_prompt_label}` (held fixed "
-        "across branches)  \n"
+        f"**Recorded with prompt:** `{meta.main_agent_prompt_label}` (held fixed across branches)  \n"
         f"**Loaded turns:** {len(loaded_turns)}  \n"
-        f"**Production policy_log anchor lock:** {top_n}/{len(input_anchors)} "
-        f"({top_n/len(input_anchors):.0%}) — `{top_anchor[:70]}…`  \n"
+        f"**Production policy_log anchor lock:** {top_n}/{len(input_anchors)} ({top_n/len(input_anchors):.0%}) — `{top_anchor[:70]}…`  \n"
         f"**Lock-rate probe:** `{LOCK_TERMS.pattern}`"
     )
 )
@@ -153,8 +149,7 @@ async def invoke(messages):
 # Three branches. Same prompt across all; different override stacks.
 explore_override = reclassify_intent(
     predicate=lambda t: any(p in t.user_text.lower() for p in EXPLORE_PHRASES),
-    # closest existing intent; swap when 'explore' lands as a real class
-    new_intent="applicability",
+    new_intent="applicability",  # closest existing intent; swap when 'explore' lands as a real class
 )
 rotation_override = rotate_anchor(max_consecutive=MAX_CONSECUTIVE)
 
@@ -175,18 +170,15 @@ for label, ovs in branches.items():
     distinct = len({a for a in anchors if a})
     branch_anchor_top[label] = n
     print(
-        f"  {label:>16}: top-anchor recurrence {n}/{len(anchors)} "
-        f"({n/len(anchors):.0%}), distinct anchors = {distinct}"
+        f"  {label:>16}: top-anchor recurrence {n}/{len(anchors)} ({n/len(anchors):.0%}), distinct anchors = {distinct}"
     )
 
-# Sanity-check: overrides must actually change the policy distribution vs baseline. If
-# an override fires zero times, the predicate is wrong or the symptom isn't in this
-# session.
+# Sanity-check: overrides must actually change the policy distribution vs baseline.
+# If an override fires zero times, the predicate is wrong or the symptom isn't in this session.
 for label in ("explore_intent", "anchor_rotation"):
     assert branch_anchor_top[label] != branch_anchor_top["baseline"], (
         f"{label!r} did not change anchor distribution — predicate matched 0 turns. "
-        "Adjust EXPLORE_PHRASES / MAX_CONSECUTIVE or pick a session that exhibits the "
-        "symptom."
+        f"Adjust EXPLORE_PHRASES / MAX_CONSECUTIVE or pick a session that exhibits the symptom."
     )
 
 # %% [markdown]
@@ -237,8 +229,7 @@ for label, res in results.items():
 # override broke the response monotony.
 print(f"{'#':>3}  user_text (first 6 words)")
 print(
-    f"     {'recorded':<28} {'baseline':<28} {'explore_intent':<28} "
-    f"{'anchor_rotation':<28}"
+    f"     {'recorded':<28} {'baseline':<28} {'explore_intent':<28} {'anchor_rotation':<28}"
 )
 for i, t0 in enumerate(results["baseline"].turns):
     user_short = " ".join(t0.user_text.split()[:6])
