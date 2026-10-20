@@ -43,7 +43,7 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**46 probe definitions across 11 fixture files → 115 cases loaded, 114 executed** (a
+**46 probe definitions across 11 fixture files → 113 cases loaded, 112 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe is
 quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
