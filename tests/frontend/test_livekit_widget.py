@@ -73,8 +73,16 @@ window.LivekitClient = {
     ROOM_DELETED: 'ROOM_DELETED', ROOM_CLOSED: 'ROOM_CLOSED',
   },
   createLocalAudioTrack: async () => ({
-    isMuted: false, mute: async function () { this.isMuted = true; },
+    isMuted: false,
+    // __lk.deferMute: hold the first mute until the test calls __lk.finishMute().
+    mute: async function () {
+      if (window.__lk.deferMute) {
+        await new Promise((resolve) => { window.__lk.finishMute = resolve; });
+      }
+      this.isMuted = true;
+    },
     unmute: async function () { this.isMuted = false; },
+    stop: () => { window.__lk.micStops = (window.__lk.micStops || 0) + 1; },
   }),
 };
 })();
@@ -420,6 +428,7 @@ async def test_resume_after_a_pause_rejoins_the_room_and_restarts_the_service(
     await _connect_fresh(page)
     await page.evaluate("lkPause()")
     await _offered(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}  # the leave mark
     await page.click("#lk-resume")
     await page.wait_for_function(
         "document.getElementById('lk-disconnect').offsetParent !== null"
@@ -429,6 +438,10 @@ async def test_resume_after_a_pause_rejoins_the_room_and_restarts_the_service(
         "GET /token",
         "GET /token?room=newsletter-fresh0000000",
     ]
+    assert (
+        await page.evaluate("__lk.rooms[1].localParticipant.identity")
+        == "user-fresh000"
+    )
     assert await page.evaluate("__native") == ["start", "stop", "start"]
 
 
@@ -658,3 +671,61 @@ async def test_a_pause_during_a_network_drop_retry_stops_the_retry_joining(open_
     assert await page.evaluate("__lk.rooms.length") == 1
     assert await page.evaluate("__native") == ["start", "stop"]
     assert await _visible(page, "#lk-resume")
+
+
+async def test_a_pause_while_resuming_keeps_the_resume_offer(open_page):
+    import asyncio
+
+    server = Server()
+    server.live = _paused()
+    page = await open_page(server)
+    await _offered(page)
+    server.token_gate = asyncio.Event()
+    await page.click("#lk-resume")
+    while not server.calls("/token"):  # the Resume is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    server.token_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await _visible(page, "#lk-resume")
+    assert not await _visible(page, "#lk-connect")
+
+
+async def test_resume_works_while_an_abandoned_retry_is_still_in_flight(open_page):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await _connect_fresh(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}
+    server.token_gate = asyncio.Event()
+    await page.evaluate("__lk.rooms[0].emit('disconnected', 'SIGNAL_CLOSE')")
+    while len(server.calls("/token")) < 2:  # the retry is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    await _offered(page)
+    await page.click("#lk-resume")
+    server.token_gate.set()
+    await page.wait_for_function(
+        "document.getElementById('lk-disconnect').offsetParent !== null"
+    )
+
+    assert len(server.calls("/token")) == 3
+    assert (
+        await page.evaluate("__lk.rooms.at(-1).localParticipant.identity")
+        == "user-fresh000"
+    )
+
+
+async def test_a_pause_while_the_mic_is_starting_stops_the_mic(open_page):
+    server = Server()
+    page = await open_page(server)
+    await page.evaluate("__lk.deferMute = true")
+    await page.click("#lk-connect")
+    await page.wait_for_function("typeof __lk.finishMute === 'function'")
+    await page.evaluate("lkPause()")
+    await page.evaluate("__lk.finishMute()")
+    await page.wait_for_timeout(300)
+
+    assert await page.evaluate("__lk.micStops") == 1

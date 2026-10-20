@@ -55,6 +55,8 @@ let _agentWaitTimer = null;
 let _keepaliveCtx = null;  // AudioContext for background audio keepalive
 let _connecting = false;   // one connect attempt at a time (timer, online, Connect, restore)
 let _connectGen = 0;       // bumped by lkPause; a connect started earlier backs out at its next await
+let _connectingRoom = null; // the room a connect in flight is rejoining, before _saveSession records it
+let _connectingGen = 0;    // _connectGen of the newest connect; an abandoned one neither blocks nor ends a newer one
 
 // Rejoin budget: under the room's 180s departure_timeout (routes.py).
 const _REJOIN_BUDGET_MS = 150 * 1000;
@@ -282,9 +284,12 @@ function lkSetButtons(connected) {
 }
 
 async function lkConnect(rejoinRoom) {
-  if (_connecting) return;
+  if (_connecting && _connectingGen === _connectGen) return;
   _connecting = true;
   const gen = _connectGen;
+  _connectingGen = gen;
+  _connectingRoom = rejoinRoom || null;
+  let mic = null;
   _lookupGen++;  // drop any /session/live answer still in flight
   clearTimeout(_rejoinTimer);  // a manual Connect supersedes a pending retry
   _rejoinTimer = null;
@@ -430,14 +435,12 @@ async function lkConnect(rejoinRoom) {
       }
     }
 
-    const mic = await createLocalAudioTrack();
-    if (gen !== _connectGen) {
-      mic.stop();  // else the mic stays open after the pause
-      return;
-    }
+    mic = await createLocalAudioTrack();
+    if (gen !== _connectGen) return;
     _micTrack = mic;
-    await _micTrack.mute();                              // always start muted
-    await _room.localParticipant.publishTrack(_micTrack);
+    await mic.mute();                                    // always start muted
+    if (gen !== _connectGen) return;
+    await _room.localParticipant.publishTrack(mic);
     if (gen !== _connectGen) return;
 
     // Check if the agent (remote participant) is present.
@@ -509,7 +512,8 @@ async function lkConnect(rejoinRoom) {
     // A network-drop retry keeps going; _scheduleRejoin expires it when the budget runs out.
     else if (rejoinRoom) _scheduleRejoin();
   } finally {
-    _connecting = false;
+    if (_connectingGen === gen) _connecting = false;
+    if (gen !== _connectGen) mic?.stop();  // abandoned by lkPause: else the mic stays open
   }
 }
 
@@ -610,7 +614,7 @@ async function lkPause() {
   _releaseWakeLock();
   _disableBackgroundAudio();
   _nativeAudio.stop();  // the Disconnected handler deliberately keeps the service
-  const left = _getSavedSession();
+  const left = _getSavedSession()?.room || (_connecting ? _connectingRoom : null);
   const identity = _room?.localParticipant?.identity;
   _clearSession();  // no network-drop retry: the user left on purpose
   _resetRejoin();
@@ -635,7 +639,7 @@ async function lkPause() {
   // agent's leave mark answers "none" and would leave only Connect, which
   // closes the paused room. A lookup on return still corrects the offer.
   const now = new Date(Date.now()).toISOString();
-  _offerLive({ state: 'paused', room: left.room, identity, left_at: now, now });
+  _offerLive({ state: 'paused', room: left, identity, left_at: now, now });
 }
 
 // Called from NiceGUI's ui.run_javascript() for typed chat input.
