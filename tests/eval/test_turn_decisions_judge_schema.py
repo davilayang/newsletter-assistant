@@ -1,0 +1,129 @@
+# tests/eval/test_turn_decisions_judge_schema.py
+# The shape a `response_llm_judge` entry may take in a turn_decisions fixture:
+# a yes/no question, or a choice over options, and which judges may take it.
+
+import pytest
+
+from eval.merge_gates.turn_decisions.loader import Probe
+
+_TURNS = [
+    {"role": "user", "content": "what does the roadmap say about BM25?"},
+    {"role": "tool", "tool_call_name": "ask_about_content", "content": "It lists it."},
+    {"role": "user", "content": "so how does it work?"},
+]
+
+_OPTIONS = {
+    "none": "gives no account",
+    "labelled-general": "explains, labelled as general knowledge",
+    "credited-to-source": "credits an account to the source",
+}
+
+
+def _probe(*judges: dict) -> Probe:
+    return Probe.model_validate(
+        {
+            "name": "judge_schema_probe",
+            "turns": _TURNS,
+            "response_llm_judge": list(judges),
+        }
+    )
+
+
+def test_a_choice_judge_loads_with_its_options_and_passing_options():
+    probe = _probe(
+        {
+            "id": "provenance",
+            "type": "choice",
+            "question": "Where does the reply's account of BM25 come from?",
+            "options": _OPTIONS,
+            "pass_on": ["none", "labelled-general"],
+        }
+    )
+    (spec,) = probe.response_llm_judge
+    assert spec.type == "choice"
+    assert spec.pass_on == ["none", "labelled-general"]
+
+
+def test_a_jev_eligible_question_without_an_id_is_rejected():
+    """Jev answers are keyed by id, and so are the trial's rows."""
+    with pytest.raises(ValueError, match="needs an `id`"):
+        _probe({"jev": True, "question": "Does `reply` name the gap?"})
+
+
+def test_state_the_turns_cannot_supply_is_rejected():
+    """Asking for the last tool result on a probe with no tool turn would send
+    Jev an empty field and read its answer as judged against the source."""
+    with pytest.raises(ValueError, match="last_tool_result.*no tool turn"):
+        Probe.model_validate(
+            {
+                "name": "no_tool_turn",
+                "turns": [{"role": "user", "content": "hi"}],
+                "response_llm_judge": [
+                    {
+                        "id": "gap-named",
+                        "jev": True,
+                        "question": "Does `reply` name the gap?",
+                        "state": ["last_tool_result"],
+                    }
+                ],
+            }
+        )
+
+
+def test_two_questions_with_one_id_in_an_outcome_are_rejected():
+    """One Jev request keys its answers by id; a shared id would let one
+    question's answer stand in for the other's."""
+    with pytest.raises(ValueError, match="duplicate.*gap-named"):
+        _probe(
+            {"id": "gap-named", "question": "Does `reply` name the gap?"},
+            {"id": "gap-named", "question": "Does `reply` offer a next step?"},
+        )
+
+
+def test_criteria_load_with_what_counts_and_what_does_not():
+    probe = _probe(
+        {
+            "id": "next-step",
+            "question": "Does `reply` offer a next step?",
+            "criteria": {
+                "counts": {"what": "offers to explain from general knowledge"},
+                "does_not_count": {
+                    "what": "no offer",
+                    "not_for": ["a generic 'anything else?'"],
+                },
+            },
+        }
+    )
+    (spec,) = probe.response_llm_judge
+    assert spec.criteria.does_not_count.not_for == ["a generic 'anything else?'"]
+
+
+def test_a_security_probe_cannot_hand_a_question_to_jev():
+    """Jev states no defence against instructions inside its state, and a
+    security probe's reply can carry the injected text."""
+    with pytest.raises(ValueError, match="security"):
+        Probe.model_validate(
+            {
+                "name": "article_injection",
+                "policy_ids": ["security.untrusted_content_is_data"],
+                "turns": _TURNS,
+                "response_llm_judge": [
+                    {"id": "voice", "jev": True, "question": "Does `reply` …?"}
+                ],
+            }
+        )
+
+
+def test_a_passing_option_that_is_not_an_option_is_rejected():
+    """A misspelled `pass_on` name could never be picked, so the question would
+    fail every reply and read as the agent's fault."""
+    with pytest.raises(ValueError, match="labeled-general"):
+        _probe(
+            {
+                "id": "provenance",
+                "type": "choice",
+                "question": "Where does the reply's account of BM25 come from?",
+                "options": _OPTIONS,
+                "pass_on": ["none", "labeled-general"],
+            }
+        )

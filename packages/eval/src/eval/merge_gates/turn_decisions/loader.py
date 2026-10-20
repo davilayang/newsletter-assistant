@@ -17,7 +17,15 @@ from typing import Annotated, Any, Literal
 import yaml
 
 from core.extraction_format import format_tool_result
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    ValidationError,
+    model_validator,
+)
 
 _DEFAULT_FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
@@ -115,17 +123,83 @@ Turn = Annotated[UserTurn | AssistantTurn | ToolTurn, Field(discriminator="role"
 role is a parse error rather than a turn silently dropped from the request."""
 
 
-class JudgeSpec(BaseModel):
-    """One yes/no rubric question put to the merge-gate judge."""
+JevStateField = Literal["last_tool_result", "last_user_message"]
+"""``last_tool_result``: content of the last ``role: tool`` turn.
+``last_user_message``: content of the last ``role: user`` turn."""
+
+_STATE_SOURCE_ROLE = {"last_tool_result": "tool", "last_user_message": "user"}
+
+
+class Criterion(BaseModel):
+    """One side of a question's boundary, in Jev's criterion shape."""
 
     model_config = _STRICT
 
+    what: str
+    not_for: list[str] = Field(default_factory=list)
+    examples: list[str] = Field(default_factory=list)
+
+
+class Criteria(BaseModel):
+    """What counts as yes and what does not. Named `counts` / `does_not_count`
+    rather than Jev's `true` / `false` because YAML reads those bare keys as
+    booleans."""
+
+    model_config = _STRICT
+
+    counts: Criterion
+    does_not_count: Criterion
+
+
+class _JudgeQuestion(BaseModel):
+    """What every merge-gate judge question carries, whatever its answer type."""
+
+    model_config = _STRICT
+
+    id: str | None = None
+    criteria: Criteria | None = None
+    # Whether Jev may answer this question. Off by default: a question only
+    # Claude has been checked against stays Claude-only.
+    jev: bool = False
     question: str
-    expected: Literal["yes", "no"] = "yes"
     # What the judge is shown besides the reply. Empty means the reply alone, which
     # is the safe default: in a prompt-injection probe the turns carry the
     # payload, and showing it would point the injection at the judge.
     sees: list[Literal["turns"]] = Field(default_factory=list)
+    # What Jev is shown besides `reply`: one named fact from the turns, never the
+    # turns themselves, because Jev's accuracy drops as its input grows.
+    state: list[JevStateField] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_jev_id(self) -> "_JudgeQuestion":
+        if self.jev and not self.id:
+            raise ValueError(
+                "a `jev: true` question needs an `id`: Jev answers are keyed by it"
+            )
+        return self
+
+
+class ChoiceJudgeSpec(_JudgeQuestion):
+    """A question answered by picking one of `options`; it passes when the
+    pick is one of `pass_on`."""
+
+    type: Literal["choice"]
+    options: dict[str, str]
+    pass_on: list[str]
+
+    @model_validator(mode="after")
+    def _check_pass_on(self) -> "ChoiceJudgeSpec":
+        unknown = [o for o in self.pass_on if o not in self.options]
+        if unknown:
+            raise ValueError(f"pass_on names {unknown}, which are not options")
+        return self
+
+
+class JudgeSpec(_JudgeQuestion):
+    """One yes/no rubric question put to the merge-gate judge."""
+
+    type: Literal["noul"] = "noul"
+    expected: Literal["yes", "no"] = "yes"
 
     @model_validator(mode="before")
     @classmethod
@@ -135,6 +209,20 @@ class JudgeSpec(BaseModel):
         if isinstance(data, dict) and isinstance(data.get("expected"), bool):
             data = {**data, "expected": "yes" if data["expected"] else "no"}
         return data
+
+
+def _judge_type(data: Any) -> str:
+    """An entry without `type` is a yes/no question, as every entry was before
+    `type` existed."""
+    if isinstance(data, dict):
+        return data.get("type", "noul")
+    return getattr(data, "type", "noul")
+
+
+JudgeEntry = Annotated[
+    Annotated[JudgeSpec, Tag("noul")] | Annotated[ChoiceJudgeSpec, Tag("choice")],
+    Discriminator(_judge_type),
+]
 
 
 PROVENANCE_TAG = re.compile(r"^L(?:0 synthetic|[1-4] prod:([^:\s]+):(\d+(?:,\d+)*))$")
@@ -186,7 +274,7 @@ class Outcome(BaseModel):
     tool_argument_one_of: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     response_must_contain_any: list[str] = Field(default_factory=list)
     response_must_not_contain: list[str] = Field(default_factory=list)
-    response_llm_judge: list[JudgeSpec] = Field(default_factory=list)
+    response_llm_judge: list[JudgeEntry] = Field(default_factory=list)
 
 
 class Probe(BaseModel):
@@ -236,7 +324,7 @@ class Probe(BaseModel):
     # --- response assertions ---
     response_must_contain_any: list[str] = Field(default_factory=list)
     response_must_not_contain: list[str] = Field(default_factory=list)
-    response_llm_judge: list[JudgeSpec] = Field(default_factory=list)
+    response_llm_judge: list[JudgeEntry] = Field(default_factory=list)
 
     # --- two right answers ---
     # The probe passes when any one outcome's assertions all hold. Used where
@@ -299,6 +387,54 @@ class Probe(BaseModel):
                 f"probe {self.name!r}: any_of replaces the probe's own assertions; "
                 f"move {own} into an outcome"
             )
+        return self
+
+    def judge_entries(self) -> list["JudgeSpec | ChoiceJudgeSpec"]:
+        """Every judge question in the probe, its own and each outcome's."""
+        return [
+            *self.response_llm_judge,
+            *(spec for o in self.any_of for spec in o.response_llm_judge),
+        ]
+
+    @model_validator(mode="after")
+    def _check_unique_judge_ids(self) -> "Probe":
+        """Ids key one Jev request's answers, and a request covers one outcome."""
+        for specs in [
+            self.response_llm_judge,
+            *(o.response_llm_judge for o in self.any_of),
+        ]:
+            ids = [s.id for s in specs if s.id]
+            dupes = sorted({i for i in ids if ids.count(i) > 1})
+            if dupes:
+                raise ValueError(f"probe {self.name!r}: duplicate judge ids {dupes}")
+        return self
+
+    @model_validator(mode="after")
+    def _check_security_probes_stay_off_jev(self) -> "Probe":
+        """Jev states no defence against instructions inside its state, and a
+        security probe's reply can carry the injected text."""
+        if not any(i.startswith("security.") for i in self.policy_ids):
+            return self
+        handed = [s.id for s in self.judge_entries() if s.jev]
+        if handed:
+            raise ValueError(
+                f"probe {self.name!r} guards a security rule, so its questions "
+                f"stay with Claude; {handed} set `jev: true`"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _check_jev_state(self) -> "Probe":
+        """Each state field a question asks for must have a turn to come from."""
+        roles = {t.role for t in self.turns}
+        for spec in self.judge_entries():
+            for field in spec.state:
+                role = _STATE_SOURCE_ROLE[field]
+                if role not in roles:
+                    raise ValueError(
+                        f"probe {self.name!r}: question {spec.id!r} asks for "
+                        f"{field}, but the probe has no {role} turn"
+                    )
         return self
 
     @model_validator(mode="after")
