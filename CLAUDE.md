@@ -76,8 +76,12 @@ Anything written into a **tracked** file (code comment, docstring, README, CHANG
 
 1. **No links or path references to `ai-plannings/...`, `ai-findings/...`, or `docs/superpowers/...`** in tracked content. They'll render as broken links on GitHub and dead refs in a fresh clone.
 2. **No orphan tags** like `F14` / `F8` / `§5.2` that only make sense alongside the planning doc. Describe what the thing actually is or does. `"F14 — drop the content-type echo"` → `"Drop the redundant Content-type echo (the caller already supplies the value via a routing tag, nothing downstream reads it)."`
-3. **Cite empirical evidence inline.** `"Baseline A/B at N=6 returned 3 ties + 1 inconsistent — evidence the proxy rubric flattens close pairs"` beats `"underperformed in testing"`.
+3. **Cite empirical evidence inline where evidence belongs: CHANGELOG entries, commit messages and prompt design-notes headers.** `"Baseline A/B at N=6 returned 3 ties + 1 inconsistent — evidence the proxy rubric flattens close pairs"` beats `"underperformed in testing"`. Code comments, docstrings and fixture descriptions follow item 5 instead.
 4. **CHANGELOG entries can reference release numbers and tracked files** (anything in git is fair game), just not the gitignored doc paths above.
+5. **Code comments, docstrings and fixture descriptions state what holds now, never what happened.** Say what the thing does, the constraint a future edit would otherwise break, and why that constraint holds. How it was found, what it replaced, when it was red and when it was fixed go in the CHANGELOG entry and the commit message. Test: if the sentence would still be needed after forgetting every past event, with the code unchanged, it stays in the file; otherwise it moves out.
+   - Stays: a live trap in how something works ("matching is substring, so a bare `saved` also rejects *I haven't saved anything*"), and a past number that stops a wrong edit (`"vague apply-intent fired 0 of 57, deliberately not probed"`).
+   - Moves out: `"red in every gate run from 2026-09-29 to 2026-10-19"` and `"consolidated 2026-09-10 from four files"` go to the CHANGELOG or git. A measurement backing a setting goes to the Eval Runs database, and the file states the decision only.
+   - Eval fixtures have the detailed version of this rule in `packages/eval/STYLEGUIDE.md` §10. Prompt design-notes headers under `packages/core/src/core/prompts/` are exempt: holding measurements and rejected variants is their job.
 
 The gitignored docs are useful working memory while you draft a change — they're just not the reference of record once anything ships.
 
