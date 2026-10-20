@@ -66,8 +66,8 @@ class TestRunId:
         monkeypatch.setattr(run_context, "_short_sha", lambda: "571cc62a")
         monkeypatch.setattr(run_context, "_is_dirty", lambda: False)
 
-        assert run_context.make_run_id("run_effects").startswith(
-            "run_effects_571cc62a_"
+        assert run_context.make_run_id("turn_decisions").startswith(
+            "turn_decisions_571cc62a_"
         )
 
     def test_an_inherited_run_id_wins(self, monkeypatch):

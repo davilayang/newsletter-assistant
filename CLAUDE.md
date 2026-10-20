@@ -97,7 +97,7 @@ Two checks are deliberately absent. The eval merge gates below call a live LLM e
 
 ### Prompt-change merge gate
 
-Any PR that changes an agent-facing prompt — `packages/core/src/core/prompts/main_agent/*`, `ask_about_content/*`, `articulation/*`, `session_summary/*` — must run the full offline eval suite (`uv run poe test-turn-decisions-all` + `uv run poe test-run-effects`) and **must not merge on a red result the change caused**. A prompt edit that regresses a probe, or fails a probe guarding the behaviour it touches, is merge-blocking; fix the prompt or, if the probe itself is stale/wrong for the new behaviour, fix the probe in the same PR and say why. Note the `-all`: a plain `test-turn-decisions` skips every probe at `gate_state: on_request`, which is correct for a routine PR and wrong for one that moves a prompt — those probes exist precisely to be checked when the rules they guard change. This is enforced by review discipline today, not CI — so "all pass" is a forward goal and until then the bar is **no new red from your change**. Two things stop a plain pass/fail working: `turn_decisions` reports roughly one spurious red per full run even on an unchanged baseline (issue #504), so a red needs re-running before it is believed; and the comparison that matters is against the merge base, not against zero. Wiring this into CI (run the suite on PRs touching prompt paths, block on regression) is the real-enforcement upgrade once the baseline goes green and `.env.eval` secrets are available to the runner.
+Any PR that changes an agent-facing prompt — `packages/core/src/core/prompts/main_agent/*`, `ask_about_content/*`, `articulation/*`, `session_summary/*` — must run the full offline eval suite (`uv run poe test-turn-decisions-all`) and **must not merge on a red result the change caused**. A prompt edit that regresses a probe, or fails a probe guarding the behaviour it touches, is merge-blocking; fix the prompt or, if the probe itself is stale/wrong for the new behaviour, fix the probe in the same PR and say why. Note the `-all`: a plain `test-turn-decisions` skips every probe at `gate_state: on_request`, which is correct for a routine PR and wrong for one that moves a prompt — those probes exist precisely to be checked when the rules they guard change. This is enforced by review discipline today, not CI — so "all pass" is a forward goal and until then the bar is **no new red from your change**. Two things stop a plain pass/fail working: `turn_decisions` reports roughly one spurious red per full run even on an unchanged baseline (issue #504), so a red needs re-running before it is believed; and the comparison that matters is against the merge base, not against zero. Wiring this into CI (run the suite on PRs touching prompt paths, block on regression) is the real-enforcement upgrade once the baseline goes green and `.env.eval` secrets are available to the runner.
 
 ## Package Manager
 
@@ -114,7 +114,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — 4 workflow categories: `session_scores` runtime scorers, `merge_gates` (`turn_decisions`, `run_effects`, `answer_faithfulness`) pre-merge regression floors, `grader_validation` (`verifier`, `statement_faithfulness`) grader-vs-human calibration, `session_replays` session forensics |
+| `newsletter-eval` | `packages/eval` | Eval harness — 4 workflow categories: `session_scores` runtime scorers, `merge_gates` (`turn_decisions`, `answer_faithfulness`) pre-merge regression floors, `grader_validation` (`verifier`, `statement_faithfulness`) grader-vs-human calibration, `session_replays` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -138,22 +138,20 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the four current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `merge_gates` (pre-merge regression floors — `turn_decisions` declarative LLM-direct probes, `run_effects` multi-turn fixtures with tool-boundary mock, `answer_faithfulness`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `statement_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions. `run_effects` supports replay mode (`mode: replay`, offline, no API key) and LLM-driven mode (`mode: llm`, needs `.env.eval`) at the code level, but the corpus is currently one fixture file (`queue_item_request.yaml`) expanding via a `cases:` list into 3 cases (the base plus 2 named cases; a fourth, `named_by_topic`, is quarantined as a commented-out block in the fixture), and all 3 run `mode: llm` — no replay fixture is left, so the surface cannot run today without `.env.eval` credentials. Only 3 assertions are exercised, matching `run_effects/loader.py`'s `ASSERTION_KEYS` in full: `response_must_not_contain`, `session_assert.ttft_p90_under_ms`, `resilience.tool_retry_count`. The loader rejects a fixture naming a key absent from `ASSERTION_KEYS`, and `tests/eval/test_run_effects_assertion_wiring.py` fails on a checker no fixture exercises.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the four current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `merge_gates` (pre-merge regression floors — `turn_decisions` declarative LLM-direct probes, `answer_faithfulness`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `statement_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions.
 
 Quick start:
 ```bash
 uv run poe test-turn-decisions                         # Run all turn_decisions evals except gate_state: on_request probes
 uv run poe test-turn-decisions-one stt                 # Run by name (substring match)
 uv run poe test-turn-decisions-all                     # Run every probe including gate_state: on_request — required before freezing a prompt, and on any PR touching a prompt
-uv run poe test-run-effects                     # Run all run_effects fixtures (replay mode needs no API key; LLM-mode fixtures fail without .env.eval rather than skipping)
-uv run poe test-run-effects-one queue_item_request     # Run by name (substring match)
 uv run poe test-verifier                          # Offline baseline harness for the ask_about_content grounding-verifier lexical check — reports precision/recall, no live gate (ask_about_content is observe-only; needs .env.eval + a corpus.db with the fixture content_ids)
 uv run poe test-answer-faithfulness               # Regression floor for the shipped ask_about_content answer shape — asserts deterministic axes (cite-leak, index-correctness) vs baseline.json; full acceptable gate is a hand-run jury pass (needs .env.eval)
 uv run poe ledger                                 # Regenerate packages/eval/src/eval/merge_gates/ledger.yaml — which main_agent prompt rule each probe guards; committed, diffed by tests/eval/test_probe_ledger.py
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
-**Requires:** `.env.eval` with `EVAL_API_KEY` (see `.env.eval.example`) — used by the LLM-judge path. The model, API surface and reasoning effort the probes run against come from `config/models.yaml`, the same file production reads, so a backend change moves the evals with it. `.env.eval` also accepts `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`, and `LANGFUSE_TRACING_ENVIRONMENT` to trace every gate-run task (`test-turn-decisions`, `-all`, `-one`, `test-run-effects`, `test-run-effects-one`) to Langfuse (one session per run, one trace per probe, a `gate_pass` score on each) — optional, and a missing key just leaves the run untraced rather than failing it.
+**Requires:** `.env.eval` with `EVAL_API_KEY` (see `.env.eval.example`) — used by the LLM-judge path. The model, API surface and reasoning effort the probes run against come from `config/models.yaml`, the same file production reads, so a backend change moves the evals with it. `.env.eval` also accepts `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`, and `LANGFUSE_TRACING_ENVIRONMENT` to trace every gate-run task (`test-turn-decisions`, `-all`, `-one`) to Langfuse (one session per run, one trace per probe, a `gate_pass` score on each) — optional, and a missing key just leaves the run untraced rather than failing it.
 
 **Long-term result storage.** Headline eval / benchmark / calibration results (a κ, a recall/precision, a decision number that picked an arm or cleared a gate) are recorded to the Notion **"Knowledge OS — Eval Runs"** database (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes` (numbers a fresh reader can interpret without the run). `results/*.json` is gitignored scratch, not the record of record. Surface the candidate rows and confirm before writing — same surface-then-confirm rule as the Decisions DB.
 
@@ -234,9 +232,8 @@ packages/
   eval/src/eval/          # Evaluation harness — see packages/eval/README.md for the full layout
     session_scores/       # Runtime scorers (8 modules): write_gate, pii, pii_in_tool_arguments, injection, tool_success, context_pressure, answer_verification, spoken_faithfulness
     merge_gates/          # Pre-merge regression floors — one shipped subject vs a committed baseline each
-      ledger.py            #   Regenerates ledger.yaml (committed) — maps each turn_decisions/run_effects probe to the main_agent prompt rule it guards; run via `uv run poe ledger`, diffed by tests/eval/test_probe_ledger.py
+      ledger.py            #   Regenerates ledger.yaml (committed) — maps each turn_decisions probe to the main_agent prompt rule it guards; run via `uv run poe ledger`, diffed by tests/eval/test_probe_ledger.py
       turn_decisions/          #   LLM-direct YAML probes — tool selection + response text + LLM-judge rubrics (fully offline-from-codebase; needs .env.eval)
-      run_effects/      #   Multi-turn YAML fixtures whose every tool call is answered by a mock dispatcher at the TOOL boundary (tool bodies never execute, so no agent DB write happens during a run); asserts on tool arg shape + tool result content + turn shape + latency + session lifecycle (replay mode: offline, no API key; llm mode: needs .env.eval)
       answer_faithfulness/  #   Regression floor for the shipped ask_about_content answer shape (needs .env.eval)
     grader_validation/    # Grader-vs-human calibration before a judge is trusted to score at scale
       verifier/           #   Offline baseline harness for the ask_about_content grounding-verifier lexical check
@@ -354,11 +351,10 @@ scripts/                  # Deployment, migration, and utility scripts — see s
 tests/                    # Tests (stay at root)
   agent/
     test_turn_decisions.py    # Thin pytest shim — imports from eval.merge_gates.turn_decisions
-    test_run_effects.py # Thin pytest shim — imports from eval.merge_gates.run_effects
     conftest.py           # Fixtures: system_prompt, all_tools
 
-# YAML turn_decisions + run_effects fixtures and their harnesses live in packages/eval/ —
-# see packages/eval/src/eval/merge_gates/turn_decisions/ + packages/eval/src/eval/merge_gates/run_effects/.
+# YAML turn_decisions fixtures and their harnesses live in packages/eval/ —
+# see packages/eval/src/eval/merge_gates/turn_decisions/.
 ```
 
 **Dependency rule:** `core/` is the only shared package. `mcp/`, `agent/`, `knowledge/` never import from each other. `frontend/` is the exception — it imports from `knowledge/` (corpus, vector_store) for the UI sidebar.

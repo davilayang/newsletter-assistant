@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Removed
+
+- **The `run_effects` merge gate is gone; `turn_decisions` is the only probe surface.** Every decision its three cases checked can be scripted as one generation over a tool result, which `turn_decisions` already supports, and production gave it little to guard: in 58 sessions from 2026-08-15 to 2026-10-19, tool chains inside one user turn were mostly listing then fetching (23), with no call repeated three times and no `Could not fetch` result. Its one red case, `stale_id_recovers`, mocked a refresh that returned the same rejected id, which no production session has shown: all 5 `Couldn't resolve` errors on record were the agent mistyping an id from the listing, and each recovered by re-listing and fetching the listed id. What it alone exercised, the production LLM object chaining requests across tool steps, has no failure on record. Removed: the surface, its fixture and its unit tests, the `test-run-effects` and `test-run-effects-one` poe tasks, the `run_effects` pytest marker, and the turn-latency fields on `ProdTurnResult` that only it read. The probe ledger now reads `turn_decisions/` only, so `action.lookup_without_asking` shows no guard until its replacement probe lands. (`packages/eval/src/eval/merge_gates/`, `pyproject.toml`)
+
 ---
 
 ## [0.62.1] — 2026-10-20

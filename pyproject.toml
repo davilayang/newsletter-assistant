@@ -193,7 +193,7 @@ help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed serve
 ## Code QA ##
 
 [tool.poe.tasks.test]
-cmd = "pytest -m 'not eval and not run_effects and not verifier' -n auto"
+cmd = "pytest -m 'not eval and not verifier' -n auto"
 help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n0 to debug)"
 
 # session_scores and statement_faithfulness are consciously task-less here:
@@ -218,37 +218,6 @@ envfile = ".env.eval"
 # Asked-for by name: missing credentials must fail, not skip to a green.
 env = { EVAL_GATE_REQUIRED = "1" }
 help = "Regression floor for the ask_about_content answer shape — asserts the deterministic axes (cite-leak, index-correctness) vs baseline.json; the full acceptable gate needs the hand-run jury pass (see the package README). Needs .env.eval."
-
-[tool.poe.tasks.test-run-effects]
-# No JSON report on this surface, but it still mints a run_id: it is the
-# Langfuse session id, and an EVAL_RUN_ID already exported by a wrapper wins,
-# so a wrapper running both gate halves lands them in one session.
-shell = """
-  export EVAL_RUN_ID=$(python -m eval._shared.run_context run_effects)
-  echo "run_id: $EVAL_RUN_ID"
-  pytest tests/agent/test_run_effects.py -v -m run_effects
-"""
-envfile = ".env.eval"
-# Asked-for by name: missing credentials must fail, not skip to a green.
-env = { EVAL_GATE_REQUIRED = "1" }
-help = "Run run_effects fixtures (full-agent harness; replay mode is offline, LLM-driven mode loads .env.eval automatically)"
-
-[tool.poe.tasks.test-run-effects-one]
-# Mints a run_id so the single fixture being iterated on is traced to Langfuse.
-shell = """
-  export EVAL_RUN_ID=$(python -m eval._shared.run_context run_effects_one)
-  echo "run_id: $EVAL_RUN_ID"
-  pytest tests/agent/test_run_effects.py -v -m run_effects -k "$name"
-"""
-envfile = ".env.eval"
-# Asked-for by name: missing credentials must fail, not skip to a green.
-env = { EVAL_GATE_REQUIRED = "1" }
-help = "Run a single run_effects fixture by name (e.g. uv run poe test-run-effects-one queue_item_request)"
-
-  [[tool.poe.tasks.test-run-effects-one.args]]
-  name = "name"
-  positional = true
-  required = true
 
 [tool.poe.tasks.test-turn-decisions]
 # `run_id` names both the JSON report and the Langfuse session, so one id joins
@@ -365,7 +334,6 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 markers = [
     "eval: LLM evaluation scenarios (require API keys, slow)",
-    "run_effects: step-sequence fixtures (mocks at the TOOL boundary, tool bodies never run; the agent loop drives several generations so assertions can span them)",
     "verifier: offline lexical-baseline harness for the ask_about_content grounding verifier (real sub-agent on real content; needs .env.eval)",
     "answer_faithfulness_eval: regression floor for the shipped ask_about_content answer shape (real sub-agent over the committed gold; asserts deterministic axes vs baseline.json; needs .env.eval)",
     "statement_faithfulness: grader_validation gold for statement-level fabrication/overstatement (offline unit tests, no API calls, collected by plain `poe test`)",

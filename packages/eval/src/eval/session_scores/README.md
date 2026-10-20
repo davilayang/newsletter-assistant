@@ -22,7 +22,7 @@ rows).
 
 **This directory is online-posted scorers only.** A check that isn't
 posted to Langfuse per session does not belong here — it lives in the
-harness that runs it (`run_effects`, `turn_decisions`) or is
+harness that runs it (`turn_decisions`) or is
 deleted. That invariant is what the score-inclusion rubric below enforces.
 
 ## When to reach for it vs siblings
@@ -31,7 +31,6 @@ deleted. That invariant is what the score-inclusion rubric below enforces.
 |---|---|
 | Score a real session after it ends (posts to Langfuse) | `session_scores` |
 | Catch a pre-merge regression on tool selection or response text | `turn_decisions` |
-| Catch a pre-merge regression on DB writes / tool-arg shape / turn shape / latency | `run_effects` |
 | Compare prompt A vs prompt B on a held-out corpus | **No category** — offline A/B has no package in this repo; that work happens by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`), eyeball-pass only |
 | Re-run one production turn through prompt / policy variants | `session_replays` |
 
@@ -124,19 +123,13 @@ unit-test-only modules:
   the runtime `extraction_quality.py` copy was a lossy duplicate), and that
   harness was deleted once extraction moved to knowledge-pipeline's service.
   Nothing in this repo grades extraction output today.
-- **tool-arg shape + workflow / turn ordering** → deleted outright.
-  `run_effects/assertions/tool_arg_shape.py`, `turn_shape.py` and
-  `db_writes.py` briefly held this after the split, but each check was found
-  unable to fire on its stated subject (the parameter it guarded had been
-  removed from production tools, or the property it asserted settles in a
-  single generation and moved to `turn_decisions`) and was deleted in turn —
-  see `run_effects/README.md`'s "Assertions deleted" table. Nothing live
+- **tool-arg shape + workflow / turn ordering** → no scorer. A property that
+  settles in a single generation is a `turn_decisions` probe. Nothing live
   covers workflow / turn ordering today; a DB row a tool body would write is
   covered by unit tests on the tool path instead (e.g.
   `tests/agent/test_extract_content_topic_card.py`).
 - **latency (TTFT)** → Langfuse native `timeToFirstToken` + the Datasette
-  ttft tile (raw `ttft_ms` column); `run_effects/assertions/latency.py`
-  for fixtures.
+  ttft tile (raw `ttft_ms` column).
 - **fetch→ask→save engagement chain** → computed directly in Datasette
   SQL (`content-engagement` dashboard, `config/datasette-metadata.yaml`),
   no python scorer.
@@ -384,7 +377,7 @@ apart (the registry test locks the posted-name set).
 
 **Current state:** the OFFLINE route is real, not aspirational —
 content-driven checks live in their harness home
-(`run_effects` / `turn_decisions`), and `session_scores/` holds
+(`turn_decisions`), and `session_scores/` holds
 only online-posted scorers. Routing a new score OFFLINE means wiring it
 into its harness, never leaving an unrun module here. DRIFT-MONITOR has no
 resident today — it is the route reserved for the first live faithfulness
@@ -414,7 +407,7 @@ aggregate once its offline twin ships.
 4. Add a unit test in `tests/eval/`.
 
 **OFFLINE / NATIVE routes don't add a module here.** OFFLINE checks go in
-their harness (`run_effects` / `turn_decisions`); NATIVE ones
+their harness (`turn_decisions`); NATIVE ones
 are a Langfuse dashboard tile, no code.
 
 Look at `write_gate.py` as the reference shape — it's the most-cited

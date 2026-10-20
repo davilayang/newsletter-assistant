@@ -4,11 +4,9 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 60 rules anchored in main_agent/v12.md · 30 guarded · 30 not.
+# 60 rules anchored in main_agent/v12.md · 29 guarded · 31 not.
 #
-# Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
-# `run_effects/` (assertions across several of the agent's own steps). The file
-# column names which.
+# The file column names the surface and fixture file that holds each probe.
 # A rule with `probes: {}` has no probe — a line you can read, not a number to
 # compute.
 #
@@ -60,8 +58,7 @@ action.lookup_without_asking:
   rule: >-
     Looking something up is cheap and invisible — never ask permission to check a source,
     just check it
-  probes:
-    queue_item_request__drills_in_without_asking: run_effects/queue_item_request.yaml
+  probes: {}
 
 attribution.attribute_every_claim:
   rule: >-

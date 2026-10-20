@@ -83,9 +83,9 @@ def make_run_id(surface: str) -> str:
     """`<surface>_<short-sha>[-dirty]_<UTC compact>`, or an inherited id.
 
     `surface` is the eval surface the poe task runs (`turn_decisions`,
-    `run_effects`) — each task names its own. An `EVAL_RUN_ID` already in the
-    environment wins, so a wrapper running both halves of the gate puts them in
-    one Langfuse session.
+    `turn_decisions_one`) — each task names its own. An `EVAL_RUN_ID` already in
+    the environment wins, so a wrapper running several tasks puts them in one
+    Langfuse session.
     """
     if inherited := os.getenv("EVAL_RUN_ID", "").strip():
         return inherited

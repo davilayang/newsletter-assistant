@@ -10,8 +10,8 @@ surfaces, which happens, from a one-line diff in the file column into a deletion
 here and an addition there: two diffs that must be read together to see nothing
 was lost.
 
-Lives at `merge_gates/` rather than inside `turn_decisions/` because both gates
-feed it. `main_agent` is the only prompt family carrying `policy_id` anchors
+Lives at `merge_gates/` rather than inside `turn_decisions/` because the ledger
+belongs to the prompt, not to a gate. `main_agent` is the only prompt family carrying `policy_id` anchors
 today, so it is the only ledger; the file is resolved from the DEFAULT label via
 `core.prompts.prompt_path(..., "current")` rather than named here, so a label
 bump moves it without an edit; a second anchored family gets its own file, and
@@ -44,9 +44,6 @@ import yaml
 
 from core.prompts import prompt_path
 
-from eval.merge_gates.run_effects.loader import (
-    _DEFAULT_FIXTURES_DIR as _STEP_SEQUENCE_FIXTURES,
-)
 from eval.merge_gates.turn_decisions.loader import _DEFAULT_FIXTURES_DIR
 
 LEDGER_PATH = Path(__file__).resolve().parent / "ledger.yaml"
@@ -91,23 +88,14 @@ def anchored_rules(prompt: Path | None = None) -> dict[str, str]:
 def guards(fixtures_dir: Path | None = None) -> dict[str, dict[str, str]]:
     """Rule id → {probe name: `<surface>/<file>` that holds it}.
 
-    BOTH merge-gate surfaces, not just `turn_decisions`. They gate the same
-    prompt, so a ledger reading one of them reports a rule as unguarded when the
-    other holds it — and reports no change when that other surface's last
-    fixture is deleted, which is the exact blind spot this module exists to
-    close, merely relocated.
-
-    The file column carries the surface because a bare file name stopped being
-    unique once two directories fed this.
+    The file column carries the surface directory (`turn_decisions/`), so each
+    row names where its probe lives.
     """
     out: dict[str, dict[str, str]] = {}
     sources = (
         [(fixtures_dir, "")]
         if fixtures_dir
-        else [
-            (_DEFAULT_FIXTURES_DIR, "turn_decisions/"),
-            (_STEP_SEQUENCE_FIXTURES, "run_effects/"),
-        ]
+        else [(_DEFAULT_FIXTURES_DIR, "turn_decisions/")]
     )
     for base, prefix in sources:
         for path in sorted(base.glob("*.yaml")):
@@ -138,9 +126,7 @@ def render(prompt: Path | None = None, fixtures_dir: Path | None = None) -> str:
 # {len(rules)} rules anchored in main_agent/{_PROMPT.name} · {guarded} guarded \
 · {len(rules) - guarded} not.
 #
-# Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
-# `run_effects/` (assertions across several of the agent's own steps). The file
-# column names which.
+# The file column names the surface and fixture file that holds each probe.
 # A rule with `probes: {{}}` has no probe — a line you can read, not a number to
 # compute.
 #

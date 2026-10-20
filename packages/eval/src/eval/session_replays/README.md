@@ -16,7 +16,6 @@ workbench notebooks).
 |---|---|
 | Score a completed voice session after it ends | `session_scores` |
 | Catch a pre-merge regression on tool selection or response text | `turn_decisions` |
-| Catch a pre-merge regression on DB writes / latency / turn shape | `run_effects` |
 | Compare prompt A vs prompt B on a held-out corpus | **No category** — offline A/B has no package in this repo; that work happens by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`), eyeball-pass only |
 | **Re-run one production turn through prompt / policy / intent / tool-binding variants** | `session_replays` |
 

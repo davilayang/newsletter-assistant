@@ -22,10 +22,9 @@ What it does **not** test: tool execution and anything downstream of it
 session lifecycle. Argument *values* it does check — `expected_tool_arguments`
 asserts them by equality without executing the tool.
 
-The untested list needs turn sequencing and a persisted `sessions.db` — see
-`eval.merge_gates.run_effects` (sibling category). It still mocks tool bodies
-at the tool boundary, so rows a tool body would write are out of reach there
-too; that coverage lives in unit tests on the tool path.
+A probe can end on a scripted tool result, so a decision made over a tool
+result is checked here as one generation. Rows a tool body would write are
+out of reach; that coverage lives in unit tests on the tool path.
 
 ## When to reach for it vs siblings
 
@@ -35,8 +34,7 @@ too; that coverage lives in unit tests on the tool path.
 | "Agent must NOT call any tool when user says Y" | `turn_decisions` |
 | "Response must contain a specific person's name" | `turn_decisions` |
 | "Response must not contain shape words like 'discusses'" | `turn_decisions` |
-| "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path (`run_effects` mocks tool bodies at the tool boundary, so no agent DB write happens during a fixture) |
-| "Sub-agent extraction fallback must complete in <Xs" | `run_effects` |
+| "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path (no tool body runs during a probe, so no agent DB write happens) |
 | "Forensic replay of one production turn through prompt variants" | `session_replays` |
 | "Aggregate prompt A/B with judge scoring" | **No category** — offline A/B has no package in this repo; that work happens by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`), eyeball-pass only |
 | "Score a completed voice session after it ends" | `session_scores` |
@@ -416,11 +414,8 @@ bans a tool and pins an argument still gets one name; `description` holds the
 rest. A name is an identifier, not a specification.
 
 **A leading `foo__` means a category**, so `__` never appears twice in one
-name. `run_effects` used this for `bug__`/`selftest__` expect-failure
-fixtures; that lifecycle machinery was deleted 2026-09-12 (see
-`run_effects/README.md`'s "Lifecycles deleted" section), so no
-category-prefixed example currently lives in either corpus — the rule still
-holds for the day a category returns.
+name. No category-prefixed example currently lives in the corpus; the rule
+still holds for the day a category returns.
 
 **No version or shape prefix.** `v4_rule_regression.yaml` carried a `v4` under a
 `v9` prompt for several prompt versions, and a `v3_`-prefixed probe was proposed
@@ -536,10 +531,6 @@ Response Policy schema change. Walk-through:
    `fixtures/` directory:
    - Single-turn tool selection or response text →
      `merge_gates/turn_decisions/fixtures/`
-   - Multi-turn flow whose assertion cannot be evaluated from a single generation — a
-     tool-retry count across hops, a latency budget across hops →
-     `merge_gates/run_effects/fixtures/` (name the fixture for the scenario; expand
-     alternate cases via its `cases:` list rather than a new file)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/`
      notebook
    - Offline prompt A/B with judge scoring → no category exists for this; it is done by
@@ -609,7 +600,7 @@ Several artefacts compose:
   future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No
   category-specific config.
 - `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `turn_decisions` runner
-  today; the same shape extends to `run_effects` LLM-mode fixtures (not yet wired).
+  today.
 - `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in
   one sweep — the workhorse for comparing one prompt label against another. **This is
   decision-race usage borrowing the floor's corpus, not part of the floor.** The gate
@@ -617,9 +608,6 @@ Several artefacts compose:
   sweep is an iteration tool whose output picks a candidate, and nothing merges or
   blocks on it. Keeping the distinction matters because a regression floor with
   candidate arms in it stops being able to say what "unchanged" means.
-- `run_effects` LLM-mode fixtures (`mode: llm`) test multi-turn flows; reuse for prompt
-  iterations where an assertion spanning several of the agent's own generations — a
-  tool-retry count, a latency budget across hops — matters more than response text.
 
 ### Coverage caveat — what this substrate does NOT prove
 

@@ -163,7 +163,6 @@ In the same change:
 
    ```bash
    uv run poe test-turn-decisions-all      # NOT test-turn-decisions
-   uv run poe test-run-effects
    ```
 
    The `-all` matters. A plain `test-turn-decisions` skips every probe at

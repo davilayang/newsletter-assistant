@@ -804,8 +804,8 @@ def init_for_eval(run_id: str, environment: str, *, trace_name_provider=None) ->
 
     Deliberately narrower than `init()`: provider + exporter only. The
     `core.llm` session_store sinks production wires are skipped — an eval run
-    has no real session, and `run_effects` repoints DATA_DIR to a tmp DB per
-    fixture, so those sinks would write somewhere meaningless.
+    has no real session, so those sinks would write rows for a conversation
+    that never happened.
 
     `run_id` becomes the Langfuse session id, grouping one poe-task invocation
     into one session. `trace_name_provider` is supplied by the eval layer (a

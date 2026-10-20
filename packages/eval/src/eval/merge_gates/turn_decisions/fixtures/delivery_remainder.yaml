@@ -407,10 +407,6 @@
     The follow-through half of the rule — "fetch when they decline". Without it,
     a v10 that offers and then stalls passes the other two probes.
 
-    Belongs here rather than `run_effects`: one generation after a scripted
-    history is what this surface does, and `run_effects` could not express it
-    anyway — none of its three assertion keys can say a tool was called.
-
     THE ASSISTANT'S OFFER IS INVENTED, necessarily: no production session
     contains one, because the behaviour ships here. Worded after the entry-side
     offer in `turn.handback_after_angleless_fetch`; replace with a capture once
