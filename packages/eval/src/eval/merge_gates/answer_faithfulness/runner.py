@@ -225,10 +225,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--record-baseline",
         action="store_true",
-        help=(
-            "write the deterministic axes of this run to baseline.json (the committed "
-            "floor)"
-        ),
+        help="write the deterministic axes of this run to baseline.json (the committed floor)",
     )
     args = parser.parse_args()
 

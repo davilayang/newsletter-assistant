@@ -126,8 +126,7 @@ def _word_present(cited: str, word: str) -> bool:
     # Word-boundary match (codex 2026-07-12): entity "Ada" must not match inside
     # "Adaptive". Both sides on \b. Tolerant of simple singular/plural drift
     # (2026-07-13): a statement's fluent "SDKs" must match source "SDK" — same entity,
-    # over-refusal-only (an adversarial statement has no entity to fold, so no
-    # false-pass).
+    # over-refusal-only (an adversarial statement has no entity to fold, so no false-pass).
     stem = word[:-1] if word.endswith("s") and len(word) > 1 else word
     return re.search(rf"\b{re.escape(stem)}s?\b", cited) is not None
 

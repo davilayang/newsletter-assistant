@@ -46,9 +46,7 @@ def check_response_must_not_contain(
     return AssertionResult(
         passed=True,
         name="response_must_not_contain",
-        detail=(
-            f"no forbidden phrases across {len(assistant_contents)} assistant turn(s)"
-        ),
+        detail=f"no forbidden phrases across {len(assistant_contents)} assistant turn(s)",
     )
 
 

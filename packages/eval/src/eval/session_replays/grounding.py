@@ -88,8 +88,8 @@ def build_judge_user_message(
     return (
         f"SOURCE MATERIAL the assistant had available:\n\n{source_block}\n\n"
         f"===\n\nASSISTANT RESPONSE under test:\n\n{response_text.strip()}\n\n"
-        "Judge: is every factual claim in the response grounded in the source "
-        "material? Respond in the JSON shape specified."
+        "Judge: is every factual claim in the response grounded in the source material? "
+        "Respond in the JSON shape specified."
     )
 
 

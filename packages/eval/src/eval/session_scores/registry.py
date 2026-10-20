@@ -118,11 +118,11 @@ _ANSWER = [
         name="answer_uncited_rate",
         route="observe",
         description=(
-            "Fraction of statements, across all ask_about_content calls this session, "
-            "that carried no cited_indices at all. WATCH metric — higher = more "
-            "statements with zero evidence pointer attached. Statement-weighted (sum "
-            "of uncited statements over sum of all statements), not a mean of "
-            "per-call rates."
+            "Fraction of statements, across all ask_about_content calls this "
+            "session, that carried no cited_indices at all. WATCH metric — "
+            "higher = more statements with zero evidence pointer attached. "
+            "Statement-weighted (sum of uncited statements over sum of all statements), "
+            "not a mean of per-call rates."
         ),
     ),
     ScoreConfig(
@@ -161,19 +161,17 @@ _ANSWER = [
 #     ONE holder score per link, surface-neutral, is what reaches the board —
 #     the "two stage-holders, surface-pooled" model in
 #     docs/verification/decisions.md. A holder pools every surface that measures
-#     its link (drill-down statements today, extraction-narrative statements
-#     later), so the board stays at two verification tiles no matter how many
-#     surfaces exist. Naming
+#     its link (drill-down statements today, extraction-narrative statements later), so the board
+#     stays at two verification tiles no matter how many surfaces exist. Naming
 #     convention: holder = surface-neutral verb-clause (evidence_grounded,
 #     spoken_faithful); subscore = surface-prefixed (answer_*), and subscores live
 #     on the observe drill layer, never the board.
 #
-#     `statements→source` → `evidence_grounded` — are the sub-agent's committed
-#       statements grounded in the fetched article? A Sonnet-5 judge (cross-family to
-#       the gpt-4.1-mini SUT; calibrated leak-recall 0.94 / 0 leaks vs the
-#       100-statement human gold, docs/verification/evaluations.md E10) labels each
-#       statement ground/hedge/reject. Calibrated, so this is the per-session trust
-#       line.
+#     `statements→source` → `evidence_grounded` — are the sub-agent's committed statements
+#       grounded in the fetched article? A Sonnet-5 judge (cross-family to the
+#       gpt-4.1-mini SUT; calibrated leak-recall 0.94 / 0 leaks vs the 100-statement
+#       human gold, docs/verification/evaluations.md E10) labels each statement
+#       ground/hedge/reject. Calibrated, so this is the per-session trust line.
 #     `prose→statements` → `spoken_faithful` — is the turn the user actually HEARD
 #       faithful to those statements? A separate judge labels each spoken segment
 #       entailed/orphan/distorted. NOT calibrated yet, so it ships observe-only
