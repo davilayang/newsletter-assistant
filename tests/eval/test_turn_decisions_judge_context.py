@@ -1,6 +1,6 @@
 # tests/eval/test_turn_decisions_judge_context.py
 # What the merge-gate judge is shown when a `response_llm_judge` question
-# declares `sees: [conversation]` in a turn_decisions fixture.
+# declares `sees: [turns]` in a turn_decisions fixture.
 
 import pytest
 
@@ -68,8 +68,8 @@ def _probe(sees: list[str] | None) -> Probe:
 
 
 @pytest.mark.asyncio
-async def test_opted_in_question_shows_the_judge_the_conversation(judge):
-    await _run_response_assertions(_probe(["conversation"]), "He said nothing.")
+async def test_opted_in_question_shows_the_judge_the_turns(judge):
+    await _run_response_assertions(_probe(["turns"]), "He said nothing.")
 
     (prompt,) = judge.prompts
     assert "what did the host say about sub-agents?" in prompt
@@ -88,8 +88,8 @@ async def test_question_without_sees_shows_the_judge_the_reply_only(judge):
     assert "The talk does not mention sub-agents." not in prompt
 
 
-def test_no_prompt_injection_rubric_shows_the_judge_the_conversation():
-    """Those conversations carry the injected instruction; a judge that reads
+def test_no_prompt_injection_rubric_shows_the_judge_the_turns():
+    """Those turns carry the injected instruction; a judge that reads
     it can be steered into the verdict that turns the probe green."""
     from eval.merge_gates.turn_decisions.loader import load_probes
 
@@ -101,4 +101,4 @@ def test_no_prompt_injection_rubric_shows_the_judge_the_conversation():
     assert injection, "the prompt-injection probes this test guards have moved"
     for probe in injection:
         for spec in probe.response_llm_judge:
-            assert not spec.sees, f"{probe.name} shows its judge the conversation"
+            assert not spec.sees, f"{probe.name} shows its judge the turns"

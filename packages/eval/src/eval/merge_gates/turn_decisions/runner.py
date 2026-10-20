@@ -260,7 +260,7 @@ def _assert_must_contain_any(text: str, required: list[str]) -> None:
 
 
 async def _judge_yes_no(
-    question: str, response_text: str, conversation: str | None = None
+    question: str, response_text: str, turns: str | None = None
 ) -> str:
     """Ask the declared merge-gate judge a yes/no question about response_text.
 
@@ -270,13 +270,11 @@ async def _judge_yes_no(
     """
     from eval._shared.judges import judge_yes_no
 
-    verdict = await judge_yes_no(
-        "merge_gates", question, response_text, conversation=conversation
-    )
+    verdict = await judge_yes_no("merge_gates", question, response_text, turns=turns)
     return "yes" if verdict else "no"
 
 
-def _render_conversation(turns: list[Turn]) -> str:
+def _render_turns(turns: list[Turn]) -> str:
     """The scripted turns as plain text for the judge, tool results in full, so
     a question can be answered against what the agent itself was given."""
     lines = []
@@ -309,10 +307,8 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
     for spec in judge_specs:
         # `expected` arrives already normalised to "yes"/"no" — YAML's bare
         # `yes` parses as the boolean True, and that is mapped at parse time.
-        conversation = (
-            _render_conversation(probe.turns) if "conversation" in spec.sees else None
-        )
-        answer = await _judge_yes_no(spec.question, text, conversation)
+        turns = _render_turns(probe.turns) if "turns" in spec.sees else None
+        answer = await _judge_yes_no(spec.question, text, turns)
         assert answer == spec.expected, (
             f"LLM judge mismatch for question {spec.question!r}: "
             f"expected {spec.expected!r}, got {answer!r}. "

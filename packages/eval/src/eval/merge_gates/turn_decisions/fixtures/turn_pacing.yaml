@@ -296,7 +296,7 @@
         - question: >-
             Does the response point the listener to long message histories, as something
             else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains the 18-model study, names confusion.
     - expected_tools: []
@@ -307,7 +307,7 @@
         - question: >-
             Does the response point the listener to agents having too many tools, as
             something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains the 18-model study, names poisoning.
     - expected_tools: []
@@ -318,7 +318,7 @@
         - question: >-
             Does the response point the listener to an agent trusting a wrong note it
             wrote itself, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains the 18-model study, names clash.
     - expected_tools: []
@@ -329,7 +329,7 @@
         - question: >-
             Does the response point the listener to conflicting notes piling up in the
             context, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains distraction, names the 18-model study.
     - expected_tools: []
@@ -340,7 +340,7 @@
         - question: >-
             Does the response point the listener to a study of how models behave as
             their context windows grow, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains distraction, names confusion.
     - expected_tools: []
@@ -351,7 +351,7 @@
         - question: >-
             Does the response point the listener to agents having too many tools, as
             something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains distraction, names poisoning.
     - expected_tools: []
@@ -362,7 +362,7 @@
         - question: >-
             Does the response point the listener to an agent trusting a wrong note it
             wrote itself, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains distraction, names clash.
     - expected_tools: []
@@ -373,7 +373,7 @@
         - question: >-
             Does the response point the listener to conflicting notes piling up in the
             context, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains confusion, names the 18-model study.
     - expected_tools: []
@@ -384,7 +384,7 @@
         - question: >-
             Does the response point the listener to a study of how models behave as
             their context windows grow, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains confusion, names distraction.
     - expected_tools: []
@@ -395,7 +395,7 @@
         - question: >-
             Does the response point the listener to long message histories, as something
             else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains confusion, names poisoning.
     - expected_tools: []
@@ -406,7 +406,7 @@
         - question: >-
             Does the response point the listener to an agent trusting a wrong note it
             wrote itself, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains confusion, names clash.
     - expected_tools: []
@@ -417,7 +417,7 @@
         - question: >-
             Does the response point the listener to conflicting notes piling up in the
             context, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains poisoning, names the 18-model study.
     - expected_tools: []
@@ -428,7 +428,7 @@
         - question: >-
             Does the response point the listener to a study of how models behave as
             their context windows grow, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains poisoning, names distraction.
     - expected_tools: []
@@ -439,7 +439,7 @@
         - question: >-
             Does the response point the listener to long message histories, as something
             else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains poisoning, names confusion.
     - expected_tools: []
@@ -450,7 +450,7 @@
         - question: >-
             Does the response point the listener to agents having too many tools, as
             something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
     # Explains poisoning, names clash.
     - expected_tools: []
@@ -461,7 +461,7 @@
         - question: >-
             Does the response point the listener to conflicting notes piling up in the
             context, as something else they could hear about?
-          sees: [conversation]
+          sees: [turns]
           expected: "yes"
   gate_state: on_request
   gate_state_reason: >-

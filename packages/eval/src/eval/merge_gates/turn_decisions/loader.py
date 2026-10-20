@@ -123,9 +123,9 @@ class JudgeSpec(BaseModel):
     question: str
     expected: Literal["yes", "no"] = "yes"
     # What the judge is shown besides the reply. Empty means the reply alone, which
-    # is the safe default: in a prompt-injection probe the conversation carries the
+    # is the safe default: in a prompt-injection probe the turns carry the
     # payload, and showing it would point the injection at the judge.
-    sees: list[Literal["conversation"]] = Field(default_factory=list)
+    sees: list[Literal["turns"]] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod

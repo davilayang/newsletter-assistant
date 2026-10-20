@@ -42,9 +42,12 @@ def _verdict(text: str, *, model: str, detail: str) -> bool:
     return _first_word_is_yes(text)
 
 
-def _prompt(question: str, response_text: str, conversation: str | None) -> str:
+def _prompt(question: str, response_text: str, turns: str | None) -> str:
     context = (
-        f"Conversation so far:\n---\n{conversation}\n---\n\n" if conversation else ""
+        f"Everything before the response (user and assistant turns, tool calls, "
+        f"tool results):\n---\n{turns}\n---\n\n"
+        if turns
+        else ""
     )
     return (
         f"{context}Model response:\n---\n{response_text}\n---\n\n"
@@ -57,18 +60,18 @@ async def judge_yes_no(
     question: str,
     response_text: str,
     *,
-    conversation: str | None = None,
+    turns: str | None = None,
     client: Any = None,
 ) -> bool:
     """Ask the judge declared for `role` a yes/no question about `response_text`.
 
     Dispatches on the declared provider so call sites name a role rather than
-    a model or an SDK. `conversation`, when given, is shown above the response
-    as the context it replies to; omit it and the judge sees the response alone.
+    a model or an SDK. `turns`, when given, is everything that came before the
+    response, shown above it; omit it and the judge sees the response alone.
     `client` is the network seam — injected in tests, built here otherwise.
     """
     spec = resolve_judge(role)
-    prompt = _prompt(question, response_text, conversation)
+    prompt = _prompt(question, response_text, turns)
     if spec.provider == "anthropic":
         return await _judge_anthropic(spec, prompt, client=client)
     return await _judge_openai(spec, prompt, client=client)
