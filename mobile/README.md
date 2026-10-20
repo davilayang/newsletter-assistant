@@ -12,10 +12,11 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 
 # Deploy to connected device
 cd mobile
+mkdir -p android/app/src/main/assets   # gitignored; cap sync fails without it
 npx cap sync && npx cap run android
 ```
 
-Requires: JDK 21, Android SDK, device connected via USB with USB debugging enabled.
+Requires: JDK 21, Android SDK, device connected over wireless debugging (or USB). See [Build & Deploy](#build--deploy).
 See [Setup](#setup) below for first-time installation.
 
 ---
@@ -39,12 +40,12 @@ Capacitor solves this with a native foreground service — no browser dependency
 │  ┌────────────────────────────────────────────┐  │
 │  │  Remote NiceGUI Frontend                   │  │
 │  │  (loaded via server.url)                   │  │
-│  │  Globals: lkDisconnect(), lkSetMuted(bool) │  │
+│  │  Globals: lkPause(), lkSetMuted(bool)      │  │
 │  └─────────┬──────────────────────────────▲───┘  │
 │            │                              │      │
 │  postMessage('start'|'stop')              │      │
 │            │                  evaluateJavascript(
-│            │                    "lkDisconnect()" |
+│            │                    "lkPause()" |
 │            │                    "lkSetMuted(true|false)")
 │            ▼                              │      │
 │  ┌────────────────────────────────────────┴───┐  │
@@ -62,7 +63,7 @@ Capacitor solves this with a native foreground service — no browser dependency
 │  │  - notification + wake lock                │  │
 │  │  - requests AUDIOFOCUS_GAIN on start       │  │
 │  │  - OnAudioFocusChangeListener:             │  │
-│  │      LOSS              → Disconnect        │  │
+│  │      LOSS              → Pause             │  │
 │  │      LOSS_TRANSIENT_CAN_DUCK → Mute(true)  │  │
 │  │      GAIN              → Mute(false)       │  │
 │  │  - keeps WebRTC alive                      │  │
@@ -80,7 +81,7 @@ The existing JS in `livekit_widget.py` calls `window.NativeAudio?.startSession()
 
 ### Reverse bridge (native → JS)
 
-`MainActivity` also exposes a static `requestSessionDisconnect()` that calls `webView.evaluateJavascript("lkDisconnect()", null)` against a `WeakReference<WebView>`. `AudioForegroundService` invokes it when Android signals permanent audio focus loss (phone call, another media app takes the surface), letting the existing `lkDisconnect()` global in `livekit_widget.py` tear the LiveKit session down — which in turn fires `_nativeAudio.stop()` → `stopService()` → service `onDestroy` → `abandonAudioFocus()`.
+`MainActivity` also exposes a static `requestSessionDisconnect()` that calls `webView.evaluateJavascript("lkPause()", null)` against a `WeakReference<WebView>`. `AudioForegroundService` invokes it when Android signals permanent audio focus loss (another media app takes the surface, e.g. a YouTube link), letting the `lkPause()` global in `livekit_widget.py` leave the LiveKit room without ending the session, so the page offers Resume until the room's 3-minute departure timeout. `lkPause()` in turn fires `_nativeAudio.stop()` → `stopService()` → service `onDestroy` → `abandonAudioFocus()`.
 
 Transient *duckable* losses (`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` — Maps nav prompts, alarms) call `MainActivity.requestSessionMute(true)`, which invokes the JS global `lkSetMuted(true)`. `lkSetMuted` iterates `_room.remoteParticipants` → `trackPublications` and calls `RemoteAudioTrack.setVolume(0)` on every subscribed audio track. The LiveKit room and mic publication stay open; only the agent's TTS playback is silenced. `AUDIOFOCUS_GAIN` calls `requestSessionMute(false)` → `setVolume(1)` to restore. Non-duckable transient losses (Assistant trigger) are still logged and ignored — the conservative split until a real case shows mute is wrong there.
 
@@ -151,32 +152,59 @@ Add these to your `~/.zshrc` to persist across terminal sessions.
 ### 3. Install SDK components
 
 ```bash
-sdkmanager --licenses
-sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+yes | sdkmanager --licenses >/dev/null
+sdkmanager "platforms;android-35"
 ```
+
+The first Gradle build downloads the build-tools (34.0.0) and platform-tools it needs, once the licences are accepted. The cask's `sdkmanager` prints a deprecation warning pointing at `android sdk`, the newer Android CLI that takes the same package names; `sdkmanager` still works as of cask version 15859902.
 
 ### 4. Install Capacitor dependencies
 
 ```bash
 cd mobile
 npm install
+mkdir -p android/app/src/main/assets   # gitignored; cap sync writes capacitor.config.json here
 npx cap sync
 ```
 
+In a git worktree with `node_modules` symlinked from the main checkout, `cap sync` rewrites `android/capacitor.settings.gradle` with paths through the symlink. Restore that file before committing (`git restore mobile/android/capacitor.settings.gradle`); the build still works with the original relative paths.
+
 ## Build & Deploy
 
-### Real device (recommended)
+### Real device over wireless debugging (recommended)
 
-Enable USB debugging on the phone:
+No cable, and once paired the phone reconnects by itself whenever it is on the same Wi-Fi as the Mac, so adb, logcat and the WebView DevTools stay reachable while the phone is used normally. Android 11 or newer.
+
+One-time setup on the phone:
 
 1. Settings → About phone → tap "Build number" 7 times
-2. Settings → System → Developer options → enable "USB debugging"
-3. Plug phone into Mac via USB-C, accept the "Allow USB debugging?" prompt
+2. Settings → System → Developer options → enable "Wireless debugging" (the phone and the Mac must be on the same Wi-Fi network)
+
+Pair, once per Mac:
+
+- **With the command-line tools only:** in Wireless debugging, tap "Pair device with pairing code". Run `adb pair <ip:port>` with the IP and port shown under the code, and enter the 6-digit code. `adb` has no QR pairing of its own.
+- **With Android Studio:** Device Manager → "Pair devices using Wi-Fi" shows a QR code; scan it from "Pair device with QR code" on the phone.
+
+After pairing, adb finds the phone over mDNS and connects automatically; it shows up in `adb devices` as `adb-<serial>._adb-tls-connect._tcp`. Wireless debugging switches itself off when the phone changes Wi-Fi network, so re-enable it after moving networks; the pairing is kept.
 
 ```bash
 adb devices              # verify device is connected
 cd mobile
 npx cap run android      # select your device from the list
+```
+
+### Real device over USB
+
+Fallback when the phone and the Mac are not on the same network. Enable "USB debugging" in Developer options, plug the phone in with USB-C and accept the "Allow USB debugging?" prompt, then use the same commands as above.
+
+### Unit tests
+
+Static guard-rail tests over the Java sources (`android/app/src/test/`), runnable without a device:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+cd mobile/android
+./gradlew :app:testDebugUnitTest
 ```
 
 ### Emulator
@@ -208,7 +236,7 @@ npx cap run android
 | 5 | Press Home | Audio continues, notification stays |
 | 6 | Lock screen | Audio continues |
 | 7 | Tap notification | Opens app, returns to session |
-| 8 | Tap Disconnect | Notification disappears |
+| 8 | Tap Disconnect | Notification disappears; session ends, no Resume offered |
 | 9 | Swipe app from recents | Notification disappears cleanly |
 | 10 | Deny mic → Connect | No crash (mic unavailable) |
 | 11 | Kill and reopen | Session restores via auto-reconnect |
@@ -216,10 +244,11 @@ npx cap run android
 | 13 | Connection fail on open | Retry page with button shown |
 | 14 | Spotify playing → Connect | Spotify auto-pauses; agent voice clean |
 | 15 | Disconnect with Spotify paused | Spotify auto-resumes from its prior position |
-| 16 | Incoming phone call mid-session | Session tears down cleanly; notification disappears; no audio bleed into call |
+| 16 | Incoming phone call mid-session | No audio bleed into the call. Logcat `AUDIOFOCUS_LOSS`: session pauses and Resume is offered on return. `AUDIOFOCUS_LOSS_TRANSIENT`: logged and ignored, session stays connected |
 | 17 | Google Maps nav prompt mid-utterance | Maps prompt plays cleanly; agent goes silent during the prompt and resumes when it ends. Logcat shows `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK — muting TTS` then `AUDIOFOCUS_GAIN — unmuting TTS` |
 | 18 | WhatsApp chirp mid-utterance | Brief chirp over slightly quieter agent voice; session continues |
 | 19 | Unplug headphones mid-utterance | **Known v2 gap** — TTS continues through phone speaker. Document; do not block on this |
+| 20 | Tap a YouTube link in content mid-session, return within 3 min | Notification disappears while away; page shows "Session paused · ends in m:ss"; Resume rejoins the same conversation with audio. If the page reloads on return, it shows "Checking for a session…" and then Resume, never Connect. Logcat shows `AUDIOFOCUS_LOSS` when the video starts playing, not when the link opens |
 
 ## Cleanup
 
@@ -233,7 +262,7 @@ npx cap run android
 ```bash
 avdmanager delete avd -n test_device
 sdkmanager --uninstall "system-images;android-35;google_apis;arm64-v8a"
-sdkmanager --uninstall "emulator" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+sdkmanager --uninstall "emulator" "platforms;android-35" "build-tools;34.0.0" "platform-tools"
 rm -rf ~/.android/avd
 ```
 
@@ -242,5 +271,5 @@ rm -rf ~/.android/avd
 ```bash
 brew uninstall --cask android-commandlinetools
 brew uninstall --cask temurin@21
-rm -rf ~/Library/Android/sdk
+rm -rf /opt/homebrew/share/android-commandlinetools   # SDK packages sdkmanager installed there
 ```

@@ -74,8 +74,8 @@ public class AudioFocusWiringTest {
                 "mobile/android/app/src/main/java/com/newsletter/assistant/MainActivity.java")));
         assertTrue("static requestSessionDisconnect missing",
                 src.contains("requestSessionDisconnect"));
-        assertTrue("evaluateJavascript(\"lkDisconnect()\") missing",
-                src.contains("lkDisconnect()"));
+        assertTrue("evaluateJavascript(\"lkPause()\", null) missing",
+                src.contains("evaluateJavascript(\"lkPause()\", null)"));
         assertTrue("static requestSessionMute missing",
                 src.contains("requestSessionMute"));
         assertTrue("evaluateJavascript(\"lkSetMuted(...)\") missing",

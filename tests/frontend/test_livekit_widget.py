@@ -47,7 +47,13 @@ class Room {
     this.localParticipant.identity = JSON.parse(atob(token)).identity;
     if (window.__lk.agentPresent) this.remoteParticipants.set('agent', { trackPublications: new Map() });
   }
-  async disconnect() { this.state = 'disconnected'; this.emit('disconnected', 'CLIENT_INITIATED'); }
+  async disconnect() {
+    // __lk.deferDisconnect: hold the leave until the test calls __lk.finishDisconnect().
+    if (window.__lk.deferDisconnect) {
+      await new Promise((resolve) => { window.__lk.finishDisconnect = resolve; });
+    }
+    this.state = 'disconnected'; this.emit('disconnected', 'CLIENT_INITIATED');
+  }
   async startAudio() {}
   get canPlaybackAudio() { return true; }
 }
@@ -67,8 +73,16 @@ window.LivekitClient = {
     ROOM_DELETED: 'ROOM_DELETED', ROOM_CLOSED: 'ROOM_CLOSED',
   },
   createLocalAudioTrack: async () => ({
-    isMuted: false, mute: async function () { this.isMuted = true; },
+    isMuted: false,
+    // __lk.deferMute: hold the first mute until the test calls __lk.finishMute().
+    mute: async function () {
+      if (window.__lk.deferMute) {
+        await new Promise((resolve) => { window.__lk.finishMute = resolve; });
+      }
+      this.isMuted = true;
+    },
     unmute: async function () { this.isMuted = false; },
+    stop: () => { window.__lk.micStops = (window.__lk.micStops || 0) + 1; },
   }),
 };
 })();
@@ -104,6 +118,8 @@ class Server:
         self.requests: list[str] = []
         self.ended: list[str] = []
         self.live_gate = None  # an asyncio.Event holding /session/live open
+        self.token_gate = None  # an asyncio.Event holding /token open
+        self.live_fails = False  # /session/live drops the connection
 
     async def handle(self, route) -> None:
         req = route.request
@@ -113,10 +129,15 @@ class Server:
             return
         self.requests.append(f"{req.method} {path}")
         if path.startswith("/session/live"):
+            if self.live_fails:
+                await route.abort()
+                return
             if self.live_gate:
                 await self.live_gate.wait()
             await route.fulfill(json=self.live)
         elif path.startswith("/token"):
+            if self.token_gate:
+                await self.token_gate.wait()
             room = re.search(r"room=([^&]+)", path)
             name = room.group(1) if room else "newsletter-fresh0000000"
             identity = self.live.get("identity") if room else "user-fresh000"
@@ -322,6 +343,110 @@ async def _connect_fresh(page) -> None:
     await page.wait_for_function(
         "document.getElementById('lk-disconnect').offsetParent !== null"
     )
+
+
+async def test_pause_leaves_the_room_without_ending_the_session(open_page):
+    server = Server()
+
+    page = await open_page(server)
+    await _connect_fresh(page)
+    await page.evaluate("lkPause()")  # Android: another app took the audio for good
+    await page.wait_for_timeout(2500)  # the network-drop retry's first backoff is 2s
+
+    assert server.ended == []
+    assert await page.evaluate("__lk.rooms[0].state") == "disconnected"
+    assert server.calls("/token") == ["GET /token"]
+    emitted = await page.evaluate("__emitted")
+    assert {
+        "name": "lk_status",
+        "args": {"connected": False, "explicit": True},
+    } not in emitted
+
+
+async def test_pause_offers_resume_without_waiting_for_a_lookup(open_page):
+    server = Server()  # /session/live keeps answering "none"
+
+    page = await open_page(server, at="2026-10-18T07:39:52+00:00")
+    await _connect_fresh(page)
+    await page.evaluate("lkPause()")
+    await _offered(page)
+
+    assert (
+        await page.locator("#lk-status").text_content()
+        == "Session paused · ends in 3:00"
+    )
+    assert not await _visible(page, "#lk-connect")
+    assert await _visible(page, "#lk-new")
+
+
+async def test_a_lookup_answered_after_a_pause_keeps_the_resume_offer(open_page):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await _connect_fresh(page)
+    await page.evaluate("__lk.deferDisconnect = true")
+    await page.evaluate("lkPause(); 0")  # the leave is still in flight
+    server.live_gate = asyncio.Event()
+    await _bring_to_front(page)  # lookup in flight, will answer "none"
+    await page.evaluate("__lk.finishDisconnect()")
+    await _offered(page)
+    server.live_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await _visible(page, "#lk-resume")
+    assert not await _visible(page, "#lk-connect")
+
+
+async def test_returning_after_a_paused_session_closed_says_it_ended(open_page):
+    server = Server()  # /session/live answers "none": the room has closed
+    page = await open_page(server)
+    await _connect_fresh(page)
+    await page.evaluate("lkPause()")
+    await _offered(page)
+    await _bring_to_front(page)
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null"
+    )
+
+    assert await page.locator("#lk-status").text_content() == "Session ended"
+    assert not await _visible(page, "#lk-resume")
+
+
+# Records the Android foreground-service calls the widget makes.
+_NATIVE_AUDIO = """
+window.__native = [];
+window.NativeAudio = {
+  startSession: () => window.__native.push('start'),
+  stopSession: () => window.__native.push('stop'),
+};
+"""
+
+
+async def test_resume_after_a_pause_rejoins_the_room_and_restarts_the_service(
+    open_page,
+):
+    server = Server()
+
+    page = await open_page(server, init=_NATIVE_AUDIO)
+    await _connect_fresh(page)
+    await page.evaluate("lkPause()")
+    await _offered(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}  # the leave mark
+    await page.click("#lk-resume")
+    await page.wait_for_function(
+        "document.getElementById('lk-disconnect').offsetParent !== null"
+    )
+
+    assert server.calls("/token") == [
+        "GET /token",
+        "GET /token?room=newsletter-fresh0000000",
+    ]
+    assert (
+        await page.evaluate("__lk.rooms[1].localParticipant.identity")
+        == "user-fresh000"
+    )
+    assert await page.evaluate("__native") == ["start", "stop", "start"]
 
 
 @pytest.mark.parametrize(
@@ -530,3 +655,227 @@ async def test_leaving_the_page_tells_livekit_so_a_refresh_finds_the_session_pau
 
     assert await page.evaluate("__lk.rooms[0].state") == "disconnected"
     assert server.calls("/session/end") == []
+
+
+async def test_a_pause_during_a_network_drop_retry_stops_the_retry_joining(open_page):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server, init=_NATIVE_AUDIO)
+    await _connect_fresh(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}
+    server.token_gate = asyncio.Event()
+    await page.evaluate("__lk.rooms[0].emit('disconnected', 'SIGNAL_CLOSE')")
+    while len(server.calls("/token")) < 2:  # the retry is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    server.token_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await page.evaluate("__lk.rooms.length") == 1
+    assert await page.evaluate("__native") == ["start", "stop"]
+    assert await _visible(page, "#lk-resume")
+
+
+async def test_a_pause_while_resuming_keeps_the_resume_offer(open_page):
+    import asyncio
+
+    server = Server()
+    server.live = _paused()
+    page = await open_page(server)
+    await _offered(page)
+    server.token_gate = asyncio.Event()
+    await page.click("#lk-resume")
+    while not server.calls("/token"):  # the Resume is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    server.token_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await _visible(page, "#lk-resume")
+    assert not await _visible(page, "#lk-connect")
+
+
+async def test_resume_works_while_an_abandoned_retry_is_still_in_flight(open_page):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await _connect_fresh(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}
+    server.token_gate = asyncio.Event()
+    await page.evaluate("__lk.rooms[0].emit('disconnected', 'SIGNAL_CLOSE')")
+    while len(server.calls("/token")) < 2:  # the retry is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    await _offered(page)
+    await page.click("#lk-resume")
+    server.token_gate.set()
+    await page.wait_for_function(
+        "document.getElementById('lk-disconnect').offsetParent !== null"
+    )
+
+    assert len(server.calls("/token")) == 3
+    assert (
+        await page.evaluate("__lk.rooms.at(-1).localParticipant.identity")
+        == "user-fresh000"
+    )
+
+
+async def test_a_pause_while_the_mic_is_starting_stops_the_mic(open_page):
+    server = Server()
+    page = await open_page(server)
+    await page.evaluate("__lk.deferMute = true")
+    await page.click("#lk-connect")
+    await page.wait_for_function("typeof __lk.finishMute === 'function'")
+    await page.evaluate("lkPause()")
+    await page.evaluate("__lk.finishMute()")
+    await page.wait_for_timeout(300)
+
+    assert await page.evaluate("__lk.micStops") == 1
+
+
+async def test_a_pause_while_a_fresh_session_starts_offers_resume(open_page):
+    server = Server()
+    page = await open_page(server)
+    await page.evaluate("__lk.deferMute = true")
+    await page.click("#lk-connect")
+    await page.wait_for_function("typeof __lk.finishMute === 'function'")
+    await page.evaluate("lkPause()")
+    await page.evaluate("__lk.finishMute()")
+    await page.wait_for_timeout(300)
+
+    assert await _visible(page, "#lk-resume")
+    assert not await _visible(page, "#lk-connect")
+
+
+async def test_returning_while_an_abandoned_retry_is_in_flight_still_looks_up(
+    open_page,
+):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await _connect_fresh(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}
+    server.token_gate = asyncio.Event()
+    await page.evaluate("__lk.rooms[0].emit('disconnected', 'SIGNAL_CLOSE')")
+    while len(server.calls("/token")) < 2:  # the retry is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    await _offered(page)
+    server.live = {"state": "none", "now": "2026-10-18T07:40:00+00:00"}
+    await _bring_to_front(page)
+    await page.wait_for_timeout(500)
+
+    assert await page.locator("#lk-status").text_content() == "Session ended"
+    server.token_gate.set()
+
+
+async def test_connect_stays_hidden_until_the_session_check_answers(open_page):
+    import asyncio
+
+    server = Server()
+    server.live_gate = asyncio.Event()  # the check on load is still waiting
+    page = await open_page(server)
+    await page.wait_for_timeout(300)
+
+    assert not await _visible(page, "#lk-connect")
+    assert await page.locator("#lk-status").text_content() == "Checking for a session…"
+    server.live_gate.set()
+
+
+async def test_no_session_to_resume_offers_connect_and_says_disconnected(open_page):
+    server = Server()  # /session/live answers "none"
+    page = await open_page(server)
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null"
+    )
+
+    assert await page.locator("#lk-status").text_content() == "Disconnected"
+
+
+async def test_a_failed_session_check_keeps_connect_hidden_and_retries(open_page):
+    server = Server()
+    server.live_fails = True
+    page = await open_page(server)
+    await page.wait_for_timeout(500)
+
+    assert not await _visible(page, "#lk-connect")
+    assert (
+        await page.locator("#lk-status").text_content()
+        == "Can't reach the server, retrying…"
+    )
+    server.live_fails = False
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null",
+        timeout=5000,
+    )
+    assert await page.locator("#lk-status").text_content() == "Disconnected"
+
+
+async def test_a_session_check_that_never_answers_is_retried_after_5s(open_page):
+    import asyncio
+
+    server = Server()
+    server.live_gate = asyncio.Event()  # the first check hangs
+    page = await open_page(server)
+    await page.wait_for_function(
+        "document.getElementById('lk-status').textContent"
+        ' === "Can\'t reach the server, retrying…"',
+        timeout=7000,
+    )
+    assert not await _visible(page, "#lk-connect")
+    server.live_gate.set()
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null",
+        timeout=5000,
+    )
+
+
+async def test_a_pause_before_the_first_check_answers_still_offers_connect(
+    open_page,
+):
+    import asyncio
+
+    server = Server()
+    server.live_gate = asyncio.Event()  # the check on load is still waiting
+    page = await open_page(server)
+    await page.evaluate("lkPause()")  # the shell's service outlived a reload
+    server.live_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await _visible(page, "#lk-connect")
+
+
+async def test_the_session_check_runs_without_abortsignal_timeout(open_page):
+    server = Server()
+    server.live = _paused()
+    page = await open_page(
+        server, init="delete AbortSignal.timeout;"
+    )  # pre-124 WebView
+    await _offered(page)
+
+    assert server.calls("/session/live")
+
+
+async def test_a_pause_while_a_fresh_connect_awaits_its_token_says_disconnected(
+    open_page,
+):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null"
+    )
+    server.token_gate = asyncio.Event()
+    await page.click("#lk-connect")
+    while not server.calls("/token"):  # the fresh connect is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    server.token_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await page.locator("#lk-status").text_content() == "Disconnected"
+    assert await _visible(page, "#lk-connect")

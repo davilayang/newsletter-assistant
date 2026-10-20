@@ -16,10 +16,12 @@ _AUDIO_WIDGET_HTML = """
   <div id="lk-session-header">
     <span id="lk-session-icon" class="material-icons" aria-hidden="true">mic_off</span>
     <!-- title removed — tab already says "Voice", icon+status is enough -->
-    <span id="lk-status" aria-live="polite">Disconnected</span>
+    <span id="lk-status" aria-live="polite">Checking for a session\u2026</span>
   </div>
   <div id="lk-session-sep"></div>
-  <button id="lk-connect" class="lk-btn lk-btn-primary" onclick="lkConnect(_getSavedSession()?.room)">
+  <!-- Hidden until /session/live answers: Connect closes every session room,
+       so it must not be tappable while a paused session may still be offered. -->
+  <button id="lk-connect" class="lk-btn lk-btn-primary" onclick="lkConnect(_getSavedSession()?.room)" style="display:none">
     <span class="material-icons lk-btn-icon" aria-hidden="true" style="font-size:1.1em">mic</span>
     Connect
   </button>
@@ -54,6 +56,14 @@ let _wakeLock = null;
 let _agentWaitTimer = null;
 let _keepaliveCtx = null;  // AudioContext for background audio keepalive
 let _connecting = false;   // one connect attempt at a time (timer, online, Connect, restore)
+let _connectGen = 0;       // bumped by lkPause; a connect started earlier backs out at its next await
+let _connectingRoom = null; // the room a connect in flight is joining, before _saveSession records it
+let _connectingGen = 0;    // _connectGen of the newest connect; an abandoned one neither blocks nor ends a newer one
+
+// A connect lkPause abandoned is still awaiting, but no longer counts.
+function _connectInFlight() {
+  return _connecting && _connectingGen === _connectGen;
+}
 
 // Rejoin budget: under the room's 180s departure_timeout (routes.py).
 const _REJOIN_BUDGET_MS = 150 * 1000;
@@ -281,8 +291,12 @@ function lkSetButtons(connected) {
 }
 
 async function lkConnect(rejoinRoom) {
-  if (_connecting) return;
+  if (_connectInFlight()) return;
   _connecting = true;
+  const gen = _connectGen;
+  _connectingGen = gen;
+  _connectingRoom = rejoinRoom || null;
+  let mic = null;
   _lookupGen++;  // drop any /session/live answer still in flight
   clearTimeout(_rejoinTimer);  // a manual Connect supersedes a pending retry
   _rejoinTimer = null;
@@ -295,6 +309,7 @@ async function lkConnect(rejoinRoom) {
     // page still holding the seat.
     const tokenUrl = rejoinRoom ? `/token?room=${encodeURIComponent(rejoinRoom)}` : '/token';
     const resp = await fetch(tokenUrl);
+    if (gen !== _connectGen) return;
     // 409 = the room no longer holds a live session. Final for a Resume tap;
     // during a network-drop retry it may only mean the agent hasn't recorded
     // the leave yet, so that path keeps retrying within its budget.
@@ -307,7 +322,9 @@ async function lkConnect(rejoinRoom) {
     }
     if (!resp.ok) throw new Error(`Token request failed: ${resp.status} ${resp.statusText}`);
     const { token, url, room } = await resp.json();
+    if (gen !== _connectGen) return;
     if (!token) throw new Error('No token returned \u2014 check server logs.');
+    _connectingRoom = room;  // a fresh session's room is known from here
 
     _room = new Room({ disconnectOnPageLeave: false });
 
@@ -412,6 +429,7 @@ async function lkConnect(rejoinRoom) {
     });
 
     await _room.connect(url, token);
+    if (gen !== _connectGen) return;  // lkPause already left this room
 
     // Attach audio tracks already published by remote participants (e.g. agent
     // still active after a page refresh). TrackSubscribed only fires for NEW
@@ -425,9 +443,13 @@ async function lkConnect(rejoinRoom) {
       }
     }
 
-    _micTrack = await createLocalAudioTrack();
-    await _micTrack.mute();                              // always start muted
-    await _room.localParticipant.publishTrack(_micTrack);
+    mic = await createLocalAudioTrack();
+    if (gen !== _connectGen) return;
+    _micTrack = mic;
+    await mic.mute();                                    // always start muted
+    if (gen !== _connectGen) return;
+    await _room.localParticipant.publishTrack(mic);
+    if (gen !== _connectGen) return;
 
     // Check if the agent (remote participant) is present.
     if (_room.remoteParticipants.size > 0) {
@@ -482,6 +504,7 @@ async function lkConnect(rejoinRoom) {
     _resetRejoin();
     emitEvent('lk_status', { connected: true, room });
   } catch (err) {
+    if (gen !== _connectGen) return;  // paused meanwhile: lkPause owns the page
     lkSetStatus('Error: ' + err.message);
     lkSetSessionIcon('error_outline', '--clr-destructive');
     lkSetButtons(false);  // Re-enable Connect button on failure.
@@ -497,7 +520,8 @@ async function lkConnect(rejoinRoom) {
     // A network-drop retry keeps going; _scheduleRejoin expires it when the budget runs out.
     else if (rejoinRoom) _scheduleRejoin();
   } finally {
-    _connecting = false;
+    if (_connectingGen === gen) _connecting = false;
+    if (gen !== _connectGen) mic?.stop();  // abandoned by lkPause: else the mic stays open
   }
 }
 
@@ -590,6 +614,45 @@ async function lkDisconnect() {
   if (_room) await _room.disconnect();
 }
 
+// Called by the Android shell when another app takes the audio for good (a
+// link opening YouTube). Leaves the room without ending the session, so the
+// agent's idle timer keeps it resumable until the room's departure timeout.
+async function lkPause() {
+  _connectGen++;
+  _releaseWakeLock();
+  _disableBackgroundAudio();
+  _nativeAudio.stop();  // the Disconnected handler deliberately keeps the service
+  const left = _getSavedSession()?.room || (_connecting ? _connectingRoom : null);
+  const identity = _room?.localParticipant?.identity;
+  _clearSession();  // no network-drop retry: the user left on purpose
+  _resetRejoin();
+  clearTimeout(_agentWaitTimer);
+  _agentWaitTimer = null;
+  // Null out globals BEFORE disconnect so the Disconnected handler leaves the
+  // UI to us.
+  const oldRoom = _room;
+  _room = null;
+  _micTrack = null;
+  if (oldRoom) await oldRoom.disconnect();
+  // A lookup sent while leaving may predate the agent's leave mark.
+  _lookupGen++;
+  lkSetButtons(false);
+  emitEvent('lk_status', { connected: false });
+  if (!left) {
+    // No room known here (e.g. a reloaded page): let the server say what is
+    // live. A "none" answer repaints nothing, so say Disconnected first.
+    lkSetStatus('Disconnected');
+    lkSetSessionIcon('mic_off', '--clr-muted-foreground');
+    _checkLive();
+    return;
+  }
+  // Offered from what this page knows, not a lookup: one that beats the
+  // agent's leave mark answers "none" and would leave only Connect, which
+  // closes the paused room. A lookup on return still corrects the offer.
+  const now = new Date(Date.now()).toISOString();
+  _offerLive({ state: 'paused', room: left, identity, left_at: now, now });
+}
+
 // Called from NiceGUI's ui.run_javascript() for typed chat input.
 async function lkSendChat(text) {
   if (!_room || _room.state !== 'connected') return;
@@ -608,6 +671,10 @@ const _ROOM_DEPARTURE_MS = 180 * 1000;  // routes.py _ROOM_DEPARTURE_TIMEOUT
 let _live = null;            // last /session/live answer while paused or active
 let _countdownTimer = null;
 let _lookupGen = 0;          // bumped by each lookup and connect; stale answers are dropped
+let _checked = false;        // the first /session/live answer (or failure) has been painted
+const _LOOKUP_TIMEOUT_MS = 5000;
+const _LOOKUP_RETRY_MS = 2000;
+let _checkRetryTimer = null;
 
 function _showChoice(primaryId) {
   for (const id of ['lk-resume', 'lk-takeover', 'lk-new']) {
@@ -628,13 +695,38 @@ function _offerEnded() {
 async function _checkLive() {
   const gen = ++_lookupGen;
   let live;
+  clearTimeout(_checkRetryTimer);
+  _checkRetryTimer = null;
+  // Bounded, so a hung lookup is retried rather than waited on forever.
+  // AbortController + setTimeout: AbortSignal.timeout is missing before
+  // Android WebView 124 and Safari 16.
+  const abort = new AbortController();
+  const hung = setTimeout(() => abort.abort(), _LOOKUP_TIMEOUT_MS);
   try {
-    live = await (await fetch('/session/live')).json();
+    live = await (await fetch('/session/live', { signal: abort.signal })).json();
   } catch {
-    return;  // lookup failed: leave plain Connect
+    // A failure says nothing about whether a paused session exists, so Connect
+    // (which closes every session room) stays hidden until one answers.
+    // /token needs the same server, so Connect could not start one anyway. A
+    // failure after the first answer leaves the page as it is.
+    if (!_checked && gen === _lookupGen && !_room && !_connectInFlight()) {
+      lkSetStatus("Can't reach the server, retrying\u2026");
+      _checkRetryTimer = setTimeout(_checkLive, _LOOKUP_RETRY_MS);
+    }
+    return;
+  } finally {
+    clearTimeout(hung);
   }
   // Answered after a newer lookup or a connect began: this page moved on.
-  if (gen !== _lookupGen || _room || _connecting) return;
+  if (gen !== _lookupGen || _room || _connectInFlight()) return;
+  _offerLive(live);
+}
+
+// Paint a /session/live answer: Resume with a countdown, Take over, or plain
+// Connect.
+function _offerLive(live) {
+  const firstCheck = !_checked;
+  _checked = true;
   clearInterval(_countdownTimer);
   _countdownTimer = null;
   const wasOffered = _live !== null;
@@ -642,6 +734,7 @@ async function _checkLive() {
   if (!_live) {
     _showChoice(null);
     if (wasOffered) _offerEnded();
+    else if (firstCheck) lkSetStatus('Disconnected');
     return;
   }
   emitEvent('lk_restore', { room: live.room, preview: true });
@@ -685,7 +778,7 @@ window.addEventListener('beforeunload', () => {
 // connected, connecting or retrying: this page's own participant would read as
 // "active on another device".
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || _room || _connecting || _rejoinTimer) return;
+  if (document.visibilityState !== 'visible' || _room || _connectInFlight() || _rejoinTimer) return;
   _checkLive();
 });
 

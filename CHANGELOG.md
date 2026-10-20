@@ -9,6 +9,16 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.63.2] — 2026-10-20
+
+### Changed
+
+- **Opening a link from the Android app now pauses the voice session instead of ending it.** When another app takes the audio for good (a YouTube link tapped in the content), the shell called the End handler, which deletes the room: production session `newsletter-84495b7b28f0` on 2026-10-20 ended 2 seconds after the user left, despite the agent's 300-second idle timer. The shell now calls a new `lkPause()` that leaves the room, shows Resume with the 3-minute countdown at once, and backs out of any connect still in flight; a Pixel 8 test on 2026-10-20 confirmed the pause on YouTube playback, Resume rejoining the same session three times, and End unchanged. The JS ships with the frontend; the Android change needs a rebuilt APK. (`services/frontend/src/frontend/livekit_widget.py`, `mobile/android/app/src/main/java/com/newsletter/assistant/MainActivity.java`)
+- **The Connect button no longer appears before the page knows whether a paused session exists.** On load Connect stays hidden under "Checking for a session…" until `/session/live` answers; a failed or hung check (5-second timeout) retries every 2 seconds under "Can't reach the server, retrying…" rather than falling back to Connect, which closes every session room. On the phone, NiceGUI's reload after a background timeout showed Connect during a slow check, and one tap closed the paused session. (`services/frontend/src/frontend/livekit_widget.py`)
+- **The mobile setup guide matches a fresh install.** Wireless debugging is the default way to reach the phone, `cap sync` needs the gitignored assets folder created first, Gradle fetches its own build-tools, and the guide covers running the Java unit tests. (`mobile/README.md`)
+
+---
+
 ## [0.63.1] — 2026-10-20
 
 ### Added
