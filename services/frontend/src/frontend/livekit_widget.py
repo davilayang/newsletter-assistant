@@ -55,8 +55,13 @@ let _agentWaitTimer = null;
 let _keepaliveCtx = null;  // AudioContext for background audio keepalive
 let _connecting = false;   // one connect attempt at a time (timer, online, Connect, restore)
 let _connectGen = 0;       // bumped by lkPause; a connect started earlier backs out at its next await
-let _connectingRoom = null; // the room a connect in flight is rejoining, before _saveSession records it
+let _connectingRoom = null; // the room a connect in flight is joining, before _saveSession records it
 let _connectingGen = 0;    // _connectGen of the newest connect; an abandoned one neither blocks nor ends a newer one
+
+// A connect lkPause abandoned is still awaiting, but no longer counts.
+function _connectInFlight() {
+  return _connecting && _connectingGen === _connectGen;
+}
 
 // Rejoin budget: under the room's 180s departure_timeout (routes.py).
 const _REJOIN_BUDGET_MS = 150 * 1000;
@@ -284,7 +289,7 @@ function lkSetButtons(connected) {
 }
 
 async function lkConnect(rejoinRoom) {
-  if (_connecting && _connectingGen === _connectGen) return;
+  if (_connectInFlight()) return;
   _connecting = true;
   const gen = _connectGen;
   _connectingGen = gen;
@@ -317,6 +322,7 @@ async function lkConnect(rejoinRoom) {
     const { token, url, room } = await resp.json();
     if (gen !== _connectGen) return;
     if (!token) throw new Error('No token returned \u2014 check server logs.');
+    _connectingRoom = room;  // a fresh session's room is known from here
 
     _room = new Room({ disconnectOnPageLeave: false });
 
@@ -686,7 +692,7 @@ async function _checkLive() {
     return;  // lookup failed: leave plain Connect
   }
   // Answered after a newer lookup or a connect began: this page moved on.
-  if (gen !== _lookupGen || _room || _connecting) return;
+  if (gen !== _lookupGen || _room || _connectInFlight()) return;
   _offerLive(live);
 }
 
@@ -743,7 +749,7 @@ window.addEventListener('beforeunload', () => {
 // connected, connecting or retrying: this page's own participant would read as
 // "active on another device".
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || _room || _connecting || _rejoinTimer) return;
+  if (document.visibilityState !== 'visible' || _room || _connectInFlight() || _rejoinTimer) return;
   _checkLive();
 });
 

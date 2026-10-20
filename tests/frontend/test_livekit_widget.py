@@ -729,3 +729,40 @@ async def test_a_pause_while_the_mic_is_starting_stops_the_mic(open_page):
     await page.wait_for_timeout(300)
 
     assert await page.evaluate("__lk.micStops") == 1
+
+
+async def test_a_pause_while_a_fresh_session_starts_offers_resume(open_page):
+    server = Server()
+    page = await open_page(server)
+    await page.evaluate("__lk.deferMute = true")
+    await page.click("#lk-connect")
+    await page.wait_for_function("typeof __lk.finishMute === 'function'")
+    await page.evaluate("lkPause()")
+    await page.evaluate("__lk.finishMute()")
+    await page.wait_for_timeout(300)
+
+    assert await _visible(page, "#lk-resume")
+    assert not await _visible(page, "#lk-connect")
+
+
+async def test_returning_while_an_abandoned_retry_is_in_flight_still_looks_up(
+    open_page,
+):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await _connect_fresh(page)
+    server.live = {"state": "paused", "identity": "user-fresh000"}
+    server.token_gate = asyncio.Event()
+    await page.evaluate("__lk.rooms[0].emit('disconnected', 'SIGNAL_CLOSE')")
+    while len(server.calls("/token")) < 2:  # the retry is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    await _offered(page)
+    server.live = {"state": "none", "now": "2026-10-18T07:40:00+00:00"}
+    await _bring_to_front(page)
+    await page.wait_for_timeout(500)
+
+    assert await page.locator("#lk-status").text_content() == "Session ended"
+    server.token_gate.set()
