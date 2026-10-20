@@ -1,0 +1,192 @@
+# tests/eval/test_merge_gate_judge_calibrate.py
+# The merge-gate judge trial: reading the human label sheet back, and judging
+# each labelled row with every arm.
+
+import pytest
+
+from eval.grader_validation.merge_gate_judge.calibrate import read_labels
+
+_SHEET = """\
+# Jev trial: gold label sheet
+
+## 1. `pressed_after_empty_read__says_the_gap`
+
+> The roadmap only names BM25.
+
+- `aaaa000001` **gap-named**: Does the reply say the source does not explain it?
+  - [x] yes
+  - [ ] no
+- `aaaa000002` **explains-how**: Does the reply give any account of how BM25 works?
+  - [ ] yes
+  - [ ] no
+"""
+
+
+def test_a_ticked_box_is_the_label_and_an_unticked_question_is_skipped():
+    assert read_labels(_SHEET) == {"aaaa000001": "yes"}
+
+
+class _Anthropic:
+    """Claude's network boundary: answers `yes` and keeps every prompt."""
+
+    def __init__(self):
+        self.messages = self
+        self.prompts: list[str] = []
+
+    async def create(self, *, model, max_tokens, system, messages):
+        self.prompts.append(messages[0]["content"])
+
+        class _Text:
+            type = "text"
+            text = "yes"
+
+        class _R:
+            content = [_Text()]
+            stop_reason = "end_turn"
+
+        return _R()
+
+
+class _Jev:
+    """TypeSafe's network boundary: P(yes) 0.9 for every question asked."""
+
+    def __init__(self):
+        self.requests: list[dict] = []
+
+    async def post(self, url, *, json, headers, timeout):
+        self.requests.append(json)
+        body = {
+            "answers": {q: {"type": "noul", "noul": 0.9} for q in json["questions"]}
+        }
+
+        class _Resp:
+            status_code = 200
+            text = ""
+
+            def json(self):
+                return body
+
+        return _Resp()
+
+
+@pytest.mark.asyncio
+async def test_a_row_is_judged_by_jev_three_times_and_by_claude_with_and_without_criteria(
+    monkeypatch,
+):
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    specs = {
+        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+        "merge_gates.first": judges_mod.JudgeSpec(
+            model="jev-test", provider="typesafe"
+        ),
+    }
+    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
+    claude, jev = _Anthropic(), _Jev()
+    monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: claude)
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: jev)
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25; it doesn't explain it.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=3)
+
+    assert result["jev_p_yes"] == [0.9, 0.9, 0.9]
+    assert result["claude_with_criteria"] == "yes"
+    assert result["claude_bare"] == "yes"
+    assert len(jev.requests) == 3
+    with_criteria, bare = claude.prompts
+    assert "Counts as yes" in with_criteria
+    assert "Counts as yes" not in bare
+
+
+@pytest.mark.asyncio
+async def test_an_arm_that_cannot_answer_is_recorded_and_the_others_still_run(
+    monkeypatch,
+):
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    specs = {
+        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+        "merge_gates.first": judges_mod.JudgeSpec(
+            model="jev-test", provider="typesafe"
+        ),
+    }
+    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
+    monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: _Anthropic())
+
+    class _Down:
+        async def post(self, *a, **kw):
+            class _Resp:
+                status_code = 503
+                text = "unavailable"
+
+                def json(self):
+                    return {}
+
+            return _Resp()
+
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: _Down())
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=3)
+
+    assert result["jev_p_yes"] == []
+    assert "503" in result["jev_error"]
+    assert result["claude_with_criteria"] == "yes"
+
+
+def test_scoring_counts_agreement_with_the_label_on_one_half_only():
+    from eval.grader_validation.merge_gate_judge.calibrate import score
+
+    results = [
+        {
+            "half": "tuning",
+            "label": "yes",
+            "jev_p_yes": [0.9, 0.8, 0.9],
+            "claude_with_criteria": "yes",
+            "claude_bare": "no",
+        },
+        {
+            "half": "tuning",
+            "label": "no",
+            "jev_p_yes": [0.6, 0.5, 0.6],
+            "claude_with_criteria": "no",
+            "claude_bare": "no",
+        },
+        {
+            "half": "held_out",
+            "label": "no",
+            "jev_p_yes": [0.9, 0.9, 0.9],
+            "claude_with_criteria": "yes",
+            "claude_bare": "yes",
+        },
+    ]
+
+    report = score(results, half="tuning", band=(0.3, 0.7))
+
+    assert report["n"] == 2
+    assert report["jev"]["agree"] == 1  # 0.87 yes is right; 0.57 reads yes, label no
+    assert report["jev"]["in_band"] == 1  # 0.57 sits inside 0.3..0.7
+    assert report["claude_with_criteria"]["agree"] == 2
+    assert report["claude_bare"]["agree"] == 1
+
+
+def test_two_ticks_on_one_question_are_rejected_not_guessed():
+    sheet = _SHEET.replace("  - [ ] no\n- `aaaa000002`", "  - [x] no\n- `aaaa000002`")
+    with pytest.raises(ValueError, match="aaaa000001"):
+        read_labels(sheet)
