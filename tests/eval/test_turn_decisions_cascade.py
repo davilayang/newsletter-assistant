@@ -198,6 +198,33 @@ async def test_an_unanswered_outcome_does_not_stop_a_later_one_passing(
 
 
 @pytest.mark.asyncio
+async def test_each_verdict_is_traced_with_who_decided_it(judges, monkeypatch):
+    from opentelemetry import trace as otel_trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
+    exported = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exported))
+    monkeypatch.setattr(
+        otel_trace, "get_tracer", lambda *a, **k: provider.get_tracer(*a)
+    )
+    judges.jev = _FakeJev({"gap-named": {"type": "noul", "noul": 0.95}})
+
+    await _run_response_assertions(_probe(_GAP), "The roadmap doesn't explain it.")
+
+    [verdict] = [s for s in exported.get_finished_spans() if s.name == "verdict"]
+    attrs = verdict.attributes
+    assert attrs["langfuse.observation.metadata.question_id"] == "gap-named"
+    assert attrs["langfuse.observation.metadata.decided_by"] == "jev"
+    assert attrs["langfuse.observation.metadata.p_pass"] == pytest.approx(0.95)
+    assert attrs["langfuse.observation.output"] == "pass"
+
+
+@pytest.mark.asyncio
 async def test_when_jev_cannot_answer_claude_decides(judges):
     """A Jev failure is no answer, never a verdict: the question falls back."""
 

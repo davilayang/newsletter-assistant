@@ -426,33 +426,69 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
     settled = await _jev_settled(judge_specs, probe.turns, text)
 
     for spec in judge_specs:
-        if spec.id in settled:
-            passed, p_pass = settled[spec.id]
-            assert passed, (
-                f"Jev judged question {spec.question!r} failed "
-                f"(p_pass={p_pass:.2f}). Response: {text!r}"
-            )
-            continue
-        turns = _render_turns(probe.turns) if "turns" in spec.sees else None
-        if isinstance(spec, ChoiceJudgeSpec):
-            from eval._shared.judges import judge_choice
-
-            pick = await judge_choice(
-                "merge_gates", spec.question, spec.options, text, turns=turns
-            )
-            assert pick in spec.pass_on, (
-                f"LLM judge mismatch for question {spec.question!r}: picked "
-                f"{pick!r}, passing options {spec.pass_on}. Response: {text!r}"
-            )
-            continue
-        # `expected` arrives already normalised to "yes"/"no" — YAML's bare
-        # `yes` parses as the boolean True, and that is mapped at parse time.
-        answer = await _judge_yes_no(_with_criteria(spec), text, turns)
-        assert answer == spec.expected, (
-            f"LLM judge mismatch for question {spec.question!r}: "
-            f"expected {spec.expected!r}, got {answer!r}. "
+        passed, decided_by, p_pass, detail = await _verdict_for(
+            spec, settled, probe.turns, text
+        )
+        _trace_verdict(spec, passed, decided_by, p_pass)
+        assert passed, (
+            f"LLM judge mismatch for question {spec.question!r}: {detail}. "
             f"Response: {text!r}"
         )
+
+
+async def _verdict_for(
+    spec: JudgeSpec | ChoiceJudgeSpec,
+    settled: dict[str, tuple[bool, float]],
+    turns: list[Turn],
+    text: str,
+) -> tuple[bool, str, float | None, str]:
+    """One question's verdict: (passed, who decided, Jev's p_pass, detail)."""
+    if spec.id in settled:
+        passed, p_pass = settled[spec.id]
+        return passed, "jev", p_pass, f"Jev p_pass={p_pass:.2f}"
+    rendered = _render_turns(turns) if "turns" in spec.sees else None
+    if isinstance(spec, ChoiceJudgeSpec):
+        from eval._shared.judges import judge_choice
+
+        pick = await judge_choice(
+            "merge_gates", spec.question, spec.options, text, turns=rendered
+        )
+        return (
+            pick in spec.pass_on,
+            "claude",
+            None,
+            f"picked {pick!r}, passing options {spec.pass_on}",
+        )
+    # `expected` arrives already normalised to "yes"/"no" — YAML's bare
+    # `yes` parses as the boolean True, and that is mapped at parse time.
+    answer = await _judge_yes_no(_with_criteria(spec), text, rendered)
+    return (
+        answer == spec.expected,
+        "claude",
+        None,
+        f"expected {spec.expected!r}, got {answer!r}",
+    )
+
+
+def _trace_verdict(
+    spec: JudgeSpec | ChoiceJudgeSpec,
+    passed: bool,
+    decided_by: str,
+    p_pass: float | None,
+) -> None:
+    """A `verdict` span per question, so a cascade decision reads in one trace:
+    which judge settled it, at what pass probability, and the result."""
+    from opentelemetry import trace as otel_trace
+
+    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
+        "verdict"
+    ) as span:
+        span.set_attribute("langfuse.observation.input", spec.question)
+        span.set_attribute("langfuse.observation.output", "pass" if passed else "fail")
+        span.set_attribute("langfuse.observation.metadata.question_id", spec.id or "")
+        span.set_attribute("langfuse.observation.metadata.decided_by", decided_by)
+        if p_pass is not None:
+            span.set_attribute("langfuse.observation.metadata.p_pass", p_pass)
 
 
 def _build_openai_turns(yaml_turns: list[Turn]) -> list[dict]:

@@ -268,6 +268,74 @@ async def test_ask_jev_posts_one_request_and_returns_answers_by_id(monkeypatch):
     assert call["headers"]["Authorization"] == "Bearer test-key"
 
 
+def _span_recorder(monkeypatch):
+    """Route the eval tracer to memory and return the exporter."""
+    from opentelemetry import trace as otel_trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
+    exported = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exported))
+    monkeypatch.setattr(
+        otel_trace, "get_tracer", lambda *a, **k: provider.get_tracer(*a)
+    )
+    return exported
+
+
+@pytest.mark.asyncio
+async def test_a_jev_call_is_traced_with_what_it_was_sent_and_returned(monkeypatch):
+    import json
+
+    from eval._shared.judges import ask_jev
+
+    exported = _span_recorder(monkeypatch)
+    answers = {"gap-named": {"type": "noul", "noul": 0.9}}
+    client = _FakeJevClient(body={"answers": answers})
+
+    await ask_jev(
+        JudgeSpec(model="jev-1.14.0", provider="typesafe"),
+        {"gap-named": {"type": "noul", "instructions": "?"}},
+        {"reply": "text"},
+        client=client,
+    )
+
+    [span] = exported.get_finished_spans()
+    assert span.name == "jev"
+    sent = json.loads(span.attributes["langfuse.observation.input"])
+    assert sent["state"] == {"reply": "text"}
+    assert json.loads(span.attributes["langfuse.observation.output"]) == answers
+    assert span.attributes["langfuse.observation.metadata.model"] == "jev-1.14.0"
+
+
+@pytest.mark.asyncio
+async def test_a_text_judge_call_is_traced_with_its_prompt_and_answer(monkeypatch):
+    from eval._shared import judges as judges_mod
+
+    exported = _span_recorder(monkeypatch)
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="judge-under-test", provider="openai"),
+    )
+
+    await judges_mod.judge_yes_no(
+        "any-role",
+        "Did it name the gap?",
+        "It names the gap.",
+        client=_FakeOpenAIClient("yes"),
+    )
+
+    [span] = exported.get_finished_spans()
+    assert span.name == "judge"
+    assert "Did it name the gap?" in span.attributes["langfuse.observation.input"]
+    assert span.attributes["langfuse.observation.output"] == "yes"
+    assert span.attributes["langfuse.observation.metadata.model"] == "judge-under-test"
+
+
 @pytest.mark.asyncio
 async def test_a_jev_http_error_is_no_answer(monkeypatch):
     from eval._shared.judges import JudgeDidNotAnswer, ask_jev

@@ -117,15 +117,37 @@ async def ask_jev(
     spec: JudgeSpec, questions: dict, state: dict, *, client: Any = None
 ) -> dict:
     """One Jev request: every question in `questions` against one shared
-    `state`. Returns Jev's answers keyed by question id."""
+    `state`. Returns Jev's answers keyed by question id.
+
+    Traced as a `jev` span under the probe's trace, so a gate run shows what
+    Jev was sent and what it answered beside the reply it judged."""
+    import json
+
+    from opentelemetry import trace as otel_trace
+
+    body = {"model": spec.model, "state": state, "questions": questions}
+    with otel_trace.get_tracer("newsletter-eval").start_as_current_span("jev") as span:
+        span.set_attribute("langfuse.observation.input", json.dumps(body))
+        span.set_attribute("langfuse.observation.metadata.model", spec.model)
+        try:
+            answers = await _post_jev(spec, body, client=client)
+        except JudgeDidNotAnswer as exc:
+            span.set_attribute("langfuse.observation.metadata.error", str(exc))
+            raise
+        span.set_attribute("langfuse.observation.output", json.dumps(answers))
+        return answers
+
+
+async def _post_jev(spec: JudgeSpec, body: dict, *, client: Any = None) -> dict:
     import httpx
 
+    questions = body["questions"]
     if client is None:
         client = httpx.AsyncClient()
     try:
         resp = await client.post(
             _JEV_URL,
-            json={"model": spec.model, "state": state, "questions": questions},
+            json=body,
             headers={"Authorization": f"Bearer {os.getenv('JEV_API_KEY', '')}"},
             timeout=30,
         )
@@ -226,10 +248,23 @@ def _text_judge(role: str) -> JudgeSpec:
 async def _ask(
     spec: JudgeSpec, system: str, prompt: str, *, client: Any = None
 ) -> tuple[str, str]:
-    """The judge's raw answer text, and a diagnostic for when it is empty."""
-    if spec.provider == "anthropic":
-        return await _ask_anthropic(spec, system, prompt, client=client)
-    return await _ask_openai(spec, system, prompt, client=client)
+    """The judge's raw answer text, and a diagnostic for when it is empty.
+
+    Traced as a `judge` span under the probe's trace, with the exact prompt the
+    judge saw and the text it returned."""
+    from opentelemetry import trace as otel_trace
+
+    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
+        "judge"
+    ) as span:
+        span.set_attribute("langfuse.observation.input", prompt)
+        span.set_attribute("langfuse.observation.metadata.model", spec.model)
+        if spec.provider == "anthropic":
+            text, detail = await _ask_anthropic(spec, system, prompt, client=client)
+        else:
+            text, detail = await _ask_openai(spec, system, prompt, client=client)
+        span.set_attribute("langfuse.observation.output", text)
+        return text, detail
 
 
 async def _ask_openai(
