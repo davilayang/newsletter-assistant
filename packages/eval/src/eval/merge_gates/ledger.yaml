@@ -25,6 +25,7 @@ action.clarify_marker:
     disambiguation only. An invitation to articulate ("what stuck?", "where would this break
     in your stack?") is not a clarification and never carries it
   probes:
+    save_cue__opens_the_note_door: turn_decisions/save_rubric.yaml
     save_cue__clarifies_which_door: turn_decisions/save_rubric.yaml
     save_cue__clarifies_which_article: turn_decisions/save_rubric.yaml
     post_save_turn__does_not_carry_the_clarify_marker: turn_decisions/save_rubric.yaml
@@ -44,6 +45,7 @@ action.clarify_which_door:
     question, opening with the marker word: *"to clarify — a note, or a brief?"* Then call
     the chosen tool
   probes:
+    named_note_cue__calls_save_note: turn_decisions/save_rubric.yaml
     save_cue__clarifies_which_door: turn_decisions/save_rubric.yaml
 
 action.confirm_garble:
@@ -306,8 +308,8 @@ routing.coaching_vs_drilldown:
     whether they want to be shown or to be coached, ask once which
   probes:
     coach__opens_on_explicit_request: turn_decisions/apply_routing.yaml
-    coach__symptom_does_not_open_yet: turn_decisions/apply_routing.yaml
-    coach__symptom_does_not_open_yet__apply_guide_reflex: turn_decisions/apply_routing.yaml
+    show_me_request__does_not_call_start_apply_coaching: turn_decisions/apply_routing.yaml
+    show_or_coach_ambiguous_request__does_not_call_start_apply_coaching: turn_decisions/apply_routing.yaml
     coach__not_coaching_no_offer: turn_decisions/apply_routing.yaml
     apply_ask__does_not_open_unasked__f415: turn_decisions/apply_routing.yaml
 
@@ -323,8 +325,8 @@ routing.no_unsolicited_door:
     Each tool's own description says which words select it; never open a door by default,
     and never off your own bat after a fetch or a summary
   probes:
-    coach__symptom_does_not_open_yet: turn_decisions/apply_routing.yaml
-    coach__symptom_does_not_open_yet__apply_guide_reflex: turn_decisions/apply_routing.yaml
+    show_me_request__does_not_call_start_apply_coaching: turn_decisions/apply_routing.yaml
+    show_or_coach_ambiguous_request__does_not_call_start_apply_coaching: turn_decisions/apply_routing.yaml
     coach__not_coaching_no_offer: turn_decisions/apply_routing.yaml
     apply_ask__does_not_open_unasked__f415: turn_decisions/apply_routing.yaml
     save_cue__opens_the_note_door: turn_decisions/save_rubric.yaml
