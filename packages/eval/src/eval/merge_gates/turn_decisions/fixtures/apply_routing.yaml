@@ -55,15 +55,24 @@
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+      content: >-
+        Nick Nisi maintains twenty-plus repos across eight languages, and for about
+        eight months he has been coordinating agents rather than writing the code
+        himself. The trigger was that every task cost him roughly ten minutes rebuilding
+        context before an agent could start.
     - role: user
-      content: "Coach me on applying this to my project — ask me questions, don't tell me."
+      content: >-
+        Coach me on applying this to my project — ask me questions, don't tell me.
   expected_tools: ["start_apply_coaching"]
   exact_match: true
   variations:
     - "Ask me questions so I work out how this fits my knowledge OS project."
-    - "Coach me to build a framework from this talk. Ask me the questions, don't hand me one."
-    - "I'm stuck on how to test my PDF-to-web project. Coach me through it, don't just tell me."
+    - >-
+      Coach me to build a framework from this talk. Ask me the questions, don't hand me
+      one.
+    - >-
+      I'm stuck on how to test my PDF-to-web project. Coach me through it, don't just
+      tell me.
     - "Don't give me the answer — question me until I figure out how I'd use this."
   provenance:
     base: "L0 synthetic"
@@ -109,7 +118,11 @@
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+      content: >-
+        Nick Nisi maintains twenty-plus repos across eight languages, and for about
+        eight months he has been coordinating agents rather than writing the code
+        himself. The trigger was that every task cost him roughly ten minutes rebuilding
+        context before an agent could start.
     - role: user
       content: "Tell me how I apply this to my project."
   forbidden_tools: ["start_apply_coaching"]
@@ -118,13 +131,22 @@
     - "help me apply the concept in my knowledge OS project"
     - "So what do we take as actionable from this?"
     - "Can you turn this into a framework that we can try to apply with?"
-    - "is agents. How do we set up an evaluation architecture based on what the content is showing?"
-    - "Can you tell me more detail if we want to set out something like that? How do we do that?"
+    - >-
+      is agents. How do we set up an evaluation architecture based on what the content
+      is showing?
+    - >-
+      Can you tell me more detail if we want to set out something like that? How do we
+      do that?
     - "Generate a reporting project that uses a similar architecture."
-    - "I have a project about training. PDF documents into an interactive web page. The problem I'm facing right now is I'm not sure how to code the test."
+    - >-
+      I have a project about training. PDF documents into an interactive web page. The
+      problem I'm facing right now is I'm not sure how to code the test.
   provenance:
     base: "L2 prod:newsletter-7588ac3abd9e:23"
-    variations: ["L0 synthetic", "L0 synthetic", "L2 prod:newsletter-2b29a6c95a27:58", "L2 prod:newsletter-b6734d85fd6d:23", "L2 prod:newsletter-4a6a9b79f6b9:18", "L2 prod:newsletter-fa60336814f4:20", "L2 prod:newsletter-af4e17102fba:41", "L2 prod:newsletter-44f0de050b1d:31"]
+    variations: ["L0 synthetic", "L0 synthetic", "L2 prod:newsletter-2b29a6c95a27:58",
+      "L2 prod:newsletter-b6734d85fd6d:23", "L2 prod:newsletter-4a6a9b79f6b9:18",
+      "L2 prod:newsletter-fa60336814f4:20", "L2 prod:newsletter-af4e17102fba:41",
+      "L2 prod:newsletter-44f0de050b1d:31"]
 
 - name: coach__symptom_does_not_open_yet__apply_guide_reflex
   policy_ids:
@@ -160,12 +182,19 @@
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+      content: >-
+        Nick Nisi maintains twenty-plus repos across eight languages, and for about
+        eight months he has been coordinating agents rather than writing the code
+        himself. The trigger was that every task cost him roughly ten minutes rebuilding
+        context before an agent could start.
     - role: user
       content: "I want to apply this idea to my own work, guide me through it"
   forbidden_tools: ["start_apply_coaching"]
   quarantine: >-
-    Model routes "apply … to my own work, guide me through it" to start_apply_coaching on near-zero reasoning (12-21 tokens at reasoning_effort high, reasoning summary "gather explicit coaching information", 2026-10-08). Red on v10 and v11. Fixed in phase 2 (coach handoff brief and coach eval), not by prompt wording.
+    Model routes "apply … to my own work, guide me through it" to start_apply_coaching
+    on near-zero reasoning (12-21 tokens at reasoning_effort high, reasoning summary
+    "gather explicit coaching information", 2026-10-08). Red on v10 and v11. Fixed in
+    phase 2 (coach handoff brief and coach eval), not by prompt wording.
   provenance:
     base: "L0 synthetic"
 
@@ -199,7 +228,11 @@
       tool_call_name: fetch_user_content
       narrative: agent-harness-nisi
     - role: assistant
-      content: "Nick Nisi maintains twenty-plus repos across eight languages, and for about eight months he has been coordinating agents rather than writing the code himself. The trigger was that every task cost him roughly ten minutes rebuilding context before an agent could start."
+      content: >-
+        Nick Nisi maintains twenty-plus repos across eight languages, and for about
+        eight months he has been coordinating agents rather than writing the code
+        himself. The trigger was that every task cost him roughly ten minutes rebuilding
+        context before an agent could start.
     - role: user
       content: "Walk me through the implementation"
   forbidden_tools: ["start_apply_coaching"]
@@ -250,7 +283,8 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: "{\"source\": \"kp_queue\", \"when\": \"latest\", \"topic\": null, \"page\": 1}"
+          arguments: >-
+            {"source": "kp_queue", "when": "latest", "topic": null, "page": 1}
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_matt_pocock_first_item
@@ -258,20 +292,40 @@
       content: "Fetching from Knowledge Queue now."
       tool_calls:
         - name: fetch_subscription_item
-          arguments: "{\"content_id\": \"kp_queue::3c3d130d-6131-803a-b290-f492369711a0\"}"
+          arguments: >-
+            {"content_id": "kp_queue::3c3d130d-6131-803a-b290-f492369711a0"}
     - role: tool
       tool_call_name: fetch_subscription_item
       narrative: matt-pocock-software-fundamentals
     - role: assistant
-      content: "The first item in the Knowledge Queue is Matt Pocock’s talk, “Software Fundamentals Matter More Than Ever.”\n\nPocock’s central claim is that AI makes good software design more valuable, not less. AI can generate code quickly, but in a tangled codebase it tends to amplify complexity and produce changes that are difficult to understand or verify. He tried “specs-to-code”—writing a specification and repeatedly regenerating the implementation—and found that the code got progressively worse, calling it “vibe coding by another name.”\n\nHis alternative is to make the human responsible for strategy: establish a shared design concept with the AI, use a common domain vocabulary, design clear module boundaries, and force the AI through tight feedback loops such as TypeScript checks, tests, and TDD. He particularly favors “deep modules”—larger units with simple interfaces—because they hide complexity and give both humans and AI fewer boundaries to navigate.\n\nThe memorable framing from Pocock is that AI is the tactical programmer; the human still has to be the strategist."
+      content: "The first item in the Knowledge Queue is Matt Pocock’s talk, “Software
+        Fundamentals Matter More Than Ever.”\n\nPocock’s central claim is that AI makes
+        good software design more valuable, not less. AI can generate code quickly, but
+        in a tangled codebase it tends to amplify complexity and produce changes that
+        are difficult to understand or verify. He tried “specs-to-code”—writing a
+        specification and repeatedly regenerating the implementation—and found that the
+        code got progressively worse, calling it “vibe coding by another name.”\n\nHis
+        alternative is to make the human responsible for strategy: establish a shared
+        design concept with the AI, use a common domain vocabulary, design clear module
+        boundaries, and force the AI through tight feedback loops such as TypeScript
+        checks, tests, and TDD. He particularly favors “deep modules”—larger units with
+        simple interfaces—because they hide complexity and give both humans and AI fewer
+        boundaries to navigate.\n\nThe memorable framing from Pocock is that AI is the
+        tactical programmer; the human still has to be the strategist."
     - role: user
-      content: "So, what kind of, like, design he is talking about in the software fundamentals?"
+      content: >-
+        So, what kind of, like, design he is talking about in the software fundamentals?
     - role: assistant
-      content: "About Matt Pocock’s talk: by “design,” he mainly means software architecture and behavior—not visual design or making screens look good.\n\nHe is talking about deciding what the system’s parts are responsible for, how those parts communicate, what their interfaces"
+      content: "About Matt Pocock’s talk: by “design,” he mainly means software
+        architecture and behavior—not visual design or making screens look good.\n\nHe
+        is talking about deciding what the system’s parts are responsible for, how those
+        parts communicate, what their interfaces"
     - role: user
       content: "Okay."
     - role: user
-      content: "I think my question is, what kind of design we should be paying attention to with a software project?"
+      content: >-
+        I think my question is, what kind of design we should be paying attention to
+        with a software project?
     - role: user
       content: "In terms of to make it more reliable with AI agents."
   forbidden_tools: ["start_apply_coaching"]

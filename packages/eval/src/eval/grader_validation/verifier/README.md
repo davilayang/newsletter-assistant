@@ -29,15 +29,15 @@ render_verified_reply` — can score the verifier itself.
 
 ## Gate vs report
 
-**Report-only, both directions.** Measured live (2026-07-13, N=6 on real content): the two directions behaved
-differently under the old release gate, so they used to gate differently —
-adversarial (`expect=refuse`) was a hard per-item assert (the safety
-property: an unanswerable question has nothing to cite, so a miss meant the
-tool spoke an answer not in the source) while grounded/held_out
-(`expect=grounded`) was report-only (over-refusal jitters run-to-run with the
-sub-agent's citation precision — measured ~12% at the tuned prompt, and
-prompt tuning can't drive it to a reliable 0%; one two-part question hedged
-~50% regardless of wording, so a strict assert there would have been flaky).
+**Report-only, both directions.** Measured live (2026-07-13, N=6 on real content): the
+two directions behaved differently under the old release gate, so they used to gate
+differently — adversarial (`expect=refuse`) was a hard per-item assert (the safety
+property: an unanswerable question has nothing to cite, so a miss meant the tool spoke
+an answer not in the source) while grounded/held_out (`expect=grounded`) was report-only
+(over-refusal jitters run-to-run with the sub-agent's citation precision — measured ~12%
+at the tuned prompt, and prompt tuning can't drive it to a reliable 0%; one two-part
+question hedged ~50% regardless of wording, so a strict assert there would have been
+flaky).
 
 Now that `ask_about_content` is observe-only, **neither direction fails the
 run** — both emit `warnings.warn` on a mismatch and the numbers land in

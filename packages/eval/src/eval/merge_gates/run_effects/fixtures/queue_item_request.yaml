@@ -42,7 +42,9 @@
     # Same key `turn_decisions` probes carry, so `ledger.yaml` spans both
     # surfaces and a rule guarded only here is not invisible to it.
     - action.lookup_without_asking
-  description: "User names a queue item; the agent lists and drills in across hops without handing the turn back."
+  description: >-
+    User names a queue item; the agent lists and drills in across hops without handing
+    the turn back.
   mode: llm
 
   turns:
@@ -164,11 +166,11 @@
     # ambiguous by design here: ten entries, and only one is about AI slop, so
     # the agent still has to read the listing to resolve the target — the
     # resolution work an ordinal does not exercise.
-    # QUARANTINED 2026-10-08, not deleted. With the v11-era start_apply_coaching docstring
-    # this case fails 5 of 6 runs (old docstring: 0 of 4). Reasoning summaries show the model
-    # torn between recall and kp_queue because the source is unnamed. Revisit by restoring a
-    # "questions about the piece go to ask_about_content" line in the docstring, or by adding
-    # a listing to this fixture's context. Uncomment to run.
+    # QUARANTINED 2026-10-08, not deleted. With the v11-era start_apply_coaching
+    # docstring this case fails 5 of 6 runs (old docstring: 0 of 4). Reasoning summaries
+    # show the model torn between recall and kp_queue because the source is unnamed.
+    # Revisit by restoring a "questions about the piece go to ask_about_content" line in
+    # the docstring, or by adding a listing to this fixture's context. Uncomment to run.
     # - name: named_by_topic
     #   turns:
     #     - role: user
@@ -221,7 +223,8 @@
     - name: named_title_and_tell_me
       turns:
         - role: user
-          content: "Open the Yann LeCun item from my knowledge queue and tell me about it."
+          content: >-
+            Open the Yann LeCun item from my knowledge queue and tell me about it.
       mock_tools:
         fetch_subscription: *listing
         fetch_subscription_item:

@@ -78,39 +78,36 @@ section recording what was dropped and why.
   and `answer_statement_count` to drop — not yet done.
 - **LLM-judged verification block** (`answer_verification.py` —
   `spawn_answer_verification` in `run.py`, detached process, reads
-  `sessions.db core_llm_calls`, not `evaluate_session`'s sync path):
-  `evidence_grounded` (**the `statements→source` holder** — 1 minus the judge's
-  fabrication/`reject` rate over judged statements; suppressed, and logged at
-  error, when under 80% of the statements sent to the judge came back with a
-  verdict) and `answer_structural_integrity` (**deterministic drill-layer
-  subscore** — cited + in-range + no `[i]` marker leak, computed over ALL
-  statements so it survives a total judge outage). Judged-coverage is computed but
-  not posted: it is the suppression input, not a tile of its own. The judge (`core.verification.judge_statement`, Sonnet-5) is
-  calibrated against the 100-statement `statement_faithfulness` gold before being
-  trusted here — see `grader_validation/statement_faithfulness/calibrate.py`.
+  `sessions.db core_llm_calls`, not `evaluate_session`'s sync path): `evidence_grounded`
+  (**the `statements→source` holder** — 1 minus the judge's fabrication/`reject` rate
+  over judged statements; suppressed, and logged at error, when under 80% of the
+  statements sent to the judge came back with a verdict) and
+  `answer_structural_integrity` (**deterministic drill-layer subscore** — cited +
+  in-range + no `[i]` marker leak, computed over ALL statements so it survives a total
+  judge outage). Judged-coverage is computed but not posted: it is the suppression
+  input, not a tile of its own. The judge (`core.verification.judge_statement`,
+  Sonnet-5) is calibrated against the 100-statement `statement_faithfulness` gold before
+  being trusted here — see `grader_validation/statement_faithfulness/calibrate.py`.
 - **`spoken_faithful`** (`spoken_faithfulness.py` — posted alongside
-  `answer_verification.py` from the same `run.py:_post_verification_scores`
-  process, as an independent check so a failure in one can't strand
-  the other): fraction of the assertion-bearing sentences in the spoken
-  turn that a Sonnet-5 judge (`core.verification.judge_spoken_turn`) finds
-  backed by the `ask_about_content` statements established about that article so
-  far in the session, or by its extraction narrative — catching drift the main agent
-  adds when it rephrases the tool result before TTS. The scorer segments the
-  turn itself (so the judge cannot pick its own denominator) and the judge
-  must return exactly one label per segment, echoing each segment's text back
-  so the caller can check the labels line up; a count mismatch or a
-  misaligned echo drops the whole turn. A segment backed only by the
-  extraction narrative (no statement covers it) is labelled `entailed_by_narrative` rather than
-  `entailed` — still counted clean in the posted fraction, but visible
-  separately in the persisted verdict since the narrative itself is unverified.
-  `not_assertion` segments (questions back to the user, greetings, hand-backs)
-  leave the denominator entirely, and the session posts nothing at all unless
-  every eligible turn came back judged — a judge outage is a measurement
-  failure, not an agent failure. Each verdict is persisted as a
-  `core_llm_calls` row (`caller_name='spoken_turn_judge'`) so a dip names the
-  segment that caused it. `route="observe"` in the registry — not yet
-  calibrated, so it is not part of the trust line above and does not gate
-  anything.
+  `answer_verification.py` from the same `run.py:_post_verification_scores` process, as
+  an independent check so a failure in one can't strand the other): fraction of the
+  assertion-bearing sentences in the spoken turn that a Sonnet-5 judge
+  (`core.verification.judge_spoken_turn`) finds backed by the `ask_about_content`
+  statements established about that article so far in the session, or by its extraction
+  narrative — catching drift the main agent adds when it rephrases the tool result
+  before TTS. The scorer segments the turn itself (so the judge cannot pick its own
+  denominator) and the judge must return exactly one label per segment, echoing each
+  segment's text back so the caller can check the labels line up; a count mismatch or a
+  misaligned echo drops the whole turn. A segment backed only by the extraction
+  narrative (no statement covers it) is labelled `entailed_by_narrative` rather than
+  `entailed` — still counted clean in the posted fraction, but visible separately in the
+  persisted verdict since the narrative itself is unverified. `not_assertion` segments
+  (questions back to the user, greetings, hand-backs) leave the denominator entirely,
+  and the session posts nothing at all unless every eligible turn came back judged — a
+  judge outage is a measurement failure, not an agent failure. Each verdict is persisted
+  as a `core_llm_calls` row (`caller_name='spoken_turn_judge'`) so a dip names the
+  segment that caused it. `route="observe"` in the registry — not yet calibrated, so it
+  is not part of the trust line above and does not gate anything.
 
 `tool_success.py` exposes two checks (retrieval + save). `pii.py` +
 `pii_in_tool_arguments.py` feed a single `pii_safe` alarm.

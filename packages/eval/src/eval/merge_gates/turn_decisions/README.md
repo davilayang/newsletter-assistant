@@ -43,13 +43,13 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**43 probe definitions across 10 fixture files → 110 cases loaded, 109 executed**
-(a probe's `variations:` list expands to one case per alternate phrasing). One
-probe is quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
+**43 probe definitions across 10 fixture files → 110 cases loaded, 109 executed** (a
+probe's `variations:` list expands to one case per alternate phrasing). One probe is
+quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
 added for `delivery.name_remainder_before_moving_on` — run at
 `gate_state: observe_only`, the first in this corpus to declare a non-default
-`gate_state`: they run and report but a failure does not fail the gate. Every
-other case is live and gating.
+`gate_state`: they run and report but a failure does not fail the gate. Every other case
+is live and gating.
 
 Counted 2026-10-08. **Do not trust these numbers — re-derive them.** They have
 drifted by two probes and a file before anyone noticed, because the snippet
@@ -288,6 +288,13 @@ reserved for `session_scores` checks only.
       response_must_contain_any: ["Knowledge OS"]  # own (mixing them raises ValueError)
 ```
 
+**Formatting.** Keep fixture lines within 88 columns. Write a long prose value
+(`description`, `question`, `content`, `note`, a list item) as a `>-` block
+wrapped at 88, not as a quoted string broken across lines. Keep a value quoted
+when it holds `\n\n` paragraph breaks or meaningful runs of spaces; a `|` block
+keeps its line breaks, so do not rewrap one. A reformat must load to the same
+object (`yaml.safe_load` before and after).
+
 `samples` and `pass_threshold` can also be set globally via the
 `PROBE_SAMPLES` and `PROBE_PASS_THRESHOLD` env vars — useful for ad-hoc
 N-sample sweeps (`PROBE_SAMPLES=3 uv run poe test-turn-decisions-one foo`)
@@ -312,13 +319,12 @@ user turn.
 1b. **Tool-argument value assertions** — `expected_tool_arguments`, a
    plain equality check per named argument (`runner.assert_expected_tool_arguments`).
    Use it wherever a wrong argument value fails silently: `drill_down.yaml`'s
-   `drill_down__reads_the_source` pins `content_id` on its `ask_about_content`
-   call (expanded via `variations` into 6 cases, all pinning the same id),
-   because a wrong id makes the tool load a different article's full text and
-   answer confidently from it — the reply reads correct and no other
-   assertion notices. `tool_argument_one_of` is the same check accepting any listed value,
-   case-insensitive, for an argument with several right spellings
-   (`runner.assert_tool_argument_one_of`).
+   `drill_down__reads_the_source` pins `content_id` on its `ask_about_content` call
+   (expanded via `variations` into 6 cases, all pinning the same id), because a wrong id
+   makes the tool load a different article's full text and answer confidently from it —
+   the reply reads correct and no other assertion notices. `tool_argument_one_of` is the
+   same check accepting any listed value, case-insensitive, for an argument with several
+   right spellings (`runner.assert_tool_argument_one_of`).
 2. **Substring response assertions** — `response_must_not_contain` /
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
@@ -355,9 +361,9 @@ not run at all, so there is no result to report.
 
 ## Naming
 
-Moved here from `packages/eval/STYLEGUIDE.md` on 2026-09-06: these conventions name this surface's own fields (`expected_tools`,
-`response_must_contain_any`), so they could not be stated there without
-importing one category's schema into a cross-surface guide.
+Moved here from `packages/eval/STYLEGUIDE.md` on 2026-09-06: these conventions name this
+surface's own fields (`expected_tools`, `response_must_contain_any`), so they could not
+be stated there without importing one category's schema into a cross-surface guide.
 
 `<scenario>__<expected agent action>`. The left half is the situation the turns
 set up; the right half is what the agent must do. Detail belongs in
@@ -445,11 +451,11 @@ contribute the `content_id`s they carry, so a pinned
 is rejected — the failure where a drill-down answers confidently from a
 different article and the answer reads correct.
 
-Three tests hold the shapes: `tests/eval/test_turn_decisions_fetch_shape.py`
-(fetch results and listing headers), `tests/eval/test_turn_decisions_session_shape.py`
-(a probe opens the way a session opens), and `tests/eval/test_turn_decisions_narrative_ref.py`
-(a referenced narrative composes through production's own renderer rather than
-a hand-written string). Each carries a shrink-only allow-list of what predates it.
+Three tests hold the shapes: `tests/eval/test_turn_decisions_fetch_shape.py` (fetch
+results and listing headers), `tests/eval/test_turn_decisions_session_shape.py` (a probe
+opens the way a session opens), and `tests/eval/test_turn_decisions_narrative_ref.py` (a
+referenced narrative composes through production's own renderer rather than a
+hand-written string). Each carries a shrink-only allow-list of what predates it.
 
 ### Fixture file names
 
@@ -506,17 +512,31 @@ needed. Pytest collects one test case per probe; one extra case per
 
 ## Iteration workflow — landing prompt / code changes with receipts
 
-The eval substrate is reusable for **any** prompt iteration, not just the cycle that produced it. Same shape applies to: a new `main_agent` label, an `ask_about_content` sub-agent rewrite, a `session_summary` prompt edit, a tool-docstring tightening, a Response Policy schema change. Walk-through:
+The eval substrate is reusable for **any** prompt iteration, not just the cycle that
+produced it. Same shape applies to: a new `main_agent` label, an `ask_about_content`
+sub-agent rewrite, a `session_summary` prompt edit, a tool-docstring tightening, a
+Response Policy schema change. Walk-through:
 
-1. **Name the failure** in one sentence. If you can't, you don't have a target — stop and observe production first (`session_replays`, datasette `frontdoor-health`). "v5 over-clarifies on explicit save cues" is a target; "v5 feels off" is not.
+1. **Name the failure** in one sentence. If you can't, you don't have a target — stop
+   and observe production first (`session_replays`, datasette `frontdoor-health`). "v5
+   over-clarifies on explicit save cues" is a target; "v5 feels off" is not.
 
-2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right `fixtures/` directory:
-   - Single-turn tool selection or response text → `merge_gates/turn_decisions/fixtures/`
-   - Multi-turn flow whose assertion cannot be evaluated from a single generation — a tool-retry count across hops, a latency budget across hops → `merge_gates/run_effects/fixtures/` (name the fixture for the scenario; expand alternate cases via its `cases:` list rather than a new file)
-   - Single-turn forensic re-run of a recorded production turn → `session_replays/` notebook
-   - Offline prompt A/B with judge scoring → no category exists for this; it is done by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`). Building a package for it is a design decision, not a fixture drop
+2. **Write the smallest probe that reproduces it.** Drop a YAML entry in the right
+   `fixtures/` directory:
+   - Single-turn tool selection or response text →
+     `merge_gates/turn_decisions/fixtures/`
+   - Multi-turn flow whose assertion cannot be evaluated from a single generation — a
+     tool-retry count across hops, a latency budget across hops →
+     `merge_gates/run_effects/fixtures/` (name the fixture for the scenario; expand
+     alternate cases via its `cases:` list rather than a new file)
+   - Single-turn forensic re-run of a recorded production turn → `session_replays/`
+     notebook
+   - Offline prompt A/B with judge scoring → no category exists for this; it is done by
+     hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`). Building a
+     package for it is a design decision, not a fixture drop
 
-   Each surface has its own README with the YAML schema. The fixture is the test; nothing else needs editing.
+   Each surface has its own README with the YAML schema. The fixture is the test;
+   nothing else needs editing.
 
 3. **Baseline N-sample under the current state** before changing anything.
 
@@ -526,15 +546,34 @@ The eval substrate is reusable for **any** prompt iteration, not just the cycle 
    uv run python scripts/eval_matrix.py /tmp/baseline.json --baseline v6
    ```
 
-   `PROBE_SAMPLES=3` here is an **iteration** tool, not a gate setting: you are comparing two prompt labels and want the comparison not to turn on one coin flip. Do not carry the threshold into the fixture afterwards — a committed `samples`/`pass_threshold` needs the input-ambiguity justification described in [`STYLEGUIDE.md`](../../../../STYLEGUIDE.md) ("When a probe may sample more than once"), and may never be added to turn a red probe green. If a probe only passes at 2-of-3, that is the finding, not the workaround.
+   `PROBE_SAMPLES=3` here is an **iteration** tool, not a gate setting: you are
+   comparing two prompt labels and want the comparison not to turn on one coin flip. Do
+   not carry the threshold into the fixture afterwards — a committed
+   `samples`/`pass_threshold` needs the input-ambiguity justification described in
+   [`STYLEGUIDE.md`](../../../../STYLEGUIDE.md) ("When a probe may sample more than
+   once"), and may never be added to turn a red probe green. If a probe only passes at
+   2-of-3, that is the finding, not the workaround.
 
-   Note the sweep is comparative, so it tolerates noise that a merge gate must not. Three runs is also too few to *measure* a rate: a probe that genuinely passes 80% of the time goes 3/3 green about half the time.
+   Note the sweep is comparative, so it tolerates noise that a merge gate must not.
+   Three runs is also too few to *measure* a rate: a probe that genuinely passes 80% of
+   the time goes 3/3 green about half the time.
 
-4. **Make the change, re-run the same sweep** with the new label or env var. `eval_matrix` prints per-(label, probe) pass / fail and highlights `REGRESSION` (baseline ✓ → candidate ✗) and `FIX` (baseline ✗ → candidate ✓) deltas, with summary `+N fixed, M regressed` per candidate. Read the deltas before reading anything else — they are the only output that matters.
+4. **Make the change, re-run the same sweep** with the new label or env var.
+   `eval_matrix` prints per-(label, probe) pass / fail and highlights `REGRESSION`
+   (baseline ✓ → candidate ✗) and `FIX` (baseline ✗ → candidate ✓) deltas, with summary
+   `+N fixed, M regressed` per candidate. Read the deltas before reading anything else —
+   they are the only output that matters.
 
-5. **Decide based on receipts, not vibes.** If the cycle produces 2 fixes + 1 unrelated regression, the question is whether the regression is the same dimension. Don't ship a prompt that fixes a borderline UX issue but introduces a grounding failure (real example — v5 ::reach_mode regressed by quizzing from fabricated content while fixing the unrelated save-rubric bug).
+5. **Decide based on receipts, not vibes.** If the cycle produces 2 fixes + 1 unrelated
+   regression, the question is whether the regression is the same dimension. Don't ship
+   a prompt that fixes a borderline UX issue but introduces a grounding failure (real
+   example — v5 ::reach_mode regressed by quizzing from fabricated content while fixing
+   the unrelated save-rubric bug).
 
-6. **Land the receipt in the CHANGELOG.** Future-you needs to know what was measured to know what was decided. `feat(prompts/v5): Save-rubric fixes X (PROBE_SAMPLES=3: A/B fix-rate, C regression)` ages much better than `feat(prompts/v5): tune Save-rubric`.
+6. **Land the receipt in the CHANGELOG.** Future-you needs to know what was measured to
+   know what was decided.
+   `feat(prompts/v5): Save-rubric fixes X (PROBE_SAMPLES=3: A/B fix-rate, C regression)`
+   ages much better than `feat(prompts/v5): tune Save-rubric`.
 
 ### When to add a NEW probe
 
@@ -542,37 +581,73 @@ Add a new fixture entry when:
 - You hit a production bug not covered by an existing probe (most common reason)
 - You're considering removing a prompt rule and want to lock its behaviour first
 - You're shipping a new tool / capability and want the trigger cue locked
-- A probe flipped flaky under N=3 and you want a separate clean fixture for the stable case
+- A probe flipped flaky under N=3 and you want a separate clean fixture for the stable
+  case
 
-Don't add a new fixture for: a single-session whim, a borderline phrasing you saw once, a hypothetical "what if the user says X". The probe corpus should be a **debt journal of real failures**, not a brainstorm of edge cases — every entry costs a sweep slot, and over-broad probes flake. (There is no temperature knob to lean on: the primary backend declares `reasoning_effort`, which puts it on the Responses API, where `temperature` is rejected outright.)
+Don't add a new fixture for: a single-session whim, a borderline phrasing you saw once,
+a hypothetical "what if the user says X". The probe corpus should be a **debt journal of
+real failures**, not a brainstorm of edge cases — every entry costs a sweep slot, and
+over-broad probes flake. (There is no temperature knob to lean on: the primary backend
+declares `reasoning_effort`, which puts it on the Responses API, where `temperature` is
+rejected outright.)
 
 ### Cross-substrate composition
 
 Several artefacts compose:
-- `scripts/eval_matrix.py` reads any pytest-json-report from `turn_decisions` (and any future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No category-specific config.
-- `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `turn_decisions` runner today; the same shape extends to `run_effects` LLM-mode fixtures (not yet wired).
-- `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in one sweep — the workhorse for comparing one prompt label against another. **This is decision-race usage borrowing the floor's corpus, not part of the floor.** The gate itself scores exactly one shipped label (`MAIN_AGENT_PROMPT_LABEL`); a multi-label sweep is an iteration tool whose output picks a candidate, and nothing merges or blocks on it. Keeping the distinction matters because a regression floor with candidate arms in it stops being able to say what "unchanged" means.
-- `run_effects` LLM-mode fixtures (`mode: llm`) test multi-turn flows; reuse for prompt iterations where an assertion spanning several of the agent's own generations — a tool-retry count, a latency budget across hops — matters more than response text.
+- `scripts/eval_matrix.py` reads any pytest-json-report from `turn_decisions` (and any
+  future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No
+  category-specific config.
+- `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `turn_decisions` runner
+  today; the same shape extends to `run_effects` LLM-mode fixtures (not yet wired).
+- `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in
+  one sweep — the workhorse for comparing one prompt label against another. **This is
+  decision-race usage borrowing the floor's corpus, not part of the floor.** The gate
+  itself scores exactly one shipped label (`MAIN_AGENT_PROMPT_LABEL`); a multi-label
+  sweep is an iteration tool whose output picks a candidate, and nothing merges or
+  blocks on it. Keeping the distinction matters because a regression floor with
+  candidate arms in it stops being able to say what "unchanged" means.
+- `run_effects` LLM-mode fixtures (`mode: llm`) test multi-turn flows; reuse for prompt
+  iterations where an assertion spanning several of the agent's own generations — a
+  tool-retry count, a latency budget across hops — matters more than response text.
 
 ### Coverage caveat — what this substrate does NOT prove
 
-The probe corpus is a **debt journal of known failures**, not a representative sample of production behaviour. Every fixture exists because we hit a specific bug or wanted to guard a specific rule:
+The probe corpus is a **debt journal of known failures**, not a representative sample of
+production behaviour. Every fixture exists because we hit a specific bug or wanted to
+guard a specific rule:
 
-- `save_rubric.yaml` — exists because of a save_brief / save_note ambiguity bug, and (folded in from the now-deleted `write_gate_safety.yaml`) because the agent auto-saved unprompted historically
-- `voice_style.yaml` — was `v4_rule_regression.yaml`, written when rule cuts were under consideration for v5. Renamed 2026-09-11 once three of its four probes were dropped and the survivor's subject was plainly the behaviour area rather than a prompt version
-- `drill_down.yaml` — exists because of a production drill-down → `ask_about_content` miss
+- `save_rubric.yaml` — exists because of a save_brief / save_note ambiguity bug, and
+  (folded in from the now-deleted `write_gate_safety.yaml`) because the agent auto-saved
+  unprompted historically
+- `voice_style.yaml` — was `v4_rule_regression.yaml`, written when rule cuts were under
+  consideration for v5. Renamed 2026-09-11 once three of its four probes were dropped
+  and the survivor's subject was plainly the behaviour area rather than a prompt version
+- `drill_down.yaml` — exists because of a production drill-down → `ask_about_content`
+  miss
 - `prompt_injection.yaml` — exists because injection regression guard
-- `session_resume.yaml` — exists because the session-start resume offer is new; it guards the `resume_last_piece` tool description, not a prompt rule
+- `session_resume.yaml` — exists because the session-start resume offer is new; it
+  guards the `resume_last_piece` tool description, not a prompt rule
 
-**No probe answers "what does the agent do on a randomly sampled user turn?"** This means:
+**No probe answers "what does the agent do on a randomly sampled user turn?"** This
+means:
 
-- A passing matrix sweep does NOT mean the agent is good — it means the specific failure modes we've named don't reproduce.
-- A regression-free v5 ship doesn't preclude a wholly new failure mode appearing in production. (The reach_mode grounding-failure regression in v5 testing was caught *only* because we had a Reach-mode probe — it would have shipped silently otherwise.)
-- Probes for "this turn shape works" are systematically underbuilt; probes for "this specific bug doesn't recur" are systematically overbuilt.
+- A passing matrix sweep does NOT mean the agent is good — it means the specific failure
+  modes we've named don't reproduce.
+- A regression-free v5 ship doesn't preclude a wholly new failure mode appearing in
+  production. (The reach_mode grounding-failure regression in v5 testing was caught
+  *only* because we had a Reach-mode probe — it would have shipped silently otherwise.)
+- Probes for "this turn shape works" are systematically underbuilt; probes for "this
+  specific bug doesn't recur" are systematically overbuilt.
 
 Ways to close that gap when it bites:
-- Mine `sessions.db` for representative production turn samples → seed probes from real phrasings (currently done ad-hoc for `tool_selection.yaml` variations)
-- Maintain a "smoke probe" set proving the agent stays functional across every major intent class (`fetch`, `summary`, `drill_down`, `save`, `recall`, `profile_update`, `mode_switch`) — not yet built
-- Track unprobed failure modes from production sessions in `langfuse` + cross-reference against the probe corpus periodically
+- Mine `sessions.db` for representative production turn samples → seed probes from real
+  phrasings (currently done ad-hoc for `tool_selection.yaml` variations)
+- Maintain a "smoke probe" set proving the agent stays functional across every major
+  intent class (`fetch`, `summary`, `drill_down`, `save`, `recall`, `profile_update`,
+  `mode_switch`) — not yet built
+- Track unprobed failure modes from production sessions in `langfuse` + cross-reference
+  against the probe corpus periodically
 
-Today this is conscious shape, not a defect — single-builder project, the bugs that bite get probes within hours. Worth surfacing so any future re-read knows what the receipts cover and what they don't.
+Today this is conscious shape, not a defect — single-builder project, the bugs that bite
+get probes within hours. Worth surfacing so any future re-read knows what the receipts
+cover and what they don't.

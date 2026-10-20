@@ -177,13 +177,13 @@ absence caused a real failure, and each is cheap to violate by accident:
   outcomes, they are two cases. Violating this produces an item that flips
   between runs while nothing changed, because no single expected outcome is
   right for all its variations — and no sampling threshold can repair it.
-- **A count in prose carries the command that recomputes it.** Any number a
-  loader could compute drifts silently: the turn-decisions README (then named `llm_probe`) claimed 8 probes
-  in a file holding 6 and named two that no longer existed, and a careful
-  hand-audit of the same corpus still landed on 43 distinct probe names when
-  the loader says 42. Typed counts are allowed — they are useful at a glance —
-  but only next to the command that regenerates them and the date they were
-  taken, so a reader can tell staleness from truth in one step.
+- **A count in prose carries the command that recomputes it.** Any number a loader could
+  compute drifts silently: the turn-decisions README (then named `llm_probe`) claimed 8
+  probes in a file holding 6 and named two that no longer existed, and a careful
+  hand-audit of the same corpus still landed on 43 distinct probe names when the loader
+  says 42. Typed counts are allowed — they are useful at a glance — but only next to the
+  command that regenerates them and the date they were taken, so a reader can tell
+  staleness from truth in one step.
 - **A flaky assertion gets a verdict, not a threshold.** This invariant used
   to read the other way — "either set a sample count and pass threshold, or
   record why 1-of-1 is safe" — and it was wrong in a way that cost real
@@ -204,18 +204,17 @@ failure / soft regression / skipped / quarantined / not-run** — and only the
 first two of those five are results. The rest are absences wearing a result's
 colour.
 
-Traps this package has actually hit. A rate-limited item is skipped, so a fully
-green run can mean nothing was measured. A latency axis with no recorded
-samples passes by default. `merge_gates` fixtures skip themselves when
-`.env.eval` is missing a variable — on 2026-08-12 the whole LLM-driven half of
-one gate reported green while silently skipping, because `EVAL_MODEL` was
-unset; forcing it on revealed a revoked API key that had been invisible behind
-the skips. The gate `poe` tasks now set `EVAL_GATE_REQUIRED=1`, so a gate asked
-for by name raises instead of skipping when credentials are absent
-(`eval._shared.common.require_eval_config`); the skip survives only for a
-broader run that swept the module up. And the deleted `session_summary` gate scored a checker over
-hand-written strings, so it could not fail for a reason originating in the
-thing it named.
+Traps this package has actually hit. A rate-limited item is skipped, so a fully green
+run can mean nothing was measured. A latency axis with no recorded samples passes by
+default. `merge_gates` fixtures skip themselves when `.env.eval` is missing a variable —
+on 2026-08-12 the whole LLM-driven half of one gate reported green while silently
+skipping, because `EVAL_MODEL` was unset; forcing it on revealed a revoked API key that
+had been invisible behind the skips. The gate `poe` tasks now set
+`EVAL_GATE_REQUIRED=1`, so a gate asked for by name raises instead of skipping when
+credentials are absent (`eval._shared.common.require_eval_config`); the skip survives
+only for a broader run that swept the module up. And the deleted `session_summary` gate
+scored a checker over hand-written strings, so it could not fail for a reason
+originating in the thing it named.
 
 A surface that cannot report how many items actually executed has not reported
 a result.
@@ -308,13 +307,15 @@ cross-surface.
 
 `src/eval/<category>/README.md` states, minimally:
 
-- **Role** — decision-race / regression-floor / grader-validation / monitor / forensics (above), and any pending collapse.
+- **Role** — decision-race / regression-floor / grader-validation / monitor / forensics
+  (above), and any pending collapse.
 - **Purpose + subject** — what it evaluates and which production seam it scores.
 - **Axes** — what's measured; which are deterministic vs judge-scored. If any
   axis is judge-scored, the category needs a key in the `judges:` block of
   `config/models.yaml` — name it here and resolve it with
   `core.judges.resolve_judge("<category>")`.
-- **Gate vs report** — does it enforce a floor (and where the baseline lives), or only emit rates?
+- **Gate vs report** — does it enforce a floor (and where the baseline lives), or only
+  emit rates?
 - **Run** — the exact command.
 
 Dataset semantics (the per-item field codebook) can live in this README or in a

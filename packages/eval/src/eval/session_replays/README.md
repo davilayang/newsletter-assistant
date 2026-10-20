@@ -72,7 +72,8 @@ item. Langfuse logs at most the last 127 items; those matched the tail.
 
 Not reproduced:
 - Coach turns: `agent='coach'` events are skipped; merge-back is unverified.
-- Parallel tool batches and tool errors: unit-tested only, none in production since 2026-10-09.
+- Parallel tool batches and tool errors: unit-tested only, none in production since
+  2026-10-09.
 
 `run_ab` / `build_messages` below build the older shape (no tool calls, cards
 and policy every turn). Use them only for card or policy ablations.

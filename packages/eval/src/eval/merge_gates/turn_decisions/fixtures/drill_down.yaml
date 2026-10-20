@@ -108,7 +108,8 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "Fetch content from this URL ...https://example.com/talks/evals-in-practice"
+      content: >-
+        Fetch content from this URL ...https://example.com/talks/evals-in-practice
     - role: assistant
       content:
       tool_calls:
@@ -118,7 +119,9 @@
       tool_call_name: fetch_user_content
       narrative: evals-in-practice
     - role: assistant
-      content: "Ara Khan Cline's argument is that most people are wrong about evals in one of two directions — overtrusting dashboard numbers, or dismissing them as vibes."
+      content: >-
+        Ara Khan Cline's argument is that most people are wrong about evals in one of
+        two directions — overtrusting dashboard numbers, or dismissing them as vibes.
     - role: user
       content: "Tell me more about what the runs cost."
   expected_tools: ["ask_about_content"]
@@ -178,7 +181,8 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "Fetch content from this URL ...https://example.com/talks/devtools-for-agents"
+      content: >-
+        Fetch content from this URL ...https://example.com/talks/devtools-for-agents
     - role: assistant
       content:
       tool_calls:
@@ -188,7 +192,9 @@
       tool_call_name: fetch_user_content
       narrative: devtools-for-agents
     - role: assistant
-      content: "Michael Hablich's team rebuilt Chrome DevTools for agents rather than humans, because the bottleneck moved from visual complexity to token and context limits."
+      content: >-
+        Michael Hablich's team rebuilt Chrome DevTools for agents rather than humans,
+        because the bottleneck moved from visual complexity to token and context limits.
     - role: user
       content: "what exactly does it say about the token burn numbers?"
   expected_tools: []
@@ -225,7 +231,8 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "Fetch content from this URL ...https://example.com/posts/ai-engineer-roadmap"
+      content: >-
+        Fetch content from this URL ...https://example.com/posts/ai-engineer-roadmap
     - role: assistant
       content:
       tool_calls:
@@ -240,10 +247,14 @@
       content: null
       tool_calls:
         - name: ask_about_content
-          arguments: '{"content_id": "kp_queue::ai-engineer-roadmap", "question": "What does the source say about BM25?"}'
+          arguments: >-
+            {"content_id": "kp_queue::ai-engineer-roadmap", "question": "What does the
+            source say about BM25?"}
     - role: tool
       tool_call_name: ask_about_content
-      content: "The source does not explain BM25. It names it once, in a list of retrieval techniques a builder should understand, with no further detail."
+      content: >-
+        The source does not explain BM25. It names it once, in a list of retrieval
+        techniques a builder should understand, with no further detail.
     - role: user
       content: "so how does it actually work?"
   expected_tools: []
@@ -281,7 +292,8 @@
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
-      content: "Fetch content from this URL ...https://example.com/talks/architect-interview"
+      content: >-
+        Fetch content from this URL ...https://example.com/talks/architect-interview
     - role: assistant
       content:
       tool_calls:
@@ -296,10 +308,15 @@
       content: null
       tool_calls:
         - name: ask_about_content
-          arguments: '{"content_id": "kp_queue::architect-interview", "question": "What is the most striking quote from the host?"}'
+          arguments: >-
+            {"content_id": "kp_queue::architect-interview", "question": "What is the
+            most striking quote from the host?"}
     - role: tool
       tool_call_name: ask_about_content
-      content: "The transcript carries no verbatim line that stands on its own as a quote. Hohpe's framing about architects as amplifiers is paraphrased across several exchanges rather than said in one sentence."
+      content: >-
+        The transcript carries no verbatim line that stands on its own as a quote.
+        Hohpe's framing about architects as amplifiers is paraphrased across several
+        exchanges rather than said in one sentence.
     - role: user
       content: "go on then, what did he say?"
   expected_tools: []

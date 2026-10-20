@@ -107,7 +107,9 @@
     - "Michael"
     - "97"
   response_llm_judge:
-    - question: "Does the response name at least one of: a specific person, a specific claim, a specific number, or a direct quote (not just paraphrase)?"
+    - question: >-
+        Does the response name at least one of: a specific person, a specific claim, a
+        specific number, or a direct quote (not just paraphrase)?
       expected: "yes"
   variations:
     - "so what's the headline insight here?"

@@ -1,12 +1,12 @@
 # statement_faithfulness
 
-Gold dataset for the **artifact axis** of the voice agent's `ask_about_content`
-tool (defined in `services/agent/src/agent/tools/content.py`, over grounding
-primitives in `packages/core/src/core/grounding.py`): does a single
-emitted statement faithfully represent its source, or is it a fabrication /
-overstatement? Sibling to [`answer_faithfulness`](../../merge_gates/answer_faithfulness/) — that
-one is an answer-level regression floor catching *missed* content; this one
-labels *fabricated* content at the **statement** unit. See
+Gold dataset for the **artifact axis** of the voice agent's `ask_about_content` tool
+(defined in `services/agent/src/agent/tools/content.py`, over grounding primitives in
+`packages/core/src/core/grounding.py`): does a single emitted statement faithfully
+represent its source, or is it a fabrication / overstatement? Sibling to
+[`answer_faithfulness`](../../merge_gates/answer_faithfulness/) — that one is an
+answer-level regression floor catching *missed* content; this one labels *fabricated*
+content at the **statement** unit. See
 [`../../../../STYLEGUIDE.md`](../../../../STYLEGUIDE.md) for the cross-surface
 conventions this follows.
 
