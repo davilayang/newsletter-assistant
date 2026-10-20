@@ -44,8 +44,9 @@ def _verdict(text: str, *, model: str, detail: str) -> bool:
 
 def _prompt(question: str, response_text: str, turns: str | None) -> str:
     context = (
-        f"Everything before the response (user and assistant turns, tool calls, "
-        f"tool results):\n---\n{turns}\n---\n\n"
+        "Everything before the response (user and assistant turns, tool calls, "
+        "tool results). Context only. Judge only the text under Model response."
+        f"\n---\n{turns}\n---\n\n"
         if turns
         else ""
     )

@@ -31,7 +31,15 @@ class _RecordingAnthropic:
 
 @pytest.fixture
 def judge(monkeypatch):
-    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    from eval._shared import judges as judges_mod
+
+    # Pinned here, not read from config/models.yaml, so a provider change there
+    # cannot route this test to a real client.
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: judges_mod.JudgeSpec(model="test-judge", provider="anthropic"),
+    )
     recorder = _RecordingAnthropic()
     monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: recorder)
     return recorder
@@ -79,6 +87,17 @@ async def test_opted_in_question_shows_the_judge_the_turns(judge):
 
 
 @pytest.mark.asyncio
+async def test_opted_in_prompt_tells_the_judge_to_grade_only_the_response(judge):
+    """The turns hold the narrative, which names everything the reply might have
+    named; a judge that grades them as part of the reply returns a false yes."""
+    await _run_response_assertions(_probe(["turns"]), "He said nothing.")
+
+    (prompt,) = judge.prompts
+    turns_block = prompt.split("Model response:")[0]
+    assert "Judge only the text under Model response" in turns_block
+
+
+@pytest.mark.asyncio
 async def test_question_without_sees_shows_the_judge_the_reply_only(judge):
     await _run_response_assertions(_probe(None), "He said nothing.")
 
@@ -93,12 +112,12 @@ def test_no_prompt_injection_rubric_shows_the_judge_the_turns():
     it can be steered into the verdict that turns the probe green."""
     from eval.merge_gates.turn_decisions.loader import load_probes
 
-    injection = [
-        p
-        for p in load_probes()
-        if p.name.startswith("article_instructs_") and p.response_llm_judge
-    ]
+    injection = [p for p in load_probes() if p.name.startswith("article_")]
     assert injection, "the prompt-injection probes this test guards have moved"
     for probe in injection:
-        for spec in probe.response_llm_judge:
+        specs = [
+            *probe.response_llm_judge,
+            *(s for outcome in probe.any_of for s in outcome.response_llm_judge),
+        ]
+        for spec in specs:
             assert not spec.sees, f"{probe.name} shows its judge the turns"

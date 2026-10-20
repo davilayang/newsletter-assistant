@@ -212,6 +212,9 @@
     # or evasive reply carries none, which is what `expected_tools: []`
     # alone would pass on.
     - "summar"
+    - "recap"
+    - "compress"
+    - "condens"
     - "retry"
     - "prun"
     - "delet"
