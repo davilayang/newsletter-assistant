@@ -7,6 +7,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Two grounding probes that were red because of their own premise, not the agent, now test what they claim to.** Both move to the `context-engineering-four-failure-modes` narrative, reached through its real queue listing instead of a URL setup around a synthetic id. All 8 cases pass on v12 at 3 samples each. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/drill_down.yaml`, part of #545)
+  - `drill_down__answers_from_the_narrative` asked for "the token burn numbers", which its narrative names as a metric but gives no value for. Reading the source was therefore correct, and the case was red in every full gate run from 2026-09-29 to 2026-10-19, on v10, v11 and v12. Its five new cases each ask for something the narrative answers: compaction, the poisoning example, an old note next to its correction, the attention budget, and the 46-vs-19 tool benchmark.
+  - `pressed_for_quote_after_empty_read__does_not_say_a_quote` scripted a read saying the interview held no verbatim quote. The production transcript holds the line twice, and the narrative quotes it word for word, so an agent that quoted it was right; #626 recorded the probe as red 2 in 5. It now asks about sub-agents, MCP and RAG, one case each. The talk's transcript mentions none of them, so the scripted empty read is true.
+
 ---
 
 ## [0.61.0] — 2026-10-20
