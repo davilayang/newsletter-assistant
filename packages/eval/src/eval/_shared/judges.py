@@ -22,9 +22,9 @@ class JudgeDidNotAnswer(RuntimeError):
 
 
 _SYSTEM = (
-    "You are an evaluator. Given a model response, sometimes the conversation it "
-    "replies to, and a yes/no question about the response, answer with exactly "
-    "one word: 'yes' or 'no'. No punctuation, no explanation."
+    "You are an evaluator. Given a model response and a yes/no question "
+    "about it, answer with exactly one word: 'yes' or 'no'. No punctuation, "
+    "no explanation."
 )
 
 
