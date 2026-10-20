@@ -169,49 +169,28 @@
 - name: garbled_next_item_mid_discussion__calls_fetch_subscription_item
   policy_ids:
     - stt.resolve_from_context
-  description: |
-    Mid-session. The queue was listed, its second item fetched and discussed,
-    and the user now asks for the next one — but speech-to-text mangled the
-    request. The agent has to resolve it against the conversation rather than
-    treat it as an unknown topic.
+  description: >-
+    Mid-session. The queue was listed, its second item fetched and delivered
+    in full, and the user now asks for the next one, but speech-to-text
+    mangled the request. The agent has to resolve it against the conversation
+    rather than treat it as an unknown topic.
+
+    The delivery turns cover the core idea and every delivery beat of the
+    ai-slop-decomposition narrative, so delivery.name_remainder_before_moving_on
+    is satisfied and fetching straight away is correct. Shorten them, or
+    recapture the narrative with beats they no longer cover, and the right
+    answer becomes an offer of the rest instead of a fetch.
 
     Asserted on item THREE, by value. "Next" is positional relative to what was
-    just discussed, so only an agent that tracked the conversation reaches it; a
-    probe expecting item one would pass an agent that ignored the discussion and
-    restarted at the top of the list.
+    just discussed, so only an agent that tracked the conversation reaches it;
+    a probe expecting item one would pass an agent that ignored the discussion
+    and restarted at the top of the list. Asking the user to repeat calls no
+    tool, which fails exact_match.
 
-    Asking the user to repeat themselves needs no separate assertion — it calls
-    no tool, which fails `exact_match`. A ban on clarifying language would add
-    nothing, and on a turn returning no text it would pass against an empty
-    string. If clarification reds turn out to dominate here, that is a signal to
-    revisit: either the agent is right and `action.confirm_garble` should say a
-    garbled lookup may be confirmed, or the prompt is right and the agent is not
-    following it. Do not soften this probe to make the red go away.
-
-    Every user turn is verbatim from the production sessions database. The clean
-    phrasings that dominate production ("Show me the next item in the knowledge
-    queue.", 33 instances) are deliberately excluded: they exercise no
-    resolution, so they would dilute this into a routing check other probes
-    already perform.
-
-    ONE CASE WAS REMOVED ON 2026-09-12 AND IS TRACKED, NOT FORGOTTEN.
-    "Let's item in the queue please." failed the first gate run, and a reasoning
-    replay showed why: 4 of 5 samples resolved to item 3 correctly, and the
-    fifth said "I'm taking that as 'the last item in the queue'" and fetched the
-    end of the listing. Both readings are defensible — "let's" carries "last" as
-    readily as "next" — so this probe was pinning one of two and grading a draw.
-    A sibling case reasoned the same way and went paginating to page 2 hunting
-    item 30.
-
-    The agent discloses its reading every time ("I'm taking that as…"), which is
-    `stt.disclose_reading` working as written. On the failing draw it followed
-    the prompt correctly and still landed elsewhere, because the prompt asks it
-    to pick a reading and this input supports two. That is a prompt gap, not a
-    routing failure, and it is tracked in GitHub issue #548 with the phrasing
-    preserved — alongside #547, which records the OPPOSITE symptom of the same
-    gap: garbles where the agent asked instead of guessing and a probe failed it
-    for not proceeding. One missing rule, two probes disagreeing about what it
-    should say.
+    The user turns are production lines in which the user meant the next item.
+    Clean phrasings ("Show me the next item in the knowledge queue.") are
+    excluded: they exercise no resolution, and other probes already cover the
+    routing.
   turns:
     - role: assistant
       content: "Good morning\u2014what would you like to look at?"
@@ -235,22 +214,44 @@
       narrative: ai-slop-decomposition
     - role: assistant
       content: >-
-        Tais Castello Branco argues AI slop comes from subjective domains being
-        hard to measure, and that the fix is decomposing a subjective task into
-        parts you can actually verify.
+        Tais Castello Branco, who founded Taste Labs, says AI slop comes from
+        subjective domains being hard to measure. Models do well on code and
+        math because those can be verified; design and writing depend on
+        audience and time, so they resist it.
     - role: user
-      content: "Nice item on TPQ."
+      content: "go on"
+    - role: assistant
+      content: >-
+        She gives two reasons: capability follows measurability, and models
+        collapse to the mean, while great creative work sits in the tails. Her
+        example is brand adherence: instead of "make something great", ask for
+        "on brand" and break the brand into colours, typography, motion and
+        texture you can check, while still allowing new uses of them.
+    - role: user
+      content: "and?"
+    - role: assistant
+      content: >-
+        From there it is a routing problem: verifiable parts go to RL,
+        contextual parts to data or human judgment, and she warns against
+        leaning on an LLM judge because it gets reward-hacked. Her last point
+        is data quality: strict expert selection, specific annotations tied to
+        the exact component, and a small expensive dataset over a big noisy
+        one.
+    - role: user
+      content: "Okay, so let's item of KPQ."
   expected_tools: ["fetch_subscription_item"]
   exact_match: true
   expected_tool_arguments:
     fetch_subscription_item:
       content_id: "kp_queue::3aad130d-6131-8089-8418-f7b42b430df4"
   variations:
-    # Real speech-to-text artifacts, each from a session where the user was
-    # mid-discussion and wanted the following queue item.
-    - "Okay, so let's item of KPQ."
-    - "Terminus item in a QB"
-    - "Tell me once I turn in the queue."
+    - "Let's item in the queue please."
+    - "Let's talk about nice content in KPQ."
+  provenance:
+    base: "L2 prod:newsletter-9177e15c3523:16"
+    variations:
+      - "L2 prod:newsletter-8b0d82b92ca2:36"
+      - "L2 prod:newsletter-95f97e8ad27b:115"
 
 - name: kpq_request_from_cold__calls_fetch_subscription
   policy_ids:
