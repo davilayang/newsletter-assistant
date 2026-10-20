@@ -86,27 +86,25 @@ class ToolTurn(BaseModel):
     model_config = _STRICT
 
     role: Literal["tool"]
-    # Exactly one of these four. `narrative` names a file under the fixture
+    # Exactly one of these three. `narrative` names a file under the fixture
     # directory's `narratives/` and is composed into a fetch result;
-    # `listing` names one under `listings/` and `resume` one under `resumes/`,
-    # both substituted verbatim, because the capture is already the whole
-    # tool result.
+    # `listing` names one under `listings/` and is substituted verbatim,
+    # because a captured listing is already the whole tool result.
     content: str | None = None
     narrative: str | None = None
     listing: str | None = None
-    resume: str | None = None
     tool_call_name: str = ""
 
     @model_validator(mode="after")
     def _one_source_of_content(self) -> "ToolTurn":
         declared = [
             f
-            for f in ("content", "narrative", "listing", "resume")
+            for f in ("content", "narrative", "listing")
             if getattr(self, f) is not None
         ]
         if len(declared) != 1:
             raise ValueError(
-                "a tool turn needs exactly one of content, narrative, listing or resume; "
+                "a tool turn needs exactly one of content, narrative or listing; "
                 f"got {declared or 'none'}"
             )
         return self
@@ -396,9 +394,8 @@ def _resolve_narrative(name: str, base: Path) -> tuple[str, str]:
     return content_id, format_tool_result(content_id, body.strip())
 
 
-def _resolve_verbatim(name: str, base: Path, kind: str = "listing") -> str:
-    """Read a captured tool result verbatim from `<kind>s/<name>.md`: a
-    `fetch_subscription` listing, or a `resume_last_piece` result.
+def _resolve_listing(name: str, base: Path) -> str:
+    """Read a captured `fetch_subscription` result verbatim.
 
     Unlike a narrative, a listing is substituted rather than composed: what
     production returns from a listing fetch is the whole string, wrapper
@@ -406,15 +403,15 @@ def _resolve_verbatim(name: str, base: Path, kind: str = "listing") -> str:
     `core.extraction_format.format_tool_result` to assemble. The capture is the
     tool result.
     """
-    path = base / f"{kind}s" / f"{name}.md"
+    path = base / "listings" / f"{name}.md"
     if not path.is_file():
         raise ValueError(
-            f"{kind} {name!r} does not resolve to {path}. A probe whose "
-            f"reference does not resolve would run with no {kind} and report green."
+            f"listing {name!r} does not resolve to {path}. A probe whose "
+            f"reference does not resolve would run with no listing and report green."
         )
     raw = path.read_text()
     if not raw.startswith("---\n"):
-        raise ValueError(f"{kind} {name!r}: missing the frontmatter block")
+        raise ValueError(f"listing {name!r}: missing the frontmatter block")
     _, _front, body = raw.split("---\n", 2)
     return body.strip()
 
@@ -478,14 +475,11 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
                 referenced.add(content_id)
             listing = getattr(turn, "listing", None)
             if listing is not None:
-                turn.content = _resolve_verbatim(listing, base)
+                turn.content = _resolve_listing(listing, base)
                 # A listing scripts ids as surely as a narrative does — a probe
                 # picking an item out of one pins that item's id, and without
                 # this the pinned-id check would reject it as unscripted.
                 referenced.update(_listing_content_ids(turn.content))
-            resume = getattr(turn, "resume", None)
-            if resume is not None:
-                turn.content = _resolve_verbatim(resume, base, kind="resume")
         _check_pinned_content_ids(probe, referenced)
 
     expanded: list[Probe] = []

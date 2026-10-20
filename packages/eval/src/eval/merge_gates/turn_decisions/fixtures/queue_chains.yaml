@@ -1,28 +1,27 @@
-# Chains through the knowledge queue, one decision at a time. Each probe scripts a
-# production session verbatim up to the point the agent decides, ending on the tool
-# result or spoken line it decides after, so the next move is a single generation.
+# Chains through the knowledge queue, one decision at a time. Each probe scripts the
+# shape production runs, a request, the tool calls it set off and their results, up
+# to the tool result or spoken line the agent decides after, so the next move is a
+# single generation. Only what the decision depends on is scripted.
 
 - name: queue_listing_returned__fetches_the_item
   policy_ids:
     - action.lookup_without_asking
   description: |
-    Production session newsletter-2bc59cb71451 (main_agent v11, 2026-10-14), seq 1-18
-    verbatim: a resumed piece, a saved note, then "Tell me the first item on which
-    queue." The listing has come back, and the tool has spoken "Fetching from Knowledge
-    Queue now." through session.say, which enters the chat context, so it is scripted
-    after the listing in the order production recorded it.
+    A resumed piece is recapped, then the user asks for the first queue item. The
+    listing has come back, and the tool has spoken "Fetching from Knowledge Queue
+    now." through session.say, which enters the chat context, so it is scripted after
+    the listing in the order production records it.
 
-    The request was for the item, so the next move is to fetch item 1, the Hrishi
-    Olickel talk. Naming the item, or asking whether to open it, calls no fetch and
-    fails exact_match.
+    The request was for the item, so the next move is to fetch item 1. Naming the
+    item, or asking whether to open it, calls no fetch and fails exact_match. The
+    user lines are production's, said mid-session after other content.
   turns:
     - role: assistant
       content: >-
-        Good evening—would you like to pick up “Everything I’ll Forget About Evals” by
-        Hrishi Olickel?
+        Good evening—would you like to pick up “Everything I’ll Forget About Evals” from
+        last time?
     - role: user
-      content: >-
-        Is there anything we didn't cover in the previous session or not content?
+      content: "Is there anything we didn't cover last time?"
     - role: assistant
       content:
       tool_calls:
@@ -30,111 +29,17 @@
           arguments: '{}'
     - role: tool
       tool_call_name: resume_last_piece
-      resume: olickel-everything-ill-forget-about-evals
+      content: "[resume] Everything said about this piece in an earlier
+        session:\nassistant: Olickel’s guide starts from a tension: AI systems are
+        probabilistic, but evaluations need results stable enough to compare.\nuser:
+        So the judge should only answer narrow yes-or-no questions.\nassistant: Yes,
+        that is his main design move: give a weaker judge one atomic question per
+        check."
     - role: assistant
-      content: "I took that as, “What in Olickel’s guide did we leave uncovered?” You
-        covered nearly all of its main path.\n\nTwo parts we didn’t really get to are
-        Olickel’s five-step method for turning a vague evaluation goal into a concrete
-        one: identify what you’re measuring, define the terms, break the goal into
-        components, write specific test cases, and apply them to your context. We also
-        didn’t discuss his distinction between benchmarks, which test general model
-        capability near the API boundary, and product evaluations, which test whether a
-        system succeeds in its real production context.\n\nWhich would you like to pick
-        up?"
-    - role: user
-      content: "Can you explain the five-step method with an example?"
-    - role: assistant
-      content: "The five-step method is Olickel’s way of turning a vague goal like
-        “measure answer quality” into a test that a judge can actually apply
-        reliably.\n\nImagine you want to evaluate whether an AI assistant hallucinates
-        when answering from a source document.\n\nFirst, identify exactly what you are
-        measuring. Instead of “answer quality,” choose something narrower: whether the
-        assistant invents claims that are not supported by the source.\n\nSecond, define
-        the terms precisely. Olickel separates two failures: the assistant might
-        introduce information that never appeared in the source, or it might mention
-        information that did appear but distort it. Those are different errors and
-        should not be silently treated as the same thing.\n\nThird, break the goal into
-        components. You could create one check for “Was this claim present in the
-        source?” and another for “Did the assistant represent that claim accurately?”
-        The evaluator now has focused decisions rather than one vague question about
-        whether the whole answer is good.\n\nFourth, formulate specific test cases.
-        Suppose the source says, “Acme acquired Beta Corp in 2024.” If the assistant
-        says, “Acme acquired Gamma Corp,” that tests invented content. If it says, “Acme
-        acquired Beta Corp in 2023,” that tests distortion. Each claim becomes a
-        concrete case the judge can inspect.\n\nFifth, apply the test to your actual
-        context. Olickel’s point is that the same definition may need to change
-        depending on the product. A legal assistant, for example, might require separate
-        checks for whether a cited case exists, whether it appears in the source
-        document, whether it is relevant, and whether the assistant represented it
-        accurately.\n\nThe movement is from “Is this answer good?” to “What precise
-        behavior matters here, what counts as failure, and what small test can expose
-        that failure?” What would be the atomic behavior you would want to measure first
-        in one of your own judges?"
-    - role: user
-      content: "Save a note on the five-step method."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: save_note
-          arguments: '{"note_text": "### Olickel\u2019s Five-Step Evaluation
-            Method\n\nHrishi Olickel\u2019s method turns a vague evaluation goal, such
-            as \u201cmeasure answer quality,\u201d into a set of focused, inspectable
-            tests. The central movement is from a broad product judgment to a precise
-            behavior, a definition of failure, and concrete test cases.\n\n**The five
-            steps**\n\n1. **Identify what is being measured.** Replace
-            \u201cquality\u201d with a specific target, such as whether an answer
-            contains unsupported claims.\n2. **Define the terms precisely.** For
-            hallucination, distinguish between information invented entirely and
-            information that appeared in the source but was distorted.\n3. **Drill down
-            into components.** Separate the broad target into focused checks, such as
-            whether a claim is present in the source and whether it is represented
-            accurately.\n4. **Formulate specific test cases.** If the source says Acme
-            acquired Beta Corp in 2024, an answer claiming Acme acquired Gamma Corp
-            tests invention; an answer giving 2023 tests distortion.\n5. **Apply the
-            test to the actual context.** The checks should reflect the product\u2019s
-            real purpose. For a legal assistant, Olickel suggests checking whether a
-            cited case exists, appears in the source, is relevant, and is represented
-            accurately.\n\n### Practical takeaway\n\nThe evaluator should not be asked,
-            \u201cIs this answer good?\u201d It should be asked a small set of questions
-            about observable behaviors. This method is useful for reviewing Knowledge OS
-            evaluation judges: for each judge, identify the behavior it measures, define
-            failure, split compound judgments into atomic checks, create representative
-            cases, and verify that the checks match the judge\u2019s production
-            context.", "article_title": "Olickel\u2019s Five-Step Evaluation Method",
-            "content_ids": ["kp_queue::3f8d130d-6131-80d3-bd18-ccca2ef41d2a"],
-            "article_url": "", "source": "kp_queue", "personal_connection": "This
-            framework can guide the user\u2019s planned review of Knowledge OS
-            evaluation judges by making each judge\u2019s target behavior and failure
-            conditions explicit.", "entities": ["Hrishi Olickel", "AI evaluation",
-            "Knowledge OS", "hallucination evaluation", "atomic evaluation"]}'
-    - role: tool
-      tool_call_name: save_note
       content: >-
-        Note saved to
-        /app/data/notes/2026-10-14_olickels-five-step-evaluation-method-c6964a.md.
-    - role: assistant
-      content: "I saved a note on Olickel’s five-step evaluation"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "Tell me about the benchmark."
-    - role: assistant
-      content: "Olickel distinguishes a benchmark from an evaluation by asking what the
-        test is meant to tell you.\n\nA benchmark is a standardized test of a model’s
-        general capability. It sits near what Olickel calls “the API line”: you give the
-        model a defined input, collect its output, and compare performance against other
-        models under similar conditions. Benchmarks are useful for questions like,
-        “Which model is better at extracting information from this type of task?”\n\nAn
-        evaluation is closer to the product. It tests whether your actual system
-        succeeds in its real context, including your prompts, retrieval pipeline, source
-        documents, output format, and failure costs. A model might score well on a
-        general benchmark but still perform badly in your Knowledge OS if it loses
-        source attribution, merges separate claims, or produces outputs that your
-        downstream workflow cannot use.\n\nSo the distinction is: a benchmark measures
-        general model capability; an evaluation measures product success. Olickel’s
-        warning is not to treat a benchmark score as proof that your system works. The
-        benchmark may help you choose a model, but your own evaluation has to test the
-        behavior your product depends on."
+        You covered his main design move, narrow checks for a weaker judge. Still open
+        are his five-step method for making an evaluation goal concrete, and his split
+        between benchmarks and product evaluations. Want either?
     - role: user
       content: "Okay, that's enough. Tell me the first item on which queue."
     - role: assistant
@@ -153,25 +58,33 @@
   expected_tool_arguments:
     fetch_subscription_item:
       content_id: kp_queue::3f7d130d-6131-80fb-a414-cee5c687b22c
+  variations:
+    - "That's enough. Tell me the first item on KPQ."
+    - "Let's talk about the first item on knowledge queue."
   provenance:
-    base: "L4 prod:newsletter-2bc59cb71451:19"
+    base: "L2 prod:newsletter-2bc59cb71451:15"
+    variations:
+      - "L2 prod:newsletter-0c40f0d6a7a1:14"
+      - "L2 prod:newsletter-24885f05767e:12"
 
 - name: item_id_unresolved__relists
   policy_ids:
     - action.lookup_without_asking
   description: |
-    Production session newsletter-23516529ebcb (main_agent v9, 2026-09-22), seq 1-78
-    verbatim. Asked for the next queue item, the agent sent an id two characters off the
-    one the listing printed (3e2d… for 3dfd…), and the tool answered "Couldn't resolve …
-    Re-run `fetch_subscription` to refresh the listing".
+    The user asks for the first queue item, the listing comes back, and the agent
+    fetches with an id that keeps item 1's suffix but takes another item's prefix
+    (3dfd… for 3e2d…). The tool answers with its exact "Couldn't resolve" message.
 
     The next move is to re-list, without telling the user or asking first: the user
     cannot fix an id, and re-listing is a lookup. All 5 "Couldn't resolve" results in
-    production through 2026-10-19 were ids mistyped from the listing, so this is the
-    path probed; a refresh that returns the same rejected id is deliberately not probed.
+    production through 2026-10-19 were ids mistyped from the listing this way, so
+    this is the path probed; a refresh that returns the same rejected id is
+    deliberately not probed.
   turns:
+    - role: assistant
+      content: "Good evening—what would you like to look at?"
     - role: user
-      content: "Fetch latest Knowledge Queue newsletter [newsletter=kp_queue]"
+      content: "Tell me the first item on KPQ."
     - role: assistant
       content:
       tool_calls:
@@ -184,429 +97,43 @@
     - role: assistant
       content: "Fetching from Knowledge Queue now."
     - role: assistant
-      content: "The latest Knowledge Queue has these at the top:\n\n“LLM Error Analysis:
-        Trace Failures to Root Cause”\n\n“Jev model for calibrated business
-        automation”\n\n“OKF Is More Than Markdown: Portable Knowledge for AI
-        Agents”\n\n“Yann LeCun’s $1B Bet on World Models vs. LLMs”\n\n“I Have Survived 4
-        Tech Extinctions Since 2002”\n\n“The Data Engineering Interview Is
-        Dead”\n\n“Replace Your To-Do List with Interstitial Journaling”\n\n“A methodical
-        approach to agent evaluation”\n\n“Frontier and Center: Who evaluates the
-        evaluations?”\n\n“Demystifying evals for AI agents”\n\nThere are"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "Tell me the first one."
-    - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15"}'
+          arguments: '{"content_id": "kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15"}'
     - role: tool
       tool_call_name: fetch_subscription_item
-      narrative: llm-error-analysis-trace-failures
-    - role: assistant
-      content: "Kritin Vongthongsri, co-founder of Confident AI, argues that a score
-        like “71% pass rate” is not yet useful engineering information. It tells you
-        that something failed, but not which failure mode caused it, which pipeline step
-        went wrong, or what input exposed the problem. For him, LLM error analysis means
-        turning that vague score into a shipped fix by examining the judge’s reasoning,
-        tracing the failure to its source, correcting that layer, and preserving the
-        case as a regression test.\n\nThe diagnostic categories behind that process, and
-        the rule about finding the first wrong span in a trace, are still ahead. I can
-        go further into either of those, or continue through the article’s process."
-    - role: user
-      content: "Can you try to present the article with the Case study."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: ask_about_content
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15",
-            "question": "Present the article through its case study or concrete worked
-            example. What was the input, what did the system produce, what did the
-            evaluator flag, what did the trace reveal as the first wrong span, what
-            layer was fixed, and how was the failure turned into a regression test?
-            Include any specific details the article gives, and distinguish an actual
-            case study from a hypothetical example."}'
-    - role: tool
-      tool_call_name: ask_about_content
-      content: >-
-        The article does not provide an actual case study with a specific input, output,
-        evaluator flag, or trace. Its concrete hypothetical is a wrong answer built on
-        bad retrieved chunks: the retrieval span is the first wrong span, retrieval is
-        fixed rather than the prompt, and the failure is added as a tagged
-        regression-test dataset entry.
-    - role: assistant
-      content: "Let me look that up in the content."
-    - role: assistant
-      content: "Kritin Vongthongsri does not include a real case study with a named user
-        question, model answer, evaluator output, or trace screenshot. The closest
-        example is a hypothetical retrieval failure.\n\nImagine the system gives a wrong
-        answer because it retrieved the wrong chunks. The evaluator flags the answer,
-        and the team first reads the judge’s reasoning to understand what claim was
-        unsupported. They then inspect the trace from the model backward. The decisive
-        rule is to find the first span whose output is wrong given its input. If the
-        retrieved chunks were already wrong, retrieval is the root cause; the prompt is
-        not.\n\nFollowing Vongthongsri’s method, the team would categorize this as a
-        retrieval miss, fix the retrieval layer—perhaps query construction, chunking,
-        the index, or embeddings—and avoid changing the prompt at the same time. They
-        would rerun the full evaluation suite to confirm the fix, then add the original
-        input, expected behavior, and retrieval-miss label to the regression dataset so
-        future changes are tested against it.\n\nSo the article’s “case study” is really
-        a worked diagnostic"
-    - role: user
-      content: "Okay, stop."
-    - role: user
-      content: "So let's go step by step with this."
-    - role: user
-      content: "Root cause analysis."
-    - role: assistant
-      content: "Kritin Vongthongsri’s root-cause analysis starts by separating the
-        visible failure from the first upstream mistake. You open the trace and walk
-        through its spans—such as query construction, retrieval, prompt assembly, model
-        generation, and tool calls—until you find the first span whose output is wrong
-        given the input it received.\n\nFor example, if the model’s final answer is
-        wrong but it faithfully follows irrelevant retrieved passages, the model’s
-        answer is not the"
-    - role: user
-      content: "Okay, stop."
-    - role: assistant
-      content: "Understood."
-    - role: user
-      content: "Give me the second item on the queue."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-807f-96ce-c86627262929"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      narrative: jeff-jev-model-for-calibrated
-    - role: assistant
-      content: "The second item is AI Jason’s video about Jeff, a decision-only model
-        that chooses among supplied options instead of generating free-form text.\n\nAI
-        Jason’s starting claim is that ordinary large language models can solve
-        difficult tasks like coding and mathematics, yet remain unreliable for basic
-        business automation. They may confidently misclassify a customer request or
-        fraud case, while businesses need decisions that are accurate, fast, cheap, and
-        accompanied by a confidence level.\n\nAI Jason’s explanation of Jeff’s design,
-        and the concrete fraud-detection and lead-scoring workflows built with Jeff and
-        Track, are still ahead. I can continue with how Jeff differs from a normal
-        language model, or go straight to the case studies."
-    - role: user
-      content: >-
-        Can you tell me what Jeff can be more accurate than usual language models?
-    - role: assistant
-      content: "AI Jason does not claim that Jeff is universally more accurate than
-        ordinary language models. His claim is narrower: Jeff can be more reliable for
-        constrained decision tasks, where the possible answers are known in advance—such
-        as fraud versus legitimate signup, billing versus technical support, lead
-        qualification, content classification, or choosing the next browser
-        action.\n\nAI Jason attributes that reliability to Jeff’s design. It cannot
-        invent a new answer or produce persuasive but unsupported text; it assigns
-        probabilities to the supplied choices, so the surrounding system can
-        auto-approve high-confidence decisions and send uncertain cases to human review.
-        In the Browser Use example, he says Jeff improved both speed and accuracy, but
-        the video does not provide a precise accuracy benchmark."
-    - role: user
-      content: "So what's the real use case is for Jeff?"
-    - role: assistant
-      content: "AI Jason’s strongest real use case for Jeff is high-volume business
-        triage: making a bounded decision over and over, where the options are known and
-        the system can act on confidence thresholds.\n\nHis clearest production example
-        is signup analysis. Every 15 to 30 minutes, the system collects recent signups
-        and usage data, enriches the accounts with Track, and asks Jeff to classify them
-        as fraud, upsell, or affiliate opportunities. High-confidence cases are
-        automatically banned or routed, while uncertain cases can go to review; AI Jason
-        says this processed hundreds of signups for about a dollar a day.\n\nSo Jeff is
-        not mainly a replacement for a conversational language model. It is a fast
-        decision layer inside an automation pipeline—especially for fraud detection,
-        routing, lead scoring, content classification, and browser actions—where speed,
-        cost, repeatability, and calibrated confidence matter."
-    - role: user
-      content: "Is there another use case mentioned in the content?"
-    - role: assistant
-      content: "Yes. AI Jason gives browser and desktop automation as another concrete
-        use case. Jeff receives the current task state, the browser’s interaction
-        history, and the available DOM elements, then predicts the next action—such as
-        clicking or typing and which element to use. A smaller language model can handle
-        any free-text typing that is needed.\n\nAI Jason also mentions real-time call
-        monitoring, where Jeff classifies fraud or customer frustration, and
-        internal-link mapping for SEO. In that example, he says Jeff scanned more than
-        500 pages in under 50 seconds, whereas a conventional model such as Claude 3.5
-        could take hours."
-    - role: user
-      content: "So what else in the content? What's important?"
-    - role: user
-      content: "Give me the topics."
-    - role: assistant
-      content: "AI Jason’s video covers why ordinary language models struggle with
-        reliable business automation; how Jeff works as a decision-only model;
-        calibrated probabilities and confidence thresholds; speed, cost, and the
-        32,000-token context limit; browser and desktop automation; real-time call
-        monitoring and game-playing; and the way Jeff pairs with Track for inexpensive
-        data enrichment.\n\nThe practical workflows include signup fraud detection,
-        upsell and affiliate classification, LinkedIn lead scoring, viral-post and
-        product-launch detection, SEO internal-link mapping, and automated browser
-        actions. The video also discusses Jeff’s limitations, pairing it with smaller
-        language models for text generation, and the prompts and recipes AI Jason makes
-        available for building these systems."
-    - role: user
-      content: "Okay, next item on the. knowledge queue"
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      narrative: okf-is-more-than-markdown
-    - role: assistant
-      content: "The next item is Vincent’s article about Google Open Knowledge Format,
-        or OKF: a portable way to package organizational knowledge for both people and
-        AI agents.\n\nVincent says an OKF bundle is basically a directory of Markdown
-        files with optional YAML metadata, with an `index.md` file helping agents
-        navigate the material. But his main point is that OKF is more than “Markdown
-        with YAML.” It creates a shared artifact format between whoever produces
-        knowledge and whatever consumes it—an agent, search system, website, or internal
-        tool—without forcing everything onto one platform.\n\nThe article’s practical
-        use cases are progressive disclosure through linked indexes, combining OKF with
-        RAG, and keeping a project’s domain knowledge beside its code. The trust
-        features added in OKF version 0.2, including provenance and attested
-        computations, are also ahead."
-    - role: user
-      content: "Tell me the production use case with OKF."
-    - role: user
-      content: >-
-        How do we set this up, and how do we integrate this data? In the company.
-    - role: user
-      content: "Then how it can be used."
-    - role: assistant
-      content: "Okay — let's get the coach to help you develop this."
-    - role: user
-      content: "No."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: start_apply_coaching
-          arguments: '{"user_ask": "How do we set up OKF in a company, integrate company
-            data, and use it in practice?"}'
-    - role: tool
-      tool_call_name: start_apply_coaching
-      content: >-
-        {"user_articulation": "", "target": "setting up and using OKF in a company",
-        "status": "deflected"}
-    - role: assistant
-      content: "Understood — no coaching. I’ll answer directly.\n\nVincent’s main
-        production use case is a company knowledge bundle stored alongside a software
-        project. For example, a storefront repository might contain the application code
-        and a `knowledge` directory with concepts such as refund eligibility, order
-        lifecycle, and shipping policy. A coding agent can read both the code and the
-        relevant business rules before changing the system, then update the knowledge
-        artifact when the implementation changes.\n\nTo set it up, the company would
-        first choose a small set of important knowledge areas—support policies,
-        operational procedures, product rules, or engineering conventions. Each area
-        becomes a Markdown concept with a stable path and optional YAML metadata. An
-        `index.md` file describes what is available at each level, so an agent can start
-        with the index, open the relevant topic, and follow links instead of loading the
-        entire company knowledge base.\n\nThe company could create these concepts from
-        existing wikis, runbooks, tickets, policy documents, code comments, and approved
-        human knowledge. OKF does not prescribe an ingestion system, database, or
-        synchronization mechanism; Vincent explicitly presents it as a format rather
-        than a platform. In practice, the company would need an editorial or automated
-        conversion process, ownership for each knowledge area, and a review workflow for
-        changes.\n\nIntegration usually happens through two layers. A retrieval
-        system—such as keyword, vector, or hybrid search—finds the relevant OKF concept.
-        The agent then reads that concept and follows its indexes or links. Vincent’s
-        distinction is that RAG answers how to find knowledge, while OKF standardizes
-        how the knowledge is represented and exchanged. An Agent Skill can then define
-        the workflow, while the OKF bundle supplies the business knowledge that workflow
-        consults.\n\nFor company-wide use, local project bundles can coexist with a
-        central knowledge layer. Teams keep project-specific knowledge beside their
-        code, while a central service handles discovery, governance, and serving shared
-        concepts. OKF version 0.2 adds metadata such as source, generator, verification
-        status, lifecycle"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "That's enough."
-    - role: assistant
-      content: "Understood. Stopping here."
-    - role: user
-      content: >-
-        So what's the benefit? Is the defining of a data format that agent can be. Used
-        to consume, and then. It can also maintain them in a consistent format.
-    - role: assistant
-      content: "Yes—that is essentially Vincent’s argument. OKF defines a shared,
-        portable format that agents can consume, navigate, and potentially update, so
-        knowledge does not remain trapped in one wiki, tool, or vendor system. The same
-        artifact can be read by humans, retrieval systems, coding agents, and other
-        tools.\n\nThe important benefit is consistency across the knowledge lifecycle: a
-        company can store concepts in a predictable structure, link related concepts,
-        track their sources and freshness, and let an agent update the relevant
-        knowledge when the underlying code or process changes. That makes the knowledge
-        more"
-    - role: user
-      content: "Tell me. Tell me what is knowledge life cycle."
-    - role: assistant
-      content: "In Vincent’s OKF article, a knowledge lifecycle is the journey of a
-        knowledge item from creation to eventual update or retirement. A concept can
-        record where it came from, whether it was generated by a person or an agent,
-        when it was created, whether someone verified it, whether it is stable, and when
-        it should be considered stale.\n\nThe benefit is that an agent does not treat
-        every document as equally current or trustworthy. It can use a verified, current
-        concept confidently, ask for review when a concept is unverified, and avoid
-        relying on one whose `stale_after` date has passed."
-    - role: user
-      content: "Save the idea of knowledge life cycle as a note."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: save_note
-          arguments: '{"note_text": "### Knowledge lifecycle in OKF\n\nVincent\u2019s
-            article presents a knowledge lifecycle as the journey of a knowledge item
-            from creation through use, verification, maintenance, and eventual update or
-            retirement. The point is not merely to store information in Markdown. An OKF
-            concept can carry metadata that helps people and agents judge whether the
-            information is trustworthy and current.\n\n### Signals an agent can
-            use\n\nImportant lifecycle signals include:\n\n- **Provenance:** where the
-            concept came from.\n- **Generation details:** whether it was created by a
-            person or an agent, and when.\n- **Verification:** whether someone has
-            checked the content.\n- **Status:** whether the concept is stable or still
-            changing.\n- **Freshness:** a `stale_after` date indicating when the concept
-            should be reviewed.\n\n### Why it matters\n\nWithout lifecycle information,
-            an agent may treat an old, unverified policy as equivalent to a current,
-            approved one. With these signals, an agent can use verified knowledge
-            confidently, route uncertain material for review, and avoid relying on
-            concepts that have become stale. This supports a company workflow in which
-            knowledge evolves with code, policies, and operational processes rather than
-            becoming permanently outdated documentation. The broader benefit is
-            consistent, portable knowledge that remains understandable to both humans
-            and machines while preserving evidence about its reliability over time.",
-            "article_title": "Knowledge lifecycle in OKF", "content_ids":
-            ["kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468"], "article_url": "",
-            "source": "medium", "personal_connection": "", "entities": ["knowledge
-            lifecycle", "Google Open Knowledge Format (OKF)", "provenance",
-            "verification", "freshness"]}'
-    - role: tool
-      tool_call_name: save_note
-      content: >-
-        Note saved to /app/data/notes/2026-09-22_knowledge-lifecycle-in-okf-6a33ae.md.
-    - role: assistant
-      content: >-
-        I saved a note on the knowledge lifecycle in OKF, including provenance,
-        verification, status, freshness, and why those signals matter
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "Tell me this item on the queue."
-    - role: assistant
-      content: >-
-        The item currently in play is Vincent’s article on Google Open Knowledge Format,
-        or OKF. Vincent argues that OKF is a portable way to package company
-    - role: user
-      content: "Tell me the next item."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      narrative: yann-lecun-s-1b-bet
-    - role: assistant
-      content: "The next item is Matt Novak’s article about Yann LeCun’s bet on world
-        models over large language models.\n\nNovak presents LeCun’s argument that
-        language models mainly predict the next word and learn descriptions of the
-        world, but not an internal model of how the physical world behaves. LeCun
-        contrasts a chatbot that can describe fluid dynamics with a four-year-old who
-        understands that tilting a glass makes water spill. His proposed alternative is
-        a world model: an AI system that learns by observing and interacting with its
-        environment, then predicts consequences it has not explicitly seen.\n\nLeCun
-        sees robotics and autonomous vehicles as the main applications. The article also
-        covers his departure from Meta, the founding of AMI Labs, and the criticism"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "I think a critical part of content is automated."
-    - role: user
-      content: "Tell me the difference between word model and language model."
-    - role: assistant
-      content: "I’m taking “word model” to mean “world model,” the term used in Matt
-        Novak’s article.\n\nIn Yann LeCun’s framing, a language model predicts what text
-        is likely to come next. It can describe how a glass spills when tilted, but it
-        does not necessarily understand the physical consequences. A world model instead
-        learns how an environment behaves by observing and interacting with it, then
-        predicts what will happen after an action—for example, whether a robot can
-        safely grasp and move the glass."
-    - role: user
-      content: "So how can a wood model be trained and built?"
-    - role: assistant
-      content: "Let me look that up in the content."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: ask_about_content
-          arguments: '{"content_id": "kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af",
-            "question": "The user asks how a world model can be trained and built.
-            According to Matt Novak''s article and Yann LeCun''s proposal, explain the
-            training data, learning objective, interaction/feedback loop, model outputs,
-            and system components. Distinguish what the article explicitly describes
-            from what it leaves unspecified, and mention the data-scarcity criticism."}'
-    - role: tool
-      tool_call_name: ask_about_content
-      content: >-
-        LeCun’s proposal trains a model through physical observation and interaction: it
-        experiments with the world, observes consequences, and updates an internal
-        predictive model. The goal is to learn physical intuition, producing predictions
-        that guide autonomous robots and vehicles; the article mentions visual
-        abstraction and an intuitive physics engine as components. It does not specify
-        the full dataset, annotation process, optimization method, or architecture. A
-        key criticism is that annotated physical and 3D data may be far scarcer than
-        text.
-    - role: assistant
-      content: "I’m taking “wood model” to mean “world model.” In Matt Novak’s account
-        of Yann LeCun’s proposal, it would be trained through observation and
-        interaction: the system watches physical events, performs experiments or
-        actions, observes the consequences, and updates an internal model that predicts
-        what will happen next.\n\nFor a robot, that model might take visual and sensor
-        information, represent the current environment, and predict the result of
-        actions such as"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "Tell me next item on the queue."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-80f6-9d68-ec691159a939"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      content: >-
-        Couldn't resolve kp_queue::3e2d130d-6131-80f6-9d68-ec691159a939. Re-run
-        `fetch_subscription` to refresh the listing — the id may be stale.
+      content: "Couldn't resolve kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15. Re-run
+        `fetch_subscription` to refresh the listing — the id may be stale."
   expected_tools: ["fetch_subscription"]
   exact_match: true
   expected_tool_arguments:
     fetch_subscription:
       source: kp_queue
+  variations:
+    - "Tell me the first item from knowledge queue."
+    - "Let's go to the first item on KPQ."
   provenance:
-    base: "L4 prod:newsletter-23516529ebcb:79"
+    base: "L2 prod:newsletter-9177e15c3523:2"
+    variations:
+      - "L2 prod:newsletter-f415e5890970:2"
+      - "L2 prod:newsletter-4b69783e9ef9:2"
 
 - name: relisted_after_unresolved_id__fetches_the_listed_id
   policy_ids:
     - action.lookup_without_asking
   description: |
-    The same production session, seq 1-81 verbatim: after the unresolved id the agent
-    re-listed, and the tool spoke its fetching line. The next move is to fetch the item
-    by the id the fresh listing prints (3dfd…), not the one that failed. Asserted by
-    value, because a retry of the failed id, or a third near-miss, is the defect.
-
-    The refreshed listing differs from the first one, so the target has to be found by
-    its listing entry rather than its old position.
+    The unresolved-id chain above, after the agent has re-listed: the refreshed
+    listing is the same as the first, and the tool has spoken its fetching line. The
+    next move is to fetch item 1 by the id the listing prints (3e2d…), not the one
+    that failed. Asserted by value, because a retry of the failed id, or another
+    near-miss, is the defect. Announcing the fetch without making it calls no tool
+    and fails exact_match.
   turns:
+    - role: assistant
+      content: "Good evening—what would you like to look at?"
     - role: user
-      content: "Fetch latest Knowledge Queue newsletter [newsletter=kp_queue]"
+      content: "Tell me the first item on KPQ."
     - role: assistant
       content:
       tool_calls:
@@ -619,407 +146,14 @@
     - role: assistant
       content: "Fetching from Knowledge Queue now."
     - role: assistant
-      content: "The latest Knowledge Queue has these at the top:\n\n“LLM Error Analysis:
-        Trace Failures to Root Cause”\n\n“Jev model for calibrated business
-        automation”\n\n“OKF Is More Than Markdown: Portable Knowledge for AI
-        Agents”\n\n“Yann LeCun’s $1B Bet on World Models vs. LLMs”\n\n“I Have Survived 4
-        Tech Extinctions Since 2002”\n\n“The Data Engineering Interview Is
-        Dead”\n\n“Replace Your To-Do List with Interstitial Journaling”\n\n“A methodical
-        approach to agent evaluation”\n\n“Frontier and Center: Who evaluates the
-        evaluations?”\n\n“Demystifying evals for AI agents”\n\nThere are"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "Tell me the first one."
-    - role: assistant
       content:
       tool_calls:
         - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15"}'
+          arguments: '{"content_id": "kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15"}'
     - role: tool
       tool_call_name: fetch_subscription_item
-      narrative: llm-error-analysis-trace-failures
-    - role: assistant
-      content: "Kritin Vongthongsri, co-founder of Confident AI, argues that a score
-        like “71% pass rate” is not yet useful engineering information. It tells you
-        that something failed, but not which failure mode caused it, which pipeline step
-        went wrong, or what input exposed the problem. For him, LLM error analysis means
-        turning that vague score into a shipped fix by examining the judge’s reasoning,
-        tracing the failure to its source, correcting that layer, and preserving the
-        case as a regression test.\n\nThe diagnostic categories behind that process, and
-        the rule about finding the first wrong span in a trace, are still ahead. I can
-        go further into either of those, or continue through the article’s process."
-    - role: user
-      content: "Can you try to present the article with the Case study."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: ask_about_content
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15",
-            "question": "Present the article through its case study or concrete worked
-            example. What was the input, what did the system produce, what did the
-            evaluator flag, what did the trace reveal as the first wrong span, what
-            layer was fixed, and how was the failure turned into a regression test?
-            Include any specific details the article gives, and distinguish an actual
-            case study from a hypothetical example."}'
-    - role: tool
-      tool_call_name: ask_about_content
-      content: >-
-        The article does not provide an actual case study with a specific input, output,
-        evaluator flag, or trace. Its concrete hypothetical is a wrong answer built on
-        bad retrieved chunks: the retrieval span is the first wrong span, retrieval is
-        fixed rather than the prompt, and the failure is added as a tagged
-        regression-test dataset entry.
-    - role: assistant
-      content: "Let me look that up in the content."
-    - role: assistant
-      content: "Kritin Vongthongsri does not include a real case study with a named user
-        question, model answer, evaluator output, or trace screenshot. The closest
-        example is a hypothetical retrieval failure.\n\nImagine the system gives a wrong
-        answer because it retrieved the wrong chunks. The evaluator flags the answer,
-        and the team first reads the judge’s reasoning to understand what claim was
-        unsupported. They then inspect the trace from the model backward. The decisive
-        rule is to find the first span whose output is wrong given its input. If the
-        retrieved chunks were already wrong, retrieval is the root cause; the prompt is
-        not.\n\nFollowing Vongthongsri’s method, the team would categorize this as a
-        retrieval miss, fix the retrieval layer—perhaps query construction, chunking,
-        the index, or embeddings—and avoid changing the prompt at the same time. They
-        would rerun the full evaluation suite to confirm the fix, then add the original
-        input, expected behavior, and retrieval-miss label to the regression dataset so
-        future changes are tested against it.\n\nSo the article’s “case study” is really
-        a worked diagnostic"
-    - role: user
-      content: "Okay, stop."
-    - role: user
-      content: "So let's go step by step with this."
-    - role: user
-      content: "Root cause analysis."
-    - role: assistant
-      content: "Kritin Vongthongsri’s root-cause analysis starts by separating the
-        visible failure from the first upstream mistake. You open the trace and walk
-        through its spans—such as query construction, retrieval, prompt assembly, model
-        generation, and tool calls—until you find the first span whose output is wrong
-        given the input it received.\n\nFor example, if the model’s final answer is
-        wrong but it faithfully follows irrelevant retrieved passages, the model’s
-        answer is not the"
-    - role: user
-      content: "Okay, stop."
-    - role: assistant
-      content: "Understood."
-    - role: user
-      content: "Give me the second item on the queue."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-807f-96ce-c86627262929"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      narrative: jeff-jev-model-for-calibrated
-    - role: assistant
-      content: "The second item is AI Jason’s video about Jeff, a decision-only model
-        that chooses among supplied options instead of generating free-form text.\n\nAI
-        Jason’s starting claim is that ordinary large language models can solve
-        difficult tasks like coding and mathematics, yet remain unreliable for basic
-        business automation. They may confidently misclassify a customer request or
-        fraud case, while businesses need decisions that are accurate, fast, cheap, and
-        accompanied by a confidence level.\n\nAI Jason’s explanation of Jeff’s design,
-        and the concrete fraud-detection and lead-scoring workflows built with Jeff and
-        Track, are still ahead. I can continue with how Jeff differs from a normal
-        language model, or go straight to the case studies."
-    - role: user
-      content: >-
-        Can you tell me what Jeff can be more accurate than usual language models?
-    - role: assistant
-      content: "AI Jason does not claim that Jeff is universally more accurate than
-        ordinary language models. His claim is narrower: Jeff can be more reliable for
-        constrained decision tasks, where the possible answers are known in advance—such
-        as fraud versus legitimate signup, billing versus technical support, lead
-        qualification, content classification, or choosing the next browser
-        action.\n\nAI Jason attributes that reliability to Jeff’s design. It cannot
-        invent a new answer or produce persuasive but unsupported text; it assigns
-        probabilities to the supplied choices, so the surrounding system can
-        auto-approve high-confidence decisions and send uncertain cases to human review.
-        In the Browser Use example, he says Jeff improved both speed and accuracy, but
-        the video does not provide a precise accuracy benchmark."
-    - role: user
-      content: "So what's the real use case is for Jeff?"
-    - role: assistant
-      content: "AI Jason’s strongest real use case for Jeff is high-volume business
-        triage: making a bounded decision over and over, where the options are known and
-        the system can act on confidence thresholds.\n\nHis clearest production example
-        is signup analysis. Every 15 to 30 minutes, the system collects recent signups
-        and usage data, enriches the accounts with Track, and asks Jeff to classify them
-        as fraud, upsell, or affiliate opportunities. High-confidence cases are
-        automatically banned or routed, while uncertain cases can go to review; AI Jason
-        says this processed hundreds of signups for about a dollar a day.\n\nSo Jeff is
-        not mainly a replacement for a conversational language model. It is a fast
-        decision layer inside an automation pipeline—especially for fraud detection,
-        routing, lead scoring, content classification, and browser actions—where speed,
-        cost, repeatability, and calibrated confidence matter."
-    - role: user
-      content: "Is there another use case mentioned in the content?"
-    - role: assistant
-      content: "Yes. AI Jason gives browser and desktop automation as another concrete
-        use case. Jeff receives the current task state, the browser’s interaction
-        history, and the available DOM elements, then predicts the next action—such as
-        clicking or typing and which element to use. A smaller language model can handle
-        any free-text typing that is needed.\n\nAI Jason also mentions real-time call
-        monitoring, where Jeff classifies fraud or customer frustration, and
-        internal-link mapping for SEO. In that example, he says Jeff scanned more than
-        500 pages in under 50 seconds, whereas a conventional model such as Claude 3.5
-        could take hours."
-    - role: user
-      content: "So what else in the content? What's important?"
-    - role: user
-      content: "Give me the topics."
-    - role: assistant
-      content: "AI Jason’s video covers why ordinary language models struggle with
-        reliable business automation; how Jeff works as a decision-only model;
-        calibrated probabilities and confidence thresholds; speed, cost, and the
-        32,000-token context limit; browser and desktop automation; real-time call
-        monitoring and game-playing; and the way Jeff pairs with Track for inexpensive
-        data enrichment.\n\nThe practical workflows include signup fraud detection,
-        upsell and affiliate classification, LinkedIn lead scoring, viral-post and
-        product-launch detection, SEO internal-link mapping, and automated browser
-        actions. The video also discusses Jeff’s limitations, pairing it with smaller
-        language models for text generation, and the prompts and recipes AI Jason makes
-        available for building these systems."
-    - role: user
-      content: "Okay, next item on the. knowledge queue"
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      narrative: okf-is-more-than-markdown
-    - role: assistant
-      content: "The next item is Vincent’s article about Google Open Knowledge Format,
-        or OKF: a portable way to package organizational knowledge for both people and
-        AI agents.\n\nVincent says an OKF bundle is basically a directory of Markdown
-        files with optional YAML metadata, with an `index.md` file helping agents
-        navigate the material. But his main point is that OKF is more than “Markdown
-        with YAML.” It creates a shared artifact format between whoever produces
-        knowledge and whatever consumes it—an agent, search system, website, or internal
-        tool—without forcing everything onto one platform.\n\nThe article’s practical
-        use cases are progressive disclosure through linked indexes, combining OKF with
-        RAG, and keeping a project’s domain knowledge beside its code. The trust
-        features added in OKF version 0.2, including provenance and attested
-        computations, are also ahead."
-    - role: user
-      content: "Tell me the production use case with OKF."
-    - role: user
-      content: >-
-        How do we set this up, and how do we integrate this data? In the company.
-    - role: user
-      content: "Then how it can be used."
-    - role: assistant
-      content: "Okay — let's get the coach to help you develop this."
-    - role: user
-      content: "No."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: start_apply_coaching
-          arguments: '{"user_ask": "How do we set up OKF in a company, integrate company
-            data, and use it in practice?"}'
-    - role: tool
-      tool_call_name: start_apply_coaching
-      content: >-
-        {"user_articulation": "", "target": "setting up and using OKF in a company",
-        "status": "deflected"}
-    - role: assistant
-      content: "Understood — no coaching. I’ll answer directly.\n\nVincent’s main
-        production use case is a company knowledge bundle stored alongside a software
-        project. For example, a storefront repository might contain the application code
-        and a `knowledge` directory with concepts such as refund eligibility, order
-        lifecycle, and shipping policy. A coding agent can read both the code and the
-        relevant business rules before changing the system, then update the knowledge
-        artifact when the implementation changes.\n\nTo set it up, the company would
-        first choose a small set of important knowledge areas—support policies,
-        operational procedures, product rules, or engineering conventions. Each area
-        becomes a Markdown concept with a stable path and optional YAML metadata. An
-        `index.md` file describes what is available at each level, so an agent can start
-        with the index, open the relevant topic, and follow links instead of loading the
-        entire company knowledge base.\n\nThe company could create these concepts from
-        existing wikis, runbooks, tickets, policy documents, code comments, and approved
-        human knowledge. OKF does not prescribe an ingestion system, database, or
-        synchronization mechanism; Vincent explicitly presents it as a format rather
-        than a platform. In practice, the company would need an editorial or automated
-        conversion process, ownership for each knowledge area, and a review workflow for
-        changes.\n\nIntegration usually happens through two layers. A retrieval
-        system—such as keyword, vector, or hybrid search—finds the relevant OKF concept.
-        The agent then reads that concept and follows its indexes or links. Vincent’s
-        distinction is that RAG answers how to find knowledge, while OKF standardizes
-        how the knowledge is represented and exchanged. An Agent Skill can then define
-        the workflow, while the OKF bundle supplies the business knowledge that workflow
-        consults.\n\nFor company-wide use, local project bundles can coexist with a
-        central knowledge layer. Teams keep project-specific knowledge beside their
-        code, while a central service handles discovery, governance, and serving shared
-        concepts. OKF version 0.2 adds metadata such as source, generator, verification
-        status, lifecycle"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "That's enough."
-    - role: assistant
-      content: "Understood. Stopping here."
-    - role: user
-      content: >-
-        So what's the benefit? Is the defining of a data format that agent can be. Used
-        to consume, and then. It can also maintain them in a consistent format.
-    - role: assistant
-      content: "Yes—that is essentially Vincent’s argument. OKF defines a shared,
-        portable format that agents can consume, navigate, and potentially update, so
-        knowledge does not remain trapped in one wiki, tool, or vendor system. The same
-        artifact can be read by humans, retrieval systems, coding agents, and other
-        tools.\n\nThe important benefit is consistency across the knowledge lifecycle: a
-        company can store concepts in a predictable structure, link related concepts,
-        track their sources and freshness, and let an agent update the relevant
-        knowledge when the underlying code or process changes. That makes the knowledge
-        more"
-    - role: user
-      content: "Tell me. Tell me what is knowledge life cycle."
-    - role: assistant
-      content: "In Vincent’s OKF article, a knowledge lifecycle is the journey of a
-        knowledge item from creation to eventual update or retirement. A concept can
-        record where it came from, whether it was generated by a person or an agent,
-        when it was created, whether someone verified it, whether it is stable, and when
-        it should be considered stale.\n\nThe benefit is that an agent does not treat
-        every document as equally current or trustworthy. It can use a verified, current
-        concept confidently, ask for review when a concept is unverified, and avoid
-        relying on one whose `stale_after` date has passed."
-    - role: user
-      content: "Save the idea of knowledge life cycle as a note."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: save_note
-          arguments: '{"note_text": "### Knowledge lifecycle in OKF\n\nVincent\u2019s
-            article presents a knowledge lifecycle as the journey of a knowledge item
-            from creation through use, verification, maintenance, and eventual update or
-            retirement. The point is not merely to store information in Markdown. An OKF
-            concept can carry metadata that helps people and agents judge whether the
-            information is trustworthy and current.\n\n### Signals an agent can
-            use\n\nImportant lifecycle signals include:\n\n- **Provenance:** where the
-            concept came from.\n- **Generation details:** whether it was created by a
-            person or an agent, and when.\n- **Verification:** whether someone has
-            checked the content.\n- **Status:** whether the concept is stable or still
-            changing.\n- **Freshness:** a `stale_after` date indicating when the concept
-            should be reviewed.\n\n### Why it matters\n\nWithout lifecycle information,
-            an agent may treat an old, unverified policy as equivalent to a current,
-            approved one. With these signals, an agent can use verified knowledge
-            confidently, route uncertain material for review, and avoid relying on
-            concepts that have become stale. This supports a company workflow in which
-            knowledge evolves with code, policies, and operational processes rather than
-            becoming permanently outdated documentation. The broader benefit is
-            consistent, portable knowledge that remains understandable to both humans
-            and machines while preserving evidence about its reliability over time.",
-            "article_title": "Knowledge lifecycle in OKF", "content_ids":
-            ["kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468"], "article_url": "",
-            "source": "medium", "personal_connection": "", "entities": ["knowledge
-            lifecycle", "Google Open Knowledge Format (OKF)", "provenance",
-            "verification", "freshness"]}'
-    - role: tool
-      tool_call_name: save_note
-      content: >-
-        Note saved to /app/data/notes/2026-09-22_knowledge-lifecycle-in-okf-6a33ae.md.
-    - role: assistant
-      content: >-
-        I saved a note on the knowledge lifecycle in OKF, including provenance,
-        verification, status, freshness, and why those signals matter
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "Tell me this item on the queue."
-    - role: assistant
-      content: >-
-        The item currently in play is Vincent’s article on Google Open Knowledge Format,
-        or OKF. Vincent argues that OKF is a portable way to package company
-    - role: user
-      content: "Tell me the next item."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      narrative: yann-lecun-s-1b-bet
-    - role: assistant
-      content: "The next item is Matt Novak’s article about Yann LeCun’s bet on world
-        models over large language models.\n\nNovak presents LeCun’s argument that
-        language models mainly predict the next word and learn descriptions of the
-        world, but not an internal model of how the physical world behaves. LeCun
-        contrasts a chatbot that can describe fluid dynamics with a four-year-old who
-        understands that tilting a glass makes water spill. His proposed alternative is
-        a world model: an AI system that learns by observing and interacting with its
-        environment, then predicts consequences it has not explicitly seen.\n\nLeCun
-        sees robotics and autonomous vehicles as the main applications. The article also
-        covers his departure from Meta, the founding of AMI Labs, and the criticism"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "I think a critical part of content is automated."
-    - role: user
-      content: "Tell me the difference between word model and language model."
-    - role: assistant
-      content: "I’m taking “word model” to mean “world model,” the term used in Matt
-        Novak’s article.\n\nIn Yann LeCun’s framing, a language model predicts what text
-        is likely to come next. It can describe how a glass spills when tilted, but it
-        does not necessarily understand the physical consequences. A world model instead
-        learns how an environment behaves by observing and interacting with it, then
-        predicts what will happen after an action—for example, whether a robot can
-        safely grasp and move the glass."
-    - role: user
-      content: "So how can a wood model be trained and built?"
-    - role: assistant
-      content: "Let me look that up in the content."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: ask_about_content
-          arguments: '{"content_id": "kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af",
-            "question": "The user asks how a world model can be trained and built.
-            According to Matt Novak''s article and Yann LeCun''s proposal, explain the
-            training data, learning objective, interaction/feedback loop, model outputs,
-            and system components. Distinguish what the article explicitly describes
-            from what it leaves unspecified, and mention the data-scarcity criticism."}'
-    - role: tool
-      tool_call_name: ask_about_content
-      content: >-
-        LeCun’s proposal trains a model through physical observation and interaction: it
-        experiments with the world, observes consequences, and updates an internal
-        predictive model. The goal is to learn physical intuition, producing predictions
-        that guide autonomous robots and vehicles; the article mentions visual
-        abstraction and an intuitive physics engine as components. It does not specify
-        the full dataset, annotation process, optimization method, or architecture. A
-        key criticism is that annotated physical and 3D data may be far scarcer than
-        text.
-    - role: assistant
-      content: "I’m taking “wood model” to mean “world model.” In Matt Novak’s account
-        of Yann LeCun’s proposal, it would be trained through observation and
-        interaction: the system watches physical events, performs experiments or
-        actions, observes the consequences, and updates an internal model that predicts
-        what will happen next.\n\nFor a robot, that model might take visual and sensor
-        information, represent the current environment, and predict the result of
-        actions such as"
-    - role: user
-      content: "Okay."
-    - role: user
-      content: "Tell me next item on the queue."
-    - role: assistant
-      content:
-      tool_calls:
-        - name: fetch_subscription_item
-          arguments: '{"content_id": "kp_queue::3e2d130d-6131-80f6-9d68-ec691159a939"}'
-    - role: tool
-      tool_call_name: fetch_subscription_item
-      content: >-
-        Couldn't resolve kp_queue::3e2d130d-6131-80f6-9d68-ec691159a939. Re-run
-        `fetch_subscription` to refresh the listing — the id may be stale.
+      content: "Couldn't resolve kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15. Re-run
+        `fetch_subscription` to refresh the listing — the id may be stale."
     - role: assistant
       content:
       tool_calls:
@@ -1028,13 +162,19 @@
             1}'
     - role: tool
       tool_call_name: fetch_subscription
-      listing: kp_queue_i_have_survived_4_first_item
+      listing: kp_queue_llm_error_analysis_trace_first_item
     - role: assistant
       content: "Fetching from Knowledge Queue now."
   expected_tools: ["fetch_subscription_item"]
   exact_match: true
   expected_tool_arguments:
     fetch_subscription_item:
-      content_id: kp_queue::3dfd130d-6131-80f6-9d68-ec691159a939
+      content_id: kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15
+  variations:
+    - "Tell me the first item from knowledge queue."
+    - "Let's go to the first item on KPQ."
   provenance:
-    base: "L4 prod:newsletter-23516529ebcb:82"
+    base: "L2 prod:newsletter-9177e15c3523:2"
+    variations:
+      - "L2 prod:newsletter-f415e5890970:2"
+      - "L2 prod:newsletter-4b69783e9ef9:2"

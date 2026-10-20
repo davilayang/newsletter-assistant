@@ -134,33 +134,6 @@ def test_unknown_turn_role_is_rejected(tmp_path: Path):
         load_probes(tmp_path)
 
 
-def test_a_resume_reference_substitutes_the_captured_result(tmp_path: Path):
-    """`resume:` names a captured `resume_last_piece` result under `resumes/`,
-    substituted verbatim the way a listing is."""
-    (tmp_path / "resumes").mkdir()
-    (tmp_path / "resumes" / "piece.md").write_text(
-        "---\nprovenance: test\n---\n[resume] Everything said earlier:\nuser: hi\n"
-    )
-    (tmp_path / "a.yaml").write_text(
-        "- name: alpha\n  turns:\n"
-        "    - role: tool\n      tool_call_name: resume_last_piece\n"
-        "      resume: piece\n"
-        "    - role: user\n      content: 'go on'\n"
-    )
-    (probe,) = load_probes(tmp_path)
-    assert probe.turns[0].content == "[resume] Everything said earlier:\nuser: hi"
-
-
-def test_an_unresolved_resume_reference_is_rejected(tmp_path: Path):
-    (tmp_path / "a.yaml").write_text(
-        "- name: alpha\n  turns:\n"
-        "    - role: tool\n      tool_call_name: resume_last_piece\n"
-        "      resume: missing\n"
-    )
-    with pytest.raises(ValueError, match="does not resolve"):
-        load_probes(tmp_path)
-
-
 # --- sampling -----------------------------------------------------------------
 
 

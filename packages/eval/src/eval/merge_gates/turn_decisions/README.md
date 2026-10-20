@@ -41,7 +41,7 @@ out of reach; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**49 probe definitions across 12 fixture files → 117 cases loaded, 116 executed** (a
+**49 probe definitions across 12 fixture files → 123 cases loaded, 122 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe is
 quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
@@ -152,7 +152,7 @@ turn_decisions/
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
-│   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each a production session verbatim up to a tool result or spoken filler line — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
+│   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
@@ -436,7 +436,7 @@ already editing a probe; grep the old name first.
 
 ### Referencing a capture instead of inlining one
 
-Three directories hold real production output, and a turn names a file in one
+Two directories hold real production output, and a turn names a file in one
 rather than carrying its own copy:
 
 ```yaml
@@ -446,21 +446,13 @@ rather than carrying its own copy:
 - role: tool
   tool_call_name: fetch_subscription_item
   narrative: ai-slop-decomposition      # fixtures/narratives/ — composed into a fetch result
-- role: tool
-  tool_call_name: resume_last_piece
-  resume: olickel-everything-ill-forget-about-evals  # fixtures/resumes/ — verbatim
 ```
 
 A **narrative** is composed through `core.extraction_format.format_tool_result`,
 the writer production uses, so the fixture cannot drift onto a shape production
 never emits. A **listing** is substituted verbatim, because what a listing fetch
 returns is already the whole string, wrapper included — there is nothing to
-assemble. A **resume** (a `resume_last_piece` result: everything said about a
-piece in an earlier session) is substituted verbatim for the same reason.
-
-A probe scripted from a production session puts every tool result of this kind
-in a capture, so the fixture holds the decisions and the turns around them, not
-tens of kilobytes of tool output.
+assemble.
 
 Both reject an unresolvable reference at load: a probe pointing at a missing
 file would otherwise run with an empty turn and report green. Both also

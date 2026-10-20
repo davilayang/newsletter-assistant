@@ -120,10 +120,19 @@ def compute_level(
 ) -> tuple[int, str]:
     """Level of a case against one prod session; ``seqs`` are the prod user turns
     the case's trailing user turns claim to be. A case ending on a tool result or
-    an assistant turn cites one seq instead: the event the agent produces next,
-    so every scripted turn is context and is compared against prod before it."""
+    an assistant turn cites one seq instead: either the event the agent produces
+    next, so every scripted turn is context compared against prod before it, or
+    the prod user line its last user turn copies, which scores at most L2."""
     if turns and turns[-1].role != "user":
         agent = {e["seq"] for e in events if e["type"] in ("assistant_msg", "tool_call")}
+        prod_user = {e["seq"]: e["content"] for e in events if e["type"] == "user_msg"}
+        if len(seqs) == 1 and seqs[0] in prod_user:
+            # Cites only the user line: the chain after it is scripted, so at best
+            # a real line moved into another context.
+            last = next(t for t in reversed(turns) if t.role == "user")
+            if last.content != prod_user[seqs[0]]:
+                return 1, "user line differs from prod"
+            return 2, "user line verbatim, tool chain scripted"
         if len(seqs) != 1 or seqs[0] not in agent:
             return 1, "a case not ending on a user turn cites one agent event"
         return _context_level(_script_keys(turns), _prod_keys(events, calls, seqs[0]))

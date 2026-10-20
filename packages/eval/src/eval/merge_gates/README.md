@@ -61,7 +61,7 @@ earlier step is stable, so the recorded tool result is the one it would get back
 the knowledge-queue listing call was the same
 `{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}` in 53 of
 57 production calls. The listing that call returns changes as the queue moves,
-which is why each probe scripts the one its session recorded.
+which is why a probe scripts a captured listing rather than one it writes.
 
 **A multi-generation gate is not built.** It would hold a check whose verdict
 exists in no single generation, only when the agent's own outputs are fed back
