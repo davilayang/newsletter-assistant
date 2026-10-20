@@ -199,9 +199,8 @@
   quarantine: >-
     Model routes "apply … guide me through it" to start_apply_coaching on near-zero
     reasoning (12-21 tokens at reasoning_effort high, reasoning summary "gather
-    explicit coaching information", 2026-10-08), and the "can you guide me through
-    it?" line was red in 5 of 7 gate runs on v11 and v12. Fixed in phase 2 (coach
-    handoff brief and coach eval), not by prompt wording.
+    explicit coaching information", 2026-10-08). Fixed in phase 2 (coach handoff
+    brief and coach eval), not by prompt wording.
   provenance:
     base: "L0 synthetic"
     variations: ["L0 synthetic", "L0 synthetic"]

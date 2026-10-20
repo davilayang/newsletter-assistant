@@ -141,12 +141,10 @@
   exact_match: true
   gate_state: observe_only
   gate_state_reason: >-
-    Eval asks "a note, or a brief?" here in about half the samples (10 of 19
-    saved directly across v10 to v12), while production asked on 1 of 43 explicit
-    save-note requests from 2026-08-15 to 2026-10-20, so a red measures the gap
-    between eval and production, not the agent. Promote to hard once issue #637
-    finds that gap. A run of reds in a row is the signal: the agent drifting toward
-    always asking.
+    Eval asks "a note, or a brief?" here far more often than production does, so a
+    red measures that gap, not the agent; the figures are in the Eval Runs
+    database. Promote to hard once issue #637 finds the gap. A run of reds in a row
+    is the signal: the agent drifting toward always asking.
 
 - name: save_cue__opens_the_brief_door
   policy_ids:
