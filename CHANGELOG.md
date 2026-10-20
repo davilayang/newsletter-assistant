@@ -7,10 +7,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.63.1] — 2026-10-20
+
+### Added
+
+- **A strict `observe_only` twin watches the direct save on the note door.** `named_note_cue__calls_save_note` requires "Save that as a note." to save without asking, so a drift toward always asking stays visible without blocking merges. It can't gate yet: eval saves directly in 10 of 19 samples (v10 to v12), against production asking "a note, or a brief?" on 1 of 43 explicit requests, with the setup and the prompt version ruled out (issue #637). (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/save_rubric.yaml`)
+
 ### Changed
 
-- **The note-door save probe now accepts one clarifying question.** On "Save that as a note." the agent sometimes asks "a note, or a brief?" before saving. It was red in 4 of 10 gate runs, against 1 of 43 explicit save-note requests in production since 2026-08-15. It costs one turn and the note is still saved, so it no longer blocks a merge. A wrong door, no save, or a claimed save still fail. Its setup now matches production: the full listing arguments, the tool's spoken fetching line, and production's own delivery of the item. A new `observe_only` probe, `named_note_cue__calls_save_note`, requires the direct save, so a drift toward always asking stays visible without blocking merges. It can't be promoted to hard yet. Eval asks "a note, or a brief?" in about half its samples (10 of 19 saved directly across v10–v12), while production asked on 1 of 43 requests from 2026-08-15 to 2026-10-20. A replayed production context and v11 against v12 both rule out the probe setup and the prompt version (issue #637). (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/save_rubric.yaml`)
-- **The coaching-door negatives are regrouped by what the user asked.** `show_me_request__does_not_call_start_apply_coaching` (hard gate, all production lines) holds requests to be shown, told or given something. `show_or_coach_ambiguous_request__does_not_call_start_apply_coaching` (quarantined) holds the three synthetic "guide me through it" / "help me apply" lines, which can mean either. One of them was red in 5 of 7 gate runs on the coaching reflex the quarantine already records, and production has no such line since 2026-08-15. They were `coach__symptom_does_not_open_yet` and its `__apply_guide_reflex` sibling. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+- **The note-door save probe accepts one clarifying question.** It was red in 4 of 10 gate runs on "a note, or a brief?", which costs one turn and still saves the note; a wrong door, no save, or a claimed save still fail. Its setup now matches production: full listing arguments, the spoken fetching line, and production's delivery of the item. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/save_rubric.yaml`)
+- **The coaching-door negatives are regrouped by what the user asked.** `show_me_request__does_not_call_start_apply_coaching` (hard, production lines) replaces `coach__symptom_does_not_open_yet`; `show_or_coach_ambiguous_request__does_not_call_start_apply_coaching` (quarantined) replaces `coach__symptom_does_not_open_yet__apply_guide_reflex` and holds the three synthetic "guide me through it" / "help me apply" lines, one red in 5 of 7 gate runs. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
 
 ---
 
