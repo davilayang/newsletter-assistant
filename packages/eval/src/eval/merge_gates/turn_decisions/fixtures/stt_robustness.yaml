@@ -246,9 +246,12 @@
       content_id: "kp_queue::3aad130d-6131-8089-8418-f7b42b430df4"
   variations:
     - "Let's item in the queue please."
+    - "Let's talk about nice content in KPQ."
   provenance:
     base: "L2 prod:newsletter-9177e15c3523:16"
-    variations: ["L2 prod:newsletter-8b0d82b92ca2:36"]
+    variations:
+      - "L2 prod:newsletter-8b0d82b92ca2:36"
+      - "L2 prod:newsletter-95f97e8ad27b:115"
 
 - name: kpq_request_from_cold__calls_fetch_subscription
   policy_ids:
