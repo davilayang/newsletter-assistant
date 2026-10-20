@@ -179,6 +179,146 @@ def test_unknown_provider_is_rejected_not_assumed(monkeypatch):
         resolve_judge("merge_gates")
 
 
+def test_a_cascade_first_judge_resolves_as_a_typesafe_judge(monkeypatch):
+    """The cascade's first judge is declared under the role and resolved like
+    any judge, so the independence guard covers it by code."""
+    import core.judges as judges
+
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    monkeypatch.setattr(
+        judges,
+        "load_models",
+        lambda: {
+            "primary": {"model": "x"},
+            "judges": {
+                "merge_gates": {
+                    "model": "claude-sonnet-5",
+                    "provider": "anthropic",
+                    "first": {"model": "jev-1.14.0", "provider": "typesafe"},
+                }
+            },
+        },
+    )
+    spec = resolve_judge("merge_gates.first")
+    assert (spec.model, spec.provider) == ("jev-1.14.0", "typesafe")
+
+
+@pytest.mark.asyncio
+async def test_a_typesafe_judge_cannot_answer_a_yes_no_text_question(monkeypatch):
+    """Jev returns probabilities, not text; routed through the yes/no path it
+    would land on the OpenAI SDK by default dispatch."""
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="jev-1.14.0", provider="typesafe"),
+    )
+    with pytest.raises(ValueError, match="typesafe"):
+        await judges_mod.judge_yes_no(
+            "any-role", "q?", "reply", client=_FakeOpenAIClient("yes")
+        )
+
+
+class _FakeJevResponse:
+    def __init__(self, status_code: int, body: dict):
+        self.status_code = status_code
+        self._body = body
+        self.text = str(body)
+
+    def json(self) -> dict:
+        return self._body
+
+
+class _FakeJevClient:
+    """Stands in for the TypeSafe HTTP boundary; records what was posted."""
+
+    def __init__(self, status_code: int = 200, body: dict | None = None):
+        self._response = _FakeJevResponse(status_code, body or {})
+        self.posted: list[dict] = []
+
+    async def post(self, url, *, json, headers, timeout):
+        self.posted.append({"url": url, "json": json, "headers": headers})
+        return self._response
+
+
+@pytest.mark.asyncio
+async def test_ask_jev_posts_one_request_and_returns_answers_by_id(monkeypatch):
+    from eval._shared.judges import ask_jev
+
+    monkeypatch.setenv("JEV_API_KEY", "test-key")
+    answers = {"gap-named": {"type": "noul", "noul": 0.9}}
+    client = _FakeJevClient(body={"model": "jev-1.14.0", "answers": answers})
+    questions = {"gap-named": {"type": "noul", "instructions": "Does `reply` …?"}}
+
+    got = await ask_jev(
+        JudgeSpec(model="jev-1.14.0", provider="typesafe"),
+        questions,
+        {"reply": "text"},
+        client=client,
+    )
+
+    assert got == answers
+    (call,) = client.posted
+    assert call["json"] == {
+        "model": "jev-1.14.0",
+        "state": {"reply": "text"},
+        "questions": questions,
+    }
+    assert call["headers"]["Authorization"] == "Bearer test-key"
+
+
+@pytest.mark.asyncio
+async def test_a_jev_http_error_is_no_answer(monkeypatch):
+    from eval._shared.judges import JudgeDidNotAnswer, ask_jev
+
+    client = _FakeJevClient(status_code=422, body={"detail": "bad questions"})
+    with pytest.raises(JudgeDidNotAnswer, match="422"):
+        await ask_jev(
+            JudgeSpec(model="jev-1.14.0", provider="typesafe"),
+            {"q": {"type": "noul", "instructions": "?"}},
+            {"reply": "text"},
+            client=client,
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_jev_timeout_is_no_answer():
+    import httpx
+
+    from eval._shared.judges import JudgeDidNotAnswer, ask_jev
+
+    class _TimingOut:
+        async def post(self, *args, **kwargs):
+            raise httpx.ReadTimeout("slow")
+
+    with pytest.raises(JudgeDidNotAnswer, match="ReadTimeout"):
+        await ask_jev(
+            JudgeSpec(model="jev-1.14.0", provider="typesafe"),
+            {"q": {}},
+            {"reply": "text"},
+            client=_TimingOut(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_question_jev_did_not_answer_is_no_answer(monkeypatch):
+    """Every asked id must come back; a partial answer set is not read as
+    the questions it happened to cover."""
+    from eval._shared.judges import JudgeDidNotAnswer, ask_jev
+
+    client = _FakeJevClient(
+        body={"answers": {"gap-named": {"type": "noul", "noul": 0.9}}}
+    )
+    with pytest.raises(JudgeDidNotAnswer, match="next-step"):
+        await ask_jev(
+            JudgeSpec(model="jev-1.14.0", provider="typesafe"),
+            {"gap-named": {}, "next-step": {}},
+            {"reply": "text"},
+            client=client,
+        )
+
+
 def test_malformed_declaration_names_the_role(monkeypatch):
     import core.judges as judges
 
@@ -317,3 +457,15 @@ def test_a_passing_option_missing_from_the_answer_is_no_answer():
     answer = {"type": "choice", "probabilities": {"none": 1.0}}
     with pytest.raises(JudgeDidNotAnswer, match="labelled-general"):
         pass_probability(answer, pass_on=["none", "labelled-general"])
+
+
+@pytest.mark.parametrize(
+    ("p_pass", "verdict"),
+    [(0.7, True), (0.95, True), (0.3, False), (0.05, False), (0.5, None)],
+)
+def test_band_settles_confident_answers_and_leaves_the_rest_undecided(p_pass, verdict):
+    """At or past a cut the first judge's answer stands; strictly inside the
+    band it decides nothing, and the cascade asks the fallback judge."""
+    from eval._shared.judges import band_verdict
+
+    assert band_verdict(p_pass, band=(0.3, 0.7)) is verdict

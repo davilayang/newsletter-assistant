@@ -11,7 +11,15 @@ from typing import Any
 
 from core.judges import JudgeSpec, resolve_judge
 
-__all__ = ["JudgeSpec", "JudgeDidNotAnswer", "resolve_judge", "judge_yes_no"]
+__all__ = [
+    "JudgeSpec",
+    "JudgeDidNotAnswer",
+    "resolve_judge",
+    "judge_yes_no",
+    "ask_jev",
+    "pass_probability",
+    "band_verdict",
+]
 
 
 class JudgeDidNotAnswer(RuntimeError):
@@ -64,6 +72,49 @@ def pass_probability(
     return p_yes if expected == "yes" else 1 - p_yes
 
 
+def band_verdict(p_pass: float, *, band: tuple[float, float]) -> bool | None:
+    """Pass at or above the upper cut, fail at or below the lower one; inside
+    the band, None — the first judge decided nothing."""
+    lo, hi = band
+    if p_pass >= hi:
+        return True
+    if p_pass <= lo:
+        return False
+    return None
+
+
+_JEV_URL = "https://api.typesafe.ai/v1/systemone"
+
+
+async def ask_jev(
+    spec: JudgeSpec, questions: dict, state: dict, *, client: Any = None
+) -> dict:
+    """One Jev request: every question in `questions` against one shared
+    `state`. Returns Jev's answers keyed by question id."""
+    import httpx
+
+    if client is None:
+        client = httpx.AsyncClient()
+    try:
+        resp = await client.post(
+            _JEV_URL,
+            json={"model": spec.model, "state": state, "questions": questions},
+            headers={"Authorization": f"Bearer {os.getenv('JEV_API_KEY', '')}"},
+            timeout=30,
+        )
+    except httpx.HTTPError as exc:
+        raise JudgeDidNotAnswer(f"{spec.model} {type(exc).__name__}: {exc}") from exc
+    if resp.status_code != 200:
+        raise JudgeDidNotAnswer(
+            f"{spec.model} HTTP {resp.status_code}: {resp.text[:300]}"
+        )
+    answers = resp.json().get("answers") or {}
+    missing = [qid for qid in questions if qid not in answers]
+    if missing:
+        raise JudgeDidNotAnswer(f"{spec.model} returned no answer for {missing}")
+    return answers
+
+
 def _prompt(question: str, response_text: str, turns: str | None) -> str:
     context = (
         "Everything before the response (user and assistant turns, tool calls, "
@@ -94,6 +145,11 @@ async def judge_yes_no(
     `client` is the network seam — injected in tests, built here otherwise.
     """
     spec = resolve_judge(role)
+    if spec.provider == "typesafe":
+        raise ValueError(
+            f"judge for {role!r} is a typesafe model ({spec.model}); it answers "
+            "with probabilities, not text, so it cannot take a yes/no text question"
+        )
     prompt = _prompt(question, response_text, turns)
     if spec.provider == "anthropic":
         return await _judge_anthropic(spec, prompt, client=client)

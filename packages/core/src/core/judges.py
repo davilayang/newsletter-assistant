@@ -17,7 +17,7 @@ from typing import Any
 
 from core.config_loaders import load_models
 
-PROVIDERS = frozenset({"openai", "anthropic"})
+PROVIDERS = frozenset({"openai", "anthropic", "typesafe"})
 
 
 @dataclass(frozen=True)
