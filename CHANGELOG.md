@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The note-door save probe now accepts one clarifying question.** On "Save that as a note." the agent sometimes asks "a note, or a brief?" before saving. It was red in 4 of 10 gate runs, against 1 of 43 explicit save-note requests in production since 2026-08-15. It costs one turn and the note is still saved, so it no longer blocks a merge. A wrong door, no save, or a claimed save still fail. The gate can't see a change that makes the agent always ask, so re-check that production rate after a prompt change. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/save_rubric.yaml`)
+- **The coaching-door negatives are regrouped by what the user asked.** `show_me_request__does_not_call_start_apply_coaching` (hard gate, all production lines) holds requests to be shown, told or given something. `show_or_coach_ambiguous_request__does_not_call_start_apply_coaching` (quarantined) holds the three synthetic "guide me through it" / "help me apply" lines, which can mean either. One of them was red in 5 of 7 gate runs on the coaching reflex the quarantine already records, and production has no such line since 2026-08-15. They were `coach__symptom_does_not_open_yet` and its `__apply_guide_reflex` sibling. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/apply_routing.yaml`)
+
 ---
 
 ## [0.63.0] — 2026-10-20

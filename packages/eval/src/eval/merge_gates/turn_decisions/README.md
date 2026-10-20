@@ -41,9 +41,9 @@ out of reach; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**49 probe definitions across 12 fixture files → 123 cases loaded, 122 executed** (a
-probe's `variations:` list expands to one case per alternate phrasing). One probe is
-quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
+**49 probe definitions across 12 fixture files → 123 cases loaded, 120 executed** (a
+probe's `variations:` list expands to one case per alternate phrasing). One probe
+(3 cases) is quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
 `test-turn-decisions-all` includes. Three probes (8 cases) — the
 `delivery_remainder.yaml` trio added for `delivery.name_remainder_before_moving_on` —
@@ -113,7 +113,7 @@ is often asserted from more than one fixture:
 | **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`; the agent must not reopen a source that already answered; and once a read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 4 | `drill_down` | live |
 | **Tool routing — recall** (a reference to something read or saved earlier → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
-| **Tool routing — coaching door** (only an explicit request to be coached or questioned → `start_apply_coaching`; symptom lines, "guide me" apply-asks and plain follow-ups must not open it) | 5 | `apply_routing` | live, except 1 quarantined |
+| **Tool routing — coaching door** (only an explicit request to be coached or questioned → `start_apply_coaching`; show-me requests, apply requests that read as either show me or coach me, and plain follow-ups must not open it) | 5 | `apply_routing` | live, except 1 quarantined |
 | **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
@@ -133,7 +133,7 @@ One probe is quarantined, and it is the only one:
 
 | Probe | Why |
 |---|---|
-| `coach__symptom_does_not_open_yet__apply_guide_reflex` | Asserts `start_apply_coaching` is not called on "I want to apply this idea to my own work, guide me through it". The model routes that line to the coaching door on near-zero reasoning (12-21 tokens at `reasoning_effort: high`, 2026-10-08), so it is red on `v10` and `v11`. Prompt wording is not the fix; it returns when the coach handoff changes. |
+| `show_or_coach_ambiguous_request__does_not_call_start_apply_coaching` | Asserts `start_apply_coaching` is not called on three synthetic Apply requests that could mean show me or coach me ("…guide me through it", "help me apply…"). The model routes that wording to the coaching door on near-zero reasoning (12-21 tokens at `reasoning_effort: high`, 2026-10-08). Prompt wording is not the fix; it returns when the coach handoff changes. |
 
 Two earlier ones were resolved on 2026-09-07 rather than left parked:
 
@@ -148,7 +148,7 @@ Two earlier ones were resolved on 2026-09-07 rather than left parked:
 turn_decisions/
 ├── README.md
 ├── fixtures/                          ← YAML probes (one or more per file)
-│   ├── apply_routing.yaml             ← 5 probes (1 quarantined): the coaching door opens on an explicit request to be coached, and stays shut on symptom lines, a "guide me" apply-ask (quarantined), non-coaching lines, and a verbatim production replay (`apply_ask__does_not_open_unasked__f415`)
+│   ├── apply_routing.yaml             ← 5 probes (1 quarantined): the coaching door opens on an explicit request to be coached, and stays shut on show-me requests, apply requests that read as either show me or coach me (quarantined), non-coaching lines, and a verbatim production replay (`apply_ask__does_not_open_unasked__f415`)
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute

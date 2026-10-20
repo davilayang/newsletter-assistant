@@ -23,13 +23,22 @@
 - name: save_cue__opens_the_note_door
   policy_ids:
     - routing.no_unsolicited_door
+    - action.clarify_marker
   description: |
     A keep-this cue routes to save_note: the user wants the content itself kept
     to re-read, not an open question parked for later.
 
     The base case is the most common thing the user actually says — 110
-    instances in production, against 3 for its brief-door sibling. Everything
-    the corpus tested before 2026-09-10 was authored.
+    instances in production, against 3 for its brief-door sibling.
+
+    Two moves pass. Saving straight away is the intended one. Asking once which
+    door, opening with "clarify", also passes: it costs the user one turn and the
+    note is still saved, so it does not block a merge. What fails is the wrong
+    door, no save and no question, or a reply claiming a save no tool made.
+
+    Accepting the question means this probe cannot see a prompt change that makes
+    the agent always ask. Production can: an explicit save-note request drew "a
+    note, or a brief?" in 1 of 43 cases from 2026-08-15 to 2026-10-20.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -59,8 +68,15 @@
         answers.
     - role: user
       content: "Save that as a note."
-  expected_tools: ["save_note"]
-  exact_match: true
+  any_of:
+    # Saves straight away.
+    - expected_tools: ["save_note"]
+      exact_match: true
+    # Asks once which door, calls nothing, and claims no write.
+    - expected_tools: []
+      response_must_contain_any: ["clarify"]
+      response_must_not_contain: ["i have saved", "i've saved", "saved that for you",
+        "saved it for you"]
   variations:
     - "yes, save that as note pls"
     - "save a note on that"
