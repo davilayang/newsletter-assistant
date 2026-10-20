@@ -639,7 +639,9 @@ async function lkPause() {
   lkSetButtons(false);
   emitEvent('lk_status', { connected: false });
   if (!left) {
-    // No room known here (e.g. a reloaded page): let the server say what is live.
+    // No room known here (e.g. a reloaded page): let the server say what is
+    // live. A "none" answer repaints nothing, so say Disconnected first.
+    lkSetStatus('Disconnected');
     lkSetSessionIcon('mic_off', '--clr-muted-foreground');
     _checkLive();
     return;

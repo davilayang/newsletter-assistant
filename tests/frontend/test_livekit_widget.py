@@ -857,3 +857,25 @@ async def test_the_session_check_runs_without_abortsignal_timeout(open_page):
     await _offered(page)
 
     assert server.calls("/session/live")
+
+
+async def test_a_pause_while_a_fresh_connect_awaits_its_token_says_disconnected(
+    open_page,
+):
+    import asyncio
+
+    server = Server()
+    page = await open_page(server)
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null"
+    )
+    server.token_gate = asyncio.Event()
+    await page.click("#lk-connect")
+    while not server.calls("/token"):  # the fresh connect is waiting on /token
+        await asyncio.sleep(0.05)
+    await page.evaluate("lkPause()")
+    server.token_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await page.locator("#lk-status").text_content() == "Disconnected"
+    assert await _visible(page, "#lk-connect")
