@@ -310,8 +310,10 @@ producing one extra parametrised case per entry.
 
 Multi-turn probes are supported — interleave `role: assistant` (with
 optional `tool_calls`) and `role: tool` (with `tool_call_name` +
-`content`) turns to set up the conversation state before the final
-user turn.
+`content`) turns to set up the conversation state. A probe may end on a
+user turn, a tool result or an assistant line; the verdict is the agent's
+next move from there. A chain of tool calls inside one user turn is
+checked as one probe per step (`queue_chains.yaml`).
 
 ## Assertion classes
 

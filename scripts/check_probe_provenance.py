@@ -123,7 +123,10 @@ def compute_level(
     an assistant turn cites one seq instead: the event the agent produces next,
     so every scripted turn is context and is compared against prod before it."""
     if turns and turns[-1].role != "user":
-        return _context_level(_script_keys(turns), _prod_keys(events, calls, seqs[-1]))
+        agent = {e["seq"] for e in events if e["type"] in ("assistant_msg", "tool_call")}
+        if len(seqs) != 1 or seqs[0] not in agent:
+            return 1, "a case not ending on a user turn cites one agent event"
+        return _context_level(_script_keys(turns), _prod_keys(events, calls, seqs[0]))
     n = len(seqs)
     tail_start = len(turns)
     while tail_start > 0 and turns[tail_start - 1].role == "user":
@@ -168,8 +171,12 @@ def case_level(turns: list[Any], tag: str, fetch: Fetch) -> tuple[int, str]:
 
 def locate_tag(turns: list[Any], declared: str) -> str:
     """Resolve a bare ``--declare-base L<n>`` to a tag by finding prod sessions
-    whose user turn equals the case's last user turn, keeping the best level."""
+    whose user turn equals the case's last user turn, keeping the best level.
+    A case ending on a tool or assistant turn has no user turn to search by, so it
+    is refused rather than reported as synthetic."""
     tail = turns[-1]
+    if tail.role != "user":
+        raise SystemExit("--declare-base needs a case ending on a user turn")
     n = 1
     while n < len(turns) and turns[-n - 1].role == "user":
         n += 1

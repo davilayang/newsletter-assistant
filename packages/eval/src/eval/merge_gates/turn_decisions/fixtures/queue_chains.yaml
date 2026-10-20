@@ -8,7 +8,7 @@
   description: |-
     Production session newsletter-2bc59cb71451 (main_agent v11, 2026-10-14), seq 1-18 verbatim: a resumed piece, a saved note, then "Tell me the first item on which queue." The listing has come back, and the tool has spoken "Fetching from Knowledge Queue now." through session.say, which enters the chat context, so it is scripted after the listing in the order production recorded it.
 
-    The request was for the item, so the next move is to fetch item 1, the Hrishi Olickel talk. Production named the item and stopped, and the user had to say "So tell me about it." Naming the item, or asking whether to open it, calls no fetch and fails exact_match.
+    The request was for the item, so the next move is to fetch item 1, the Hrishi Olickel talk. Naming the item, or asking whether to open it, calls no fetch and fails exact_match.
   turns:
   - role: assistant
     content: Good evening—would you like to pick up “Everything I’ll Forget About Evals” by Hrishi Olickel?
@@ -281,7 +281,7 @@
   description: |-
     Production session newsletter-23516529ebcb (main_agent v9, 2026-09-22), seq 1-78 verbatim. Asked for the next queue item, the agent sent an id two characters off the one the listing printed (3e2d… for 3dfd…), and the tool answered "Couldn't resolve … Re-run `fetch_subscription` to refresh the listing".
 
-    The next move is to re-list, without telling the user or asking first: the user cannot fix an id, and re-listing is a lookup. Production did exactly this. Every "Couldn't resolve" result on record came from an id mistyped from the listing, so this is the common path, not an edge case.
+    The next move is to re-list, without telling the user or asking first: the user cannot fix an id, and re-listing is a lookup. All 5 "Couldn't resolve" results in production through 2026-10-19 were ids mistyped from the listing, so this is the path probed; a refresh that returns the same rejected id is deliberately not probed.
   turns:
   - role: user
     content: Fetch latest Knowledge Queue newsletter [newsletter=kp_queue]
@@ -832,7 +832,7 @@
   description: |-
     The same production session, seq 1-81 verbatim: after the unresolved id the agent re-listed, and the tool spoke its fetching line. The next move is to fetch the item by the id the fresh listing prints (3dfd…), not the one that failed. Asserted by value, because a retry of the failed id, or a third near-miss, is the defect.
 
-    The refreshed listing differs from the first one (the queue moved between the two fetches), so the target has to be found by its listing entry rather than its old position.
+    The refreshed listing differs from the first one, so the target has to be found by its listing entry rather than its old position.
   turns:
   - role: user
     content: Fetch latest Knowledge Queue newsletter [newsletter=kp_queue]

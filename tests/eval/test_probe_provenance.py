@@ -154,3 +154,12 @@ def test_datasette_error_payload_exits_2(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         cpp.query("select 1")
     assert exc.value.code == 2
+
+
+def test_case_ending_on_a_tool_result_must_cite_an_agent_event():
+    """Seq 6 is the user's next line, not anything the agent produced, so the
+    citation names no decision point and cannot pass as a trimmed prefix."""
+    lvl, detail = cpp.compute_level(
+        [GREETING, ASK, CALL, RESULT], EVENTS, TOOL_CALLS, [6]
+    )
+    assert lvl == 1 and "agent" in detail

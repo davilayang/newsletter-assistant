@@ -56,11 +56,12 @@ entries use the previous name:
 user line, a tool result or a spoken filler line, and the verdict is the agent's
 next move from there. A chain of tool calls inside one user turn is therefore a
 set of `turn_decisions` probes, one per step, as long as each step's context can
-be scripted from production. Scripting works when the earlier step's output is
-stable: the knowledge-queue listing call was the same
+be scripted from production. Scripting works when the agent's own call at the
+earlier step is stable, so the recorded tool result is the one it would get back:
+the knowledge-queue listing call was the same
 `{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}` in 53 of
-57 production calls, so the listing a probe scripts is the one the agent would
-produce.
+57 production calls. The listing that call returns changes as the queue moves,
+which is why each probe scripts the one its session recorded.
 
 **A multi-generation gate is not built.** It would hold a check whose verdict
 exists in no single generation, only when the agent's own outputs are fed back

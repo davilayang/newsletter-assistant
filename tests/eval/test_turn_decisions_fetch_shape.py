@@ -33,7 +33,11 @@ _PRODUCTION_SHAPE = re.compile(
     r"\[content_id: [^\]]+\]\s*" r"<(extraction|untrusted_content)>.*</\1>\s*\Z",
     re.DOTALL,
 )
-_UNRESOLVED_ID = re.compile(r"\ACouldn't resolve \S+")
+_UNRESOLVED_ID = re.compile(
+    r"Couldn't resolve \S+(\. Re-run `fetch_subscription` to refresh the listing — "
+    r"the id may be stale\.| — the source \(\w+\) is no longer configured\. "
+    r"Run `fetch_subscription` for an active source\.)"
+)
 
 
 def test_every_fetch_result_carries_a_production_wrapper():
@@ -44,7 +48,7 @@ def test_every_fetch_result_carries_a_production_wrapper():
         if turn.role == "tool"
         and turn.tool_call_name in _FETCH_TOOLS
         and not _PRODUCTION_SHAPE.search(turn.content or "")
-        and not _UNRESOLVED_ID.match(turn.content or "")
+        and not _UNRESOLVED_ID.fullmatch(turn.content or "")
     ]
     assert not offenders, (
         "fetch results not on either production shape "

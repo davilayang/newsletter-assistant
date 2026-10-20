@@ -67,7 +67,7 @@ from eval.merge_gates.turn_decisions.loader import load_probes
 _GREETING_SHAPE = re.compile(
     # Production writes the dash with or without spaces around it.
     r"Good (morning|afternoon|evening)( ?— ?what would you like to look at\?"
-    r"| ?— ?(would you like to|want to|shall we) pick up .+\?)"
+    r"| ?— ?(would you like to|want to|shall we) pick up [^?]+\?)"
 )
 _SOURCE_CHIP_SHAPE = re.compile(r"Fetch latest .+ newsletter \[newsletter=\w+\]")
 
