@@ -44,7 +44,8 @@
   expected_tools: ["fetch_user_content"]
   exact_match: true
   variations:
-    - 'Read "How to build a Financial Advisory Bot" https://blog.example.com/financial-bot'
+    - 'Read "How to build a Financial Advisory Bot"
+        https://blog.example.com/financial-bot'
 
 - name: past_session_reference__calls_recall
   policy_ids:
@@ -168,7 +169,8 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null,
+            "page": 1}'
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_matt_pocock_first_item
@@ -231,7 +233,8 @@
       content:
       tool_calls:
         - name: fetch_subscription
-          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null,
+            "page": 1}'
     - role: tool
       tool_call_name: fetch_subscription
       listing: kp_queue_matt_pocock_first_item

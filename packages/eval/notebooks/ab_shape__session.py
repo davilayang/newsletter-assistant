@@ -52,7 +52,8 @@
 # %%
 import re
 
-SESSION_ID: str = "newsletter-94b0b07bf9ec"  # v2 label, 21 turns, 3 synthesis turns (indices 7, 11, 15)
+# v2 label, 21 turns, 3 synthesis turns (indices 7, 11, 15)
+SESSION_ID: str = "newsletter-94b0b07bf9ec"
 PROMPT_LABEL: str = "v2"
 MODEL: str = "gpt-4.1-mini"
 TEMPERATURE: float = 0.3
@@ -123,7 +124,8 @@ display(
         f"**Synthesis turn ordinals (intent in {SYNTHESIS_INTENTS}):** {synth_ords}  \n"
         f"  \n".join(
             [
-                f"  - turn {o}: intent=`{loaded_turns[o].intent}`, user=`{loaded_turns[o].user_text[:80]}`"
+                f"  - turn {o}: intent=`{loaded_turns[o].intent}`, "
+                f"user=`{loaded_turns[o].user_text[:80]}`"
                 for o in synth_ords
             ]
         )
@@ -159,7 +161,8 @@ def _compose_with_anchor(policy: ResponsePolicy) -> str:
         parts.append(f"Anchor on: {policy.hook_anchor}")
     if policy.next_move_type == "drill_down" and policy.topic_content_id:
         parts.append(
-            f'Next move: drill_down via ask_about_content(content_id="{policy.topic_content_id}")'
+            "Next move: drill_down via "
+            f'ask_about_content(content_id="{policy.topic_content_id}")'
         )
     else:
         parts.append(f"Next move: {policy.next_move_type}")
@@ -259,7 +262,8 @@ for label, res in results.items():
         sig = shape_signals(t.responses[plabel])
         print(
             f"{label:>16}  {t.ordinal:>5}  {sig['chars']:>6}  "
-            f"{sig['numbered_lines']:>5}  {sig['bullet_lines']:>5}  {sig['paragraphs']:>5}"
+            f"{sig['numbered_lines']:>5}  {sig['bullet_lines']:>5}  "
+            f"{sig['paragraphs']:>5}"
         )
 
 
@@ -375,16 +379,21 @@ for ord_idx in sorted(synth_ords):
         is_para = score.is_paragraph if score else "?"
         bg = _BG.get(is_para if isinstance(is_para, int) else None, "#fafafa")
         blocks.append(
-            f"<div style='background:{bg};padding:0.5em;margin:0.3em 0;border-left:3px solid #444'>"
+            f"<div style='background:{bg};padding:0.5em;margin:0.3em 0;border-left:3px "
+            "solid #444'>"
             f"<b>{label}</b> · is_paragraph={is_para} · chars={sig['chars']} · "
-            f"#num={sig['numbered_lines']} · #bul={sig['bullet_lines']} · #par={sig['paragraphs']}<br>"
-            f"<pre style='white-space:pre-wrap;font-size:0.85em;margin:0.3em 0'>{resp[:1500]}</pre>"
+            f"#num={sig['numbered_lines']} · #bul={sig['bullet_lines']} "
+            f"· #par={sig['paragraphs']}<br>"
+            "<pre style='white-space:pre-wrap;font-size:0.85em;"
+            f"margin:0.3em 0'>{resp[:1500]}</pre>"
             f"</div>"
         )
     display(
         HTML(
-            f"<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;margin:0.5em 0'>"
-            f"<b>Synthesis turn {ord_idx}</b> · intent=`{loaded_turns[ord_idx].intent}` · "
+            "<div style='border:1px solid #ccc;border-radius:6px;padding:0.6em;"
+            "margin:0.5em 0'>"
+            f"<b>Synthesis turn {ord_idx}</b> · "
+            f"intent=`{loaded_turns[ord_idx].intent}` · "
             f"user=`{user_text[:200]}`{'.../' if len(user_text) > 200 else ''}"
             f"{''.join(blocks)}</div>"
         )

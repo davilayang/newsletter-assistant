@@ -35,9 +35,9 @@
 # 1. **Pre-flight** — flags fetch-shaped or pre-Topic-Card turns where the candidate
 #    cannot reproduce `recorded_response` no matter what (no tool bindings).
 # 2. **Message dump** — every system / user / assistant message that goes to the
-#    endpoint, uncut. Click any block to expand. Includes the production
-#    session-rejoin block (recent prior-session summaries + timestamp pinned at
-#    session start, mirroring `services/agent/src/agent/memory/context.py:build_chat_context`).
+#    endpoint, uncut. Click any block to expand. Includes the production session-rejoin
+#    block (recent prior-session summaries + timestamp pinned at session start,
+#    mirroring `services/agent/src/agent/memory/context.py:build_chat_context`).
 # 3. **Skipped rows** — `tool_call` / `tool` rows pulled from `sessions.db` so the
 #    reviewer can see the production tool roundtrip that produced the prose
 #    appearing in `recorded_response`. **NOT sent to the candidate** — context only.
@@ -49,7 +49,8 @@
 #
 # - Model snapshot: ✗ — model may have moved since session recorded.
 # - `temperature` stochasticity: ✗ — default to `0.0` here for max lexical match.
-# - Tool calls: ✗ — `role='tool_call'` rows skipped at replay; substrate tests prose only.
+# - Tool calls: ✗ — `role='tool_call'` rows skipped at replay; substrate tests prose
+#   only.
 # - Topic Card snapshot drift: rare; loaded fresh from `corpus.db`.
 # - Session-rejoin context: **✓ NOW INCLUDED** — see `SessionReplay.session_context()`.
 #
@@ -116,8 +117,8 @@ prompt_label = meta.main_agent_prompt_label or "v2"
 prompt_body = get_prompt("main_agent", prompt_label)
 
 # Session-rejoin context — production's build_chat_context block (recent prior
-# summaries + timestamp pinned at session start). Faithfully injected as the
-# first messages after prompt_body, matching `services/agent/src/agent/memory/context.py`.
+# summaries + timestamp pinned at session start). Faithfully injected as the first
+# messages after prompt_body, matching `services/agent/src/agent/memory/context.py`.
 session_context = replay.session_context()
 
 turns = replay.turns(limit=TURN_INDEX + 1)
@@ -139,10 +140,13 @@ display(
     Markdown(
         f"**Session:** `{meta.session_id}` (started `{meta.started_at[:19]}`)  \n"
         f"**Prompt label (live):** `{prompt_label}`  \n"
-        f"**Session-rejoin context:** {_summary_chunks} prior-session summary line(s) + 1 timestamp  \n"
-        f"**Target turn:** `{target.id}` (ordinal {target.ordinal}) — intent: `{target.intent or '-'}`  \n"
+        f"**Session-rejoin context:** {_summary_chunks} prior-session summary line(s) "
+        "+ 1 timestamp  \n"
+        f"**Target turn:** `{target.id}` (ordinal {target.ordinal}) — intent: "
+        f"`{target.intent or '-'}`  \n"
         f"**User text:** {target.user_text}  \n"
-        f"**Cumulative history:** {TURN_INDEX} prior user turn(s) folded into context  \n"
+        f"**Cumulative history:** {TURN_INDEX} prior user turn(s) folded into "
+        "context  \n"
         f"**Assembled messages:** {len(messages)} "
         f"(1 prompt + session-rejoin block + per-turn injection stack)"
     )
@@ -164,27 +168,29 @@ if target.topic_content_id is None:
     _issues.append(
         "target turn has no <code>topic_content_id</code> — likely a fetch-shaped or "
         "pre-content turn. Candidate cannot reproduce <code>recorded_response</code> "
-        "because the tool roundtrip that would produce Topic Card grounding is filtered "
-        "per substrate contract."
+        "because the tool roundtrip that would produce Topic Card grounding is "
+        "filtered per substrate contract."
     )
 
 if _FETCH_RE.search(target.user_text):
     _issues.append(
-        "<code>user_text</code> matches fetch shape (action verb or URL) — the candidate "
-        "has no tool bindings, so any <code>fetch_*</code> call production made here is "
-        "unreproducible."
+        "<code>user_text</code> matches fetch shape (action verb or URL) — the "
+        "candidate has no tool bindings, so any <code>fetch_*</code> call production "
+        "made here is unreproducible."
     )
 
 if _issues:
     display(
         HTML(
-            '<div style="border:2px solid #c83030; padding:0.75em; background:#fff0f0; margin:0.5em 0;">'
-            '<h4 style="margin-top:0;">⚠️ Pre-flight: this turn is a poor dump target</h4>'
+            '<div style="border:2px solid #c83030; padding:0.75em; '
+            'background:#fff0f0; margin:0.5em 0;">'
+            '<h4 style="margin-top:0;">⚠️ Pre-flight: this turn is a poor dump '
+            "target</h4>"
             "<ul>" + "".join(f"<li>{s}</li>" for s in _issues) + "</ul>"
-            "<p>Recommendation: pick a turn whose <code>topic_content_id</code> is set and "
-            "whose <code>user_text</code> is a content-grounded question. Continuing will dump "
-            "a faithful message stack, but expect low similarity vs <code>recorded_response</code> "
-            "and a confused replay.</p>"
+            "<p>Recommendation: pick a turn whose <code>topic_content_id</code> is "
+            "set and whose <code>user_text</code> is a content-grounded question. "
+            "Continuing will dump a faithful message stack, but expect low similarity "
+            "vs <code>recorded_response</code> and a confused replay.</p>"
             "</div>"
         )
     )
@@ -213,10 +219,13 @@ def _render_messages(msgs):
         bg = _ROLE_BG.get(m["role"], "#fafafa")
         head = m["content"][:80].replace("\n", " ")
         out.append(
-            f'<details style="margin:0.25em 0; border:1px solid #ccc; border-radius:4px; background:{bg};">'
-            f'<summary style="padding:0.5em; cursor:pointer;"><b>[{i}] {m["role"]}</b> · '
-            f'{len(m["content"])} chars · {_html.escape(head)}…</summary>'
-            f'<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em; padding:0.5em; margin:0;">'
+            '<details style="margin:0.25em 0; border:1px solid #ccc; '
+            f'border-radius:4px; background:{bg};">'
+            f'<summary style="padding:0.5em; cursor:pointer;"><b>[{i}] '
+            f'{m["role"]}</b> · {len(m["content"])} chars · '
+            f"{_html.escape(head)}…</summary>"
+            '<pre style="white-space:pre-wrap; word-break:break-word; '
+            'font-size:0.85em; padding:0.5em; margin:0;">'
             f'{_html.escape(m["content"])}</pre></details>'
         )
     return "".join(out)
@@ -260,20 +269,24 @@ def _fetch_skipped_rows(session_id: str, db_path: str) -> list[dict]:
 def _render_skipped(rows):
     if not rows:
         return (
-            "<p><em>No <code>tool_call</code> / <code>tool</code> rows in this session — "
-            "nothing skipped.</em></p>"
+            "<p><em>No <code>tool_call</code> / <code>tool</code> rows in this "
+            "session — nothing skipped.</em></p>"
         )
     parts = [
-        '<div style="border:2px dashed #c8a800; padding:0.5em; margin:0.5em 0; background:#fffbe6;">'
+        '<div style="border:2px dashed #c8a800; padding:0.5em; margin:0.5em 0; '
+        'background:#fffbe6;">'
     ]
     for r in rows:
         bg = "#fff3cd" if r["role"] == "tool_call" else "#fff8e1"
         head = r["content"][:80].replace("\n", " ")
         parts.append(
-            f'<details style="margin:0.25em 0; border:1px solid #c8a800; border-radius:4px; background:{bg};">'
-            f'<summary style="padding:0.5em; cursor:pointer;"><b>[id={r["id"]}] {r["role"]}</b> · '
-            f'{len(r["content"])} chars · {_html.escape(head)}…</summary>'
-            f'<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em; padding:0.5em; margin:0;">'
+            '<details style="margin:0.25em 0; border:1px solid #c8a800; '
+            f'border-radius:4px; background:{bg};">'
+            f'<summary style="padding:0.5em; cursor:pointer;"><b>[id={r["id"]}] '
+            f'{r["role"]}</b> · {len(r["content"])} chars · '
+            f"{_html.escape(head)}…</summary>"
+            '<pre style="white-space:pre-wrap; word-break:break-word; '
+            'font-size:0.85em; padding:0.5em; margin:0;">'
             f'{_html.escape(r["content"])}</pre></details>'
         )
     parts.append("</div>")
@@ -366,7 +379,8 @@ print(f"Cache key: {_CACHE_KEY}")
 # a pass/fail gate — they exist to flag dramatic divergence (10% vs 70%
 # is meaningful; 62% vs 68% is noise).
 #
-# - **SequenceMatcher ratio** — character-level longest-common-subsequence; sensitive to phrasing.
+# - **SequenceMatcher ratio** — character-level longest-common-subsequence; sensitive to
+#   phrasing.
 # - **Word Jaccard** — set overlap on lowercased tokens; phrasing-invariant.
 
 # %% tags=["score"]
@@ -395,7 +409,8 @@ display(
     Markdown(
         f"**SequenceMatcher ratio:** {ratio:.1%}  \n"
         f"**Word Jaccard:** {jaccard:.1%}  \n"
-        f"_temperature={TEMPERATURE}; model={MODEL}. Lexical parity expected only when production also ran temp=0 on the same model snapshot._"
+        f"_temperature={TEMPERATURE}; model={MODEL}. Lexical parity expected only when "
+        "production also ran temp=0 on the same model snapshot._"
     )
 )
 display_columns(
@@ -407,11 +422,16 @@ display_columns(
 # %% [markdown] tags=["act"]
 # ## Reusing this notebook
 #
-# - Change `TURN_INDEX` and re-run cells from `load` downward to inspect a different turn in the same session.
-# - Toggle `TEMPERATURE` between `0.0` and the production value to feel the stochastic floor.
-# - Edit `MODEL` to test snapshot drift — lexical similarity will drop sharply across model versions even at `temp=0`.
-# - The message dump is the ground-truth artefact — copy any block out for a one-shot LLM call with a candidate prompt swap.
-# - If pre-flight warns, expect low similarity. Either pick a content-grounded turn or accept that you're inspecting context, not testing prose.
+# - Change `TURN_INDEX` and re-run cells from `load` downward to inspect a different
+#   turn in the same session.
+# - Toggle `TEMPERATURE` between `0.0` and the production value to feel the stochastic
+#   floor.
+# - Edit `MODEL` to test snapshot drift — lexical similarity will drop sharply across
+#   model versions even at `temp=0`.
+# - The message dump is the ground-truth artefact — copy any block out for a one-shot
+#   LLM call with a candidate prompt swap.
+# - If pre-flight warns, expect low similarity. Either pick a content-grounded turn or
+#   accept that you're inspecting context, not testing prose.
 #
 # ### Pick a meaningful turn
 #
@@ -427,7 +447,9 @@ display_columns(
 #         print(r["turn_index"], r["intent"], r["opening_angle"], (r["hook_anchor"] or "")[:50])
 # ```
 #
-# Each `policy_log.turn_index` aligns 1:1 with `SessionReplay.turns()` ordinals — pick the index whose policy looks suspicious **and** whose `topic_content_id` is set, then set `TURN_INDEX` to it.
+# Each `policy_log.turn_index` aligns 1:1 with `SessionReplay.turns()` ordinals — pick
+# the index whose policy looks suspicious **and** whose `topic_content_id` is set, then
+# set `TURN_INDEX` to it.
 #
 # ### Faithfulness floor (single-session, single-turn)
 #

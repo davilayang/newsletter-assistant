@@ -65,7 +65,8 @@ def column_html(
         f'<div style="flex:1; min-width:0; padding:0.5em; border:1px solid #ccc; '
         f'border-radius:4px; margin:0.25em; background:{accent};">'
         f'<h4 style="margin-top:0;">{_html.escape(label)}</h4>'
-        f'<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em; line-height:1.4;">'
+        '<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em; '
+        'line-height:1.4;">'
         f"{_html.escape(body)}</pre>"
         f"{tools_block}"
         f"</div>"
@@ -84,8 +85,8 @@ def _format_tool_calls(tool_calls: list) -> str:
         return ""
     if not tool_calls:
         return (
-            '<div style="margin-top:0.5em; padding-top:0.4em; border-top:1px dashed #bbb; '
-            'font-size:0.8em; color:#888;">(no tool calls)</div>'
+            '<div style="margin-top:0.5em; padding-top:0.4em; border-top:1px '
+            'dashed #bbb; font-size:0.8em; color:#888;">(no tool calls)</div>'
         )
     lines = []
     for call in tool_calls:

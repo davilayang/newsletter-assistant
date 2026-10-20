@@ -26,13 +26,15 @@
 # production agent imports — so this notebook cannot silently drift from
 # prod.
 #
-# **Injection stack** (session prefix matches `services/agent/src/agent/memory/context.py:build_chat_context`;
-# per-turn cards are eval-only), assembled in `eval.session_replays.build_messages`:
+# **Injection stack** (session prefix matches
+# `services/agent/src/agent/memory/context.py:build_chat_context`; per-turn cards are
+# eval-only), assembled in `eval.session_replays.build_messages`:
 #
 # 1. system: main_agent prompt body
 # 2. assistant: recent prior-session summaries (up to 3)
 # 3. assistant: timestamp pinned at session start
-# 4. per turn: user → Topic Card (system) → Profile Card (system) → Response Policy (system) → assistant response (history turns only)
+# 4. per turn: user → Topic Card (system) → Profile Card (system) → Response Policy
+#    (system) → assistant response (history turns only)
 #
 # `run_ab(..., include_session_context=True)` (default) loads steps 2–3
 # via `replay.session_context()`. Pass `include_session_context=False`
@@ -40,10 +42,15 @@
 #
 # **Out of scope** (known fidelity gaps — eyeball at your own risk):
 #
-# - **Tool bindings.** The workbench LLM is a bare `ChatOpenAI(...)`; production binds the full agent tool set via LiveKit. Prompt changes whose primary effect is on *which tool the model picks* cannot be tested here.
-# - **Tool calls during replay.** `role='tool_call'` rows in `sessions.db.turns` are skipped — the workbench tests prompt prose, not tool selection.
+# - **Tool bindings.** The workbench LLM is a bare `ChatOpenAI(...)`; production binds
+#   the full agent tool set via LiveKit. Prompt changes whose primary effect is on
+#   *which tool the model picks* cannot be tested here.
+# - **Tool calls during replay.** `role='tool_call'` rows in `sessions.db.turns` are
+#   skipped — the workbench tests prompt prose, not tool selection.
 # - **Session intent.** Aspirational per ADR-014 — no code path injects it yet.
-# - **Injection ordering non-determinism.** Production fires Profile concurrently with Topic; the substrate picks a canonical ordering (Topic → Profile → Policy) for within-session reproducibility.
+# - **Injection ordering non-determinism.** Production fires Profile concurrently with
+#   Topic; the substrate picks a canonical ordering (Topic → Profile → Policy) for
+#   within-session reproducibility.
 
 # %% tags=["config", "parameters"]
 # Configuration — edit and re-run all cells.
@@ -186,7 +193,8 @@ def show_one(tr) -> None:
     topic_msg = compose_topic_card_message(src.topic_card) or "(empty)"
     policy_msg = compose_policy_message(src.policy)
     header = (
-        f"### `{tr.turn_id}` (ordinal {tr.ordinal}) — intent: **{tr.intent or '-'}**\n\n"
+        f"### `{tr.turn_id}` (ordinal {tr.ordinal}) — intent: "
+        f"**{tr.intent or '-'}**\n\n"
         f"> {tr.user_text}\n\n"
         f"<details><summary>injected stack</summary>\n\n"
         f"- topic_content_id: `{src.topic_content_id or '(none)'}`\n"
@@ -217,7 +225,8 @@ for tr in result.turns:
 # ## Reusing this notebook for future prompt changes
 #
 # 1. Drop the new variant at `packages/core/src/core/prompts/main_agent/<label>.md`.
-# 2. In the config cell, set `PROMPT_B = "<new label>"` (keep `PROMPT_A` on the current production label).
+# 2. In the config cell, set `PROMPT_B = "<new label>"` (keep `PROMPT_A` on the current
+#    production label).
 # 3. Pick a representative session via the snippet below, set `SESSION_ID`,
 #    re-run all cells.
 # 4. Eyeball A vs B vs recorded.

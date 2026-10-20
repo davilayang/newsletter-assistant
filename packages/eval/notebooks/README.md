@@ -1,6 +1,8 @@
 # `packages/eval/notebooks/`
 
-Exploratory and operational jupyter workbenches. Not production code — no scheduled runs, no CI imports, excluded from deployed images (the `notebooks` extra is opt-in; Dockerfiles use `--no-dev` without `--extra notebooks`).
+Exploratory and operational jupyter workbenches. Not production code — no scheduled
+runs, no CI imports, excluded from deployed images (the `notebooks` extra is opt-in;
+Dockerfiles use `--no-dev` without `--extra notebooks`).
 
 ## Launch
 
@@ -8,9 +10,13 @@ Exploratory and operational jupyter workbenches. Not production code — no sche
 uv run poe jupyter
 ```
 
-Starts JupyterLab on `http://localhost:8888` with the `notebooks` extra installed (jupyterlab, jupyterlab-vim, jupyter-collaboration, jupyter-mcp-tools, ipykernel, jupytext, papermill, pandas, matplotlib) and `JUPYTER_SERVER_TOKEN` from `.env` as the auth token. `Ctrl+C` twice to stop.
+Starts JupyterLab on `http://localhost:8888` with the `notebooks` extra installed
+(jupyterlab, jupyterlab-vim, jupyter-collaboration, jupyter-mcp-tools, ipykernel,
+jupytext, papermill, pandas, matplotlib) and `JUPYTER_SERVER_TOKEN` from `.env` as the
+auth token. `Ctrl+C` twice to stop.
 
-The `.env` token (`JUPYTER_SERVER_TOKEN=local-jupyter-dev-token` per `.env.example`) is a **localhost-only dev string**, not a secret. Don't expose port 8888 publicly.
+The `.env` token (`JUPYTER_SERVER_TOKEN=local-jupyter-dev-token` per `.env.example`) is
+a **localhost-only dev string**, not a secret. Don't expose port 8888 publicly.
 
 ### Poe shortcuts (jupytext + papermill)
 
@@ -25,11 +31,15 @@ The `.env` token (`JUPYTER_SERVER_TOKEN=local-jupyter-dev-token` per `.env.examp
 uv run --extra notebooks python -m ipykernel install --user --name newsletter-eval
 ```
 
-Otherwise papermill fails with `NoSuchKernel`. Same kernel is used by JupyterLab when you launch via `poe jupyter` — registering it once covers both surfaces.
+Otherwise papermill fails with `NoSuchKernel`. Same kernel is used by JupyterLab when
+you launch via `poe jupyter` — registering it once covers both surfaces.
 
 ## Jupyter MCP server (Claude Code integration, optional)
 
-A local `.mcp.json` at the repo root can register a `jupyter` MCP server that lets Claude Code introspect a running notebook session — read cells, execute code, edit, etc. `.mcp.json` is **gitignored** (per-developer config, not team-shared); copy the template below into `.mcp.json` at the repo root to enable.
+A local `.mcp.json` at the repo root can register a `jupyter` MCP server that lets
+Claude Code introspect a running notebook session — read cells, execute code, edit, etc.
+`.mcp.json` is **gitignored** (per-developer config, not team-shared); copy the template
+below into `.mcp.json` at the repo root to enable.
 
 ```json
 {
@@ -50,11 +60,14 @@ A local `.mcp.json` at the repo root can register a `jupyter` MCP server that le
 To use:
 
 1. Drop the JSON above into `.mcp.json` at the repo root.
-2. Run `uv run poe jupyter` in a terminal — starts JupyterLab on 8888 with the matching token.
-3. Open Claude Code in the repo. First time, it prompts to approve the project's `.mcp.json` (`jupyter` server entry).
+2. Run `uv run poe jupyter` in a terminal — starts JupyterLab on 8888 with the matching
+   token.
+3. Open Claude Code in the repo. First time, it prompts to approve the project's
+   `.mcp.json` (`jupyter` server entry).
 4. Approve. Claude Code can now invoke MCP tools against the running server.
 
-The MCP server itself is launched via `uvx jupyter-mcp-server@latest` — no extra install needed.
+The MCP server itself is launched via `uvx jupyter-mcp-server@latest` — no extra install
+needed.
 
 ## Inventory
 
@@ -64,12 +77,16 @@ The MCP server itself is launched via `uvx jupyter-mcp-server@latest` — no ext
 <mode>_<knob>__<scope>.ipynb
 ```
 
-- **mode** — `ab` (variant compare) · `dump` (ground-truth inspection) · `sweep` (multi-N rollup) · `extract` (extraction-side experiment)
-- **knob** — what varies: `prompt` · `policy` · `topic` · `model`; omit when `mode` covers it (e.g. `dump`)
+- **mode** — `ab` (variant compare) · `dump` (ground-truth inspection) · `sweep`
+  (multi-N rollup) · `extract` (extraction-side experiment)
+- **knob** — what varies: `prompt` · `policy` · `topic` · `model`; omit when `mode`
+  covers it (e.g. `dump`)
 - **scope** — replay span: `turn` · `session` · `multi`
 - double `__` separates `knob` from `scope`
 
-Reserved future slots: `ab_prompt__multi.ipynb` (cross-session prompt sweep), `extract_topic__content.ipynb` (re-extract & diff Topic Card), `dump__session.ipynb` (full-session prompt dump), `ab_model__turn.ipynb` (model snapshot drift).
+Reserved future slots: `ab_prompt__multi.ipynb` (cross-session prompt sweep),
+`extract_topic__content.ipynb` (re-extract & diff Topic Card), `dump__session.ipynb`
+(full-session prompt dump), `ab_model__turn.ipynb` (model snapshot drift).
 
 ### Inventory
 
@@ -90,16 +107,40 @@ Reserved future slots: `ab_prompt__multi.ipynb` (cross-session prompt sweep), `e
 
 New notebooks start from `_template.ipynb` (9 tagged cells, fixed order). Hard rules:
 
-1. **Cell order is fixed.** `header → config → imports → load → adapter → fire → render → score → act`. Each cell carries a single tag matching its slot; the `config` cell additionally carries the `parameters` tag (papermill convention — required for batch parameterised runs, do not rename).
-2. **One `RESULTS` dict.** Declared in `config`, mutated by `fire` / `score`, read by `render`. No second mutable state pool.
-3. **No hand-rolled `build_messages`.** Always route through `core.prompts.assembly` or `eval.session_replays.runner._per_turn_injection`. Hand-rolled message assembly is how composer drift creeps in silently.
-4. **Cache key convention.** `f"nb::{NOTEBOOK_STEM}::{variant}::{content_id}"` on every LLM call. The provider TTL is 5 min — keys must be stable across the iteration loop or the loop pays input tokens every cell re-run.
-5. **Outputs cleared before commit.** `Edit → Clear All Outputs`, save, then commit. The jupytext `.py` pair carries the source of truth for PR review; large output JSON in `.ipynb` bloats the diff. *(TODO — automation: a `poe nb-strip` task is on hold pending a decision on where output artefacts live long-term. Two candidates: (a) an external runs DB keyed by `(notebook_stem, timestamp, params_hash)` so anyone can query past runs; (b) a per-run markdown digest written to a gitignored local scratch directory, locally searchable. Until that lands, manual clear-outputs + paste numbers into the PR description is the convention — see PR #336 validation gate for the pattern.)*
-6. **Shared helpers — promote when ≥3 notebooks duplicate.** Earlier than that, copy the snippet; pretending two near-copies should already be a helper produces premature abstractions.
+1. **Cell order is fixed.**
+   `header → config → imports → load → adapter → fire → render → score → act`. Each cell
+   carries a single tag matching its slot; the `config` cell additionally carries the
+   `parameters` tag (papermill convention — required for batch parameterised runs, do
+   not rename).
+2. **One `RESULTS` dict.** Declared in `config`, mutated by `fire` / `score`, read by
+   `render`. No second mutable state pool.
+3. **No hand-rolled `build_messages`.** Always route through `core.prompts.assembly` or
+   `eval.session_replays.runner._per_turn_injection`. Hand-rolled message assembly is
+   how composer drift creeps in silently.
+4. **Cache key convention.** `f"nb::{NOTEBOOK_STEM}::{variant}::{content_id}"` on every
+   LLM call. The provider TTL is 5 min — keys must be stable across the iteration loop
+   or the loop pays input tokens every cell re-run.
+5. **Outputs cleared before commit.** `Edit → Clear All Outputs`, save, then commit. The
+   jupytext `.py` pair carries the source of truth for PR review; large output JSON in
+   `.ipynb` bloats the diff. *(TODO — automation: a `poe nb-strip` task is on hold
+   pending a decision on where output artefacts live long-term. Two candidates: (a) an
+   external runs DB keyed by `(notebook_stem, timestamp, params_hash)` so anyone can
+   query past runs; (b) a per-run markdown digest written to a gitignored local scratch
+   directory, locally searchable. Until that lands, manual clear-outputs + paste numbers
+   into the PR description is the convention — see PR #336 validation gate for the
+   pattern.)*
+6. **Shared helpers — promote when ≥3 notebooks duplicate.** Earlier than that, copy the
+   snippet; pretending two near-copies should already be a helper produces premature
+   abstractions.
 
 ### Reviewable diffs via jupytext
 
-Every committed `.ipynb` should pair with a sibling `.py` in `py:percent` format. **Both sides are editable** — JupyterLab is the working surface; the `.py` is editable from any editor (vim, VS Code, etc.) for diff-heavy work like find-replace across all notebooks. JupyterLab's jupytext extension keeps both in sync on save automatically. After editing the `.py` externally, run `uv run poe nb-sync <file>` to push the change back into the `.ipynb`. PRs review the `.py`.
+Every committed `.ipynb` should pair with a sibling `.py` in `py:percent` format. **Both
+sides are editable** — JupyterLab is the working surface; the `.py` is editable from any
+editor (vim, VS Code, etc.) for diff-heavy work like find-replace across all notebooks.
+JupyterLab's jupytext extension keeps both in sync on save automatically. After editing
+the `.py` externally, run `uv run poe nb-sync <file>` to push the change back into the
+`.ipynb`. PRs review the `.py`.
 
 One-time setup per notebook:
 
@@ -107,11 +148,14 @@ One-time setup per notebook:
 uv run --extra notebooks jupytext --set-formats ipynb,py:percent packages/eval/notebooks/<file>.ipynb
 ```
 
-To remove pairing (rare — usually only when retiring a notebook): `uv run --extra notebooks jupytext --set-formats ipynb <file>.ipynb` then delete the orphan `.py`.
+To remove pairing (rare — usually only when retiring a notebook):
+`uv run --extra notebooks jupytext --set-formats ipynb <file>.ipynb` then delete the
+orphan `.py`.
 
 ### Parameterised batch runs via papermill
 
-The `config` cell's `parameters` tag is what papermill injects overrides into. Run any session-scoped workbench across N sessions without rewriting it as a Python script:
+The `config` cell's `parameters` tag is what papermill injects overrides into. Run any
+session-scoped workbench across N sessions without rewriting it as a Python script:
 
 ```bash
 uv run poe nb-run packages/eval/notebooks/ab_prompt__session.ipynb \
@@ -119,28 +163,56 @@ uv run poe nb-run packages/eval/notebooks/ab_prompt__session.ipynb \
     -p SESSION_ID newsletter-3d6074d653fb -p PROMPT_A v7 -p PROMPT_B v8
 ```
 
-**Parameter coercion gotcha** — `-p` infers types, so a session ID like `2026053114213` lands as an `int` and a content_id with leading zeros loses them. Use `-r` (raw) to force strings: `-r SESSION_ID 2026053114213`. Use `-y` for dict / list params with inline YAML.
+**Parameter coercion gotcha** — `-p` infers types, so a session ID like `2026053114213`
+lands as an `int` and a content_id with leading zeros loses them. Use `-r` (raw) to
+force strings: `-r SESSION_ID 2026053114213`. Use `-y` for dict / list params with
+inline YAML.
 
-**Inspecting the output** — papermill writes a real `.ipynb` with each cell's execution result inline. Open it in JupyterLab to scrub, or `uv run --extra notebooks jupyter nbconvert --to script /tmp/out_session_xyz.ipynb` to dump as `.py`. Papermill exits non-zero on the first failing cell (fails-loud); for CI add `--no-progress-bar` to keep logs clean.
+**Inspecting the output** — papermill writes a real `.ipynb` with each cell's execution
+result inline. Open it in JupyterLab to scrub, or
+`uv run --extra notebooks jupyter nbconvert --to script /tmp/out_session_xyz.ipynb` to
+dump as `.py`. Papermill exits non-zero on the first failing cell (fails-loud); for CI
+add `--no-progress-bar` to keep logs clean.
 
 ### Caveats
 
-1. **Enforce `py:percent`.** Other jupytext formats (`light`, `markdown`) do not carry cell tags reliably — pinning the format via `--set-formats ipynb,py:percent` keeps the `config` / `parameters` / `render` tags intact across round-trip.
-2. **Register the kernel before first papermill run** — see `## Launch → Poe shortcuts` for the one-line setup. `poe nb-run` does *not* self-heal; if you skip the install step, the first invocation fails with `NoSuchKernel`.
-3. **Post-papermill sync:** `uv run jupytext --sync <file>.ipynb` so the `.py` pair carries the updated outputs; pass `--strip-output` if you want to keep diffs clean instead.
-4. **CRDT edge case:** `jupyter-collaboration`'s async file manager may need *Reload from Disk* if the debounce missed a save — known upstream edge case, manual recovery.
+1. **Enforce `py:percent`.** Other jupytext formats (`light`, `markdown`) do not carry
+   cell tags reliably — pinning the format via `--set-formats ipynb,py:percent` keeps
+   the `config` / `parameters` / `render` tags intact across round-trip.
+2. **Register the kernel before first papermill run** — see `## Launch → Poe shortcuts`
+   for the one-line setup. `poe nb-run` does *not* self-heal; if you skip the install
+   step, the first invocation fails with `NoSuchKernel`.
+3. **Post-papermill sync:** `uv run jupytext --sync <file>.ipynb` so the `.py` pair
+   carries the updated outputs; pass `--strip-output` if you want to keep diffs clean
+   instead.
+4. **CRDT edge case:** `jupyter-collaboration`'s async file manager may need *Reload
+   from Disk* if the debounce missed a save — known upstream edge case, manual recovery.
 
 ## Conventions
 
-- **No long-running cells in committed state.** Run, capture insight, `Edit → Clear All Outputs` before committing if outputs include large data or API responses.
-- **Don't combine MCP cell ops with external `nbconvert --inplace` in the same session.** `jupyter-collaboration` keeps a CRDT representation that can diverge from the on-disk file when you `mcp__jupyter__insert_cell` / `delete_cell` and then run `jupyter nbconvert --clear-output --inplace` from a shell — cells silently disappear. Either stop the jupyter server first (`Ctrl+C` twice), or rebuild the notebook via `nbformat` from a Python script and re-run.
-- **Workbenches test prompt *behaviour*, not infrastructure.** No automated scoring, no probe regression — that's `eval.merge_gates.turn_decisions`. Notebook outputs are eyeball-pass only, and for offline A/B they are the only surface there is.
-- **`.ipynb` files in this directory are whitelisted** by `.gitignore`'s `!packages/eval/notebooks/*.ipynb` rule. Notebooks elsewhere in the tree stay ignored.
-- **Findings worth keeping** belong in local gitignored scratch or — if they shift an architectural call — in the personal-knowledge-OS hub's `decisions.md`. The notebook itself is the reproducible source.
+- **No long-running cells in committed state.** Run, capture insight,
+  `Edit → Clear All Outputs` before committing if outputs include large data or API
+  responses.
+- **Don't combine MCP cell ops with external `nbconvert --inplace` in the same
+  session.** `jupyter-collaboration` keeps a CRDT representation that can diverge from
+  the on-disk file when you `mcp__jupyter__insert_cell` / `delete_cell` and then run
+  `jupyter nbconvert --clear-output --inplace` from a shell — cells silently disappear.
+  Either stop the jupyter server first (`Ctrl+C` twice), or rebuild the notebook via
+  `nbformat` from a Python script and re-run.
+- **Workbenches test prompt *behaviour*, not infrastructure.** No automated scoring, no
+  probe regression — that's `eval.merge_gates.turn_decisions`. Notebook outputs are
+  eyeball-pass only, and for offline A/B they are the only surface there is.
+- **`.ipynb` files in this directory are whitelisted** by `.gitignore`'s
+  `!packages/eval/notebooks/*.ipynb` rule. Notebooks elsewhere in the tree stay ignored.
+- **Findings worth keeping** belong in local gitignored scratch or — if they shift an
+  architectural call — in the personal-knowledge-OS hub's `decisions.md`. The notebook
+  itself is the reproducible source.
 
 ## When to add a notebook
 
-Notebooks are for **offline, interactive, eyeball-pass workflows** — prompt comparison, dataset exploration, ad-hoc analytics. They are not:
+Notebooks are for **offline, interactive, eyeball-pass workflows** — prompt comparison,
+dataset exploration, ad-hoc analytics. They are not:
 
-- A regression gate (use `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/` + `pytest`).
+- A regression gate (use `packages/eval/src/eval/merge_gates/turn_decisions/fixtures/` +
+  `pytest`).
 - A production code path (notebooks are excluded from deployed images).

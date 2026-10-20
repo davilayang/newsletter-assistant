@@ -36,10 +36,16 @@ def check_ttft_p90_under_ms(
         return AssertionResult(
             passed=False,
             name="ttft_p90_under_ms",
-            detail=f"p90 ttft {p90:.0f}ms exceeds threshold {threshold_ms:.0f}ms (n={len(samples)})",
+            detail=(
+                f"p90 ttft {p90:.0f}ms exceeds threshold {threshold_ms:.0f}ms "
+                f"(n={len(samples)})"
+            ),
         )
     return AssertionResult(
         passed=True,
         name="ttft_p90_under_ms",
-        detail=f"p90 ttft {p90:.0f}ms within threshold {threshold_ms:.0f}ms (n={len(samples)})",
+        detail=(
+            f"p90 ttft {p90:.0f}ms within threshold {threshold_ms:.0f}ms "
+            f"(n={len(samples)})"
+        ),
     )

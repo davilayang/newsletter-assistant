@@ -1,8 +1,16 @@
 # newsletter-eval
 
-Evaluation harness for the voice-AI knowledge assistant. **This README is the cross-category index** — each category has its own README with the full reference for that surface.
+Evaluation harness for the voice-AI knowledge assistant. **This README is the
+cross-category index** — each category has its own README with the full reference for
+that surface.
 
-> **Recording results for the long term.** Headline results from any category (a κ, a recall/precision, the number that picked an arm or cleared a gate) go to the Notion **"Knowledge OS — Eval Runs"** DB (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes`. `results/*.json` here is gitignored scratch, not the record of record. Surface the rows and confirm before writing (same rule as the Decisions DB).
+> **Recording results for the long term.** Headline results from any category (a κ, a
+> recall/precision, the number that picked an arm or cleared a gate) go to the Notion
+> **"Knowledge OS — Eval Runs"** DB (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`)
+> for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with
+> `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes`. `results/*.json`
+> here is gitignored scratch, not the record of record. Surface the rows and confirm
+> before writing (same rule as the Decisions DB).
 
 ## Categories
 
@@ -74,7 +82,14 @@ uv run pytest tests/eval/ -v
 uv run poe jupyter                                                       # see packages/eval/notebooks/README.md
 ```
 
-Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `run_effects` (LLM mode), `answer_faithfulness`, and `verifier` workflows (see `.env.eval.example`) — both vars gate whether these suites run at all, and neither picks a model. Missing either one fails the run when a gate's own `poe` task asked for it, and skips only when a broader run collected it incidentally. The model that answers a probe or fixture turn comes from `config/models.yaml` via `agent.model_factory`; the judge that grades it comes from that same file's `judges:` block, resolved by `packages/core/src/core/judges.py`, which refuses a judge that is also the subject.
+Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`,
+`run_effects` (LLM mode), `answer_faithfulness`, and `verifier` workflows (see
+`.env.eval.example`) — both vars gate whether these suites run at all, and neither picks
+a model. Missing either one fails the run when a gate's own `poe` task asked for it, and
+skips only when a broader run collected it incidentally. The model that answers a probe
+or fixture turn comes from `config/models.yaml` via `agent.model_factory`; the judge
+that grades it comes from that same file's `judges:` block, resolved by
+`packages/core/src/core/judges.py`, which refuses a judge that is also the subject.
 
 ## Improvement flywheel
 
@@ -82,23 +97,31 @@ Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`, `r
 Identify failure → Diagnose → Fix → Test → Deploy → Monitor → Close the gap
 ```
 
-Every bug should produce a new probe, evaluator, or fixture entry that prevents the same failure class from recurring. `merge_gates/` catches pre-deploy regressions; `session_scores/` catches production drift; `session_replays/` localises forensic root cause; `grader_validation/` keeps the judges that score the others honest.
+Every bug should produce a new probe, evaluator, or fixture entry that prevents the same
+failure class from recurring. `merge_gates/` catches pre-deploy regressions;
+`session_scores/` catches production drift; `session_replays/` localises forensic root
+cause; `grader_validation/` keeps the judges that score the others honest.
 
-The structural split is load-bearing: `session_scores` is **fast, side-effect-free, and must not block session end** — its two LLM-judged scores (`answer_verification.py`, `spoken_faithfulness.py`) run off the sync path on background threads instead of inline; `merge_gates` and `grader_validation` **call real LLMs** on the request/CI path and are run by hand or in CI when iterating on a prompt.
+The structural split is load-bearing: `session_scores` is **fast, side-effect-free, and
+must not block session end** — its two LLM-judged scores (`answer_verification.py`,
+`spoken_faithfulness.py`) run off the sync path on background threads instead of inline;
+`merge_gates` and `grader_validation` **call real LLMs** on the request/CI path and are
+run by hand or in CI when iterating on a prompt.
 
 ## Iteration workflow — landing prompt / code changes with receipts
 
-The reusable recipe for using this substrate to land a prompt / code
-change with empirical receipts (name the failure → smallest probe →
-N-sample baseline → change → re-run → decide on deltas → land the
-receipt in the CHANGELOG), plus the `eval_matrix` / `PROBE_SAMPLES` /
-`MAIN_AGENT_PROMPT_LABELS` mechanics, when to add a new probe, and the
+The reusable recipe for using this substrate to land a prompt / code change with
+empirical receipts (name the failure → smallest probe → N-sample baseline → change →
+re-run → decide on deltas → land the receipt in the CHANGELOG), plus the `eval_matrix` /
+`PROBE_SAMPLES` / `MAIN_AGENT_PROMPT_LABELS` mechanics, when to add a new probe, and the
 probe-corpus coverage caveat, lives with its primary surface:
 [`src/eval/merge_gates/turn_decisions/README.md`](src/eval/merge_gates/turn_decisions/README.md).
 
 ## Import paths
 
-The public surface is `from eval import ...` — every `session_scores` check is re-exported at the package root. Submodule paths (`eval.session_scores.X`) are also valid and used by tests, but consumers should prefer the root import.
+The public surface is `from eval import ...` — every `session_scores` check is
+re-exported at the package root. Submodule paths (`eval.session_scores.X`) are also
+valid and used by tests, but consumers should prefer the root import.
 
 ```python
 # Post-session evaluators — public surface
@@ -121,11 +144,15 @@ from eval.grader_validation.statement_faithfulness import explode, label_io
 from eval.session_replays import SessionReplay, run_ab, recorded_tool_result
 ```
 
-Rule: **`session_scores` is a flat public API; everything else is a structured library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a new `grader_validation` / `merge_gates` / `session_replays` module stays under its own subpackage and consumers import what they need.
+Rule: **`session_scores` is a flat public API; everything else is a structured
+library.** A new `session_scores` check must be re-exported from `eval/__init__.py`; a
+new `grader_validation` / `merge_gates` / `session_replays` module stays under its own
+subpackage and consumers import what they need.
 
 ## Folder layout
 
-Each folder carries its own `README.md` — see it for the detail; the `←` note here is just a one-line handle.
+Each folder carries its own `README.md` — see it for the detail; the `←` note here is
+just a one-line handle.
 
 ```
 packages/eval/
@@ -178,23 +205,36 @@ packages/eval/
 - `tests/agent/test_turn_decisions.py` — pytest shim for `merge_gates.turn_decisions`
 - `tests/agent/test_run_effects.py` — pytest shim for `merge_gates.run_effects`
 - `tests/agent/test_verifier_eval.py` — pytest shim for `grader_validation.verifier`
-- `tests/agent/test_answer_faithfulness_eval.py` — pytest shim for `merge_gates.answer_faithfulness`
-- `tests/eval/` — module unit tests for `session_scores`, `merge_gates`, `grader_validation`, `session_replays`
+- `tests/agent/test_answer_faithfulness_eval.py` — pytest shim for
+  `merge_gates.answer_faithfulness`
+- `tests/eval/` — module unit tests for `session_scores`, `merge_gates`,
+  `grader_validation`, `session_replays`
 
 ## Content-value analytics
 
-Per-article engagement — what the user did after fetching an article (fetch→ask→save) — surfaces as a 7-day rolling average on the Datasette `content-engagement` dashboard. It is computed directly in the dashboard SQL (`config/datasette-metadata.yaml`, `content-engagement` widgets) over `sessions.db tool_calls`, not by a Langfuse scorer.
+Per-article engagement — what the user did after fetching an article (fetch→ask→save) —
+surfaces as a 7-day rolling average on the Datasette `content-engagement` dashboard. It
+is computed directly in the dashboard SQL (`config/datasette-metadata.yaml`,
+`content-engagement` widgets) over `sessions.db tool_calls`, not by a Langfuse scorer.
 
 ## Future categories
 
-When the next eval need arises and doesn't fit any of the existing categories, add a sibling — don't shoehorn it. Candidates already named:
+When the next eval need arises and doesn't fit any of the existing categories, add a
+sibling — don't shoehorn it. Candidates already named:
 
 - **`prod_ab/`** — live A/B over real sessions (when we can afford the risk surface)
-- **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for extraction output. Nothing covers this today: the adaptive-shape scorer that partially did was deleted with `ab_tests/extraction`, and extraction is now knowledge-pipeline's to grade.
-- **Per-turn scoring** (planned) — post selected `session_scores` scores (e.g. `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN` traces instead of session-level aggregates
+- **LLM-as-judge groundedness** (planned) — golden dataset + annotation queue for
+  extraction output. Nothing covers this today: the adaptive-shape scorer that partially
+  did was deleted with `ab_tests/extraction`, and extraction is now knowledge-pipeline's
+  to grade.
+- **Per-turn scoring** (planned) — post selected `session_scores` scores (e.g.
+  `content_retrieval_success`, `context_pressure`) to individual `session_turn_NNN`
+  traces instead of session-level aggregates
 
 ## Reference
 
-- Trajectory + design context: `~/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md`
+- Trajectory + design context:
+  `~/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md`
 - OS-wide framing: `~/GitHub/data-context-builder/documents/knowledge-os/framing.md`
-- DBML schemas (for any category that reads `sessions.db` / `corpus.db`): `docs/schema/*.dbml`
+- DBML schemas (for any category that reads `sessions.db` / `corpus.db`):
+  `docs/schema/*.dbml`

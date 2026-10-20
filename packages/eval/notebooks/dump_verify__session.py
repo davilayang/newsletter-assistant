@@ -231,12 +231,14 @@ for cid, r in RESULTS.items():
     badge = _BADGE[r["outcome"]]
     dur = f"{r['duration_ms'] / 1000:.1f}s" if r["duration_ms"] else "n/a"
     body = (
-        f'<div style="margin:0.3em 0;"><b>id {cid}</b> · '
-        f'<span style="background:{badge};color:#fff;padding:1px 7px;border-radius:3px;">'
+        f'<div style="margin:0.3em 0;"><b>id {cid}</b> · <span '
+        f'style="background:{badge};color:#fff;padding:1px 7px;border-radius:3px;">'
         f'{r["outcome"].upper()}</span> · {r["n_grounded"]}✓ / {r["n_ungrounded"]}✗ · '
         f"sub-agent {dur}</div>"
-        f'<div style="font-size:0.9em;margin:0.2em 0;"><b>Q:</b> {_html.escape(r["ask"][:200])}</div>'
-        f'<div style="font-size:0.9em;background:#f6f6f6;padding:4px 8px;border-radius:3px;'
+        '<div style="font-size:0.9em;margin:0.2em 0;"><b>Q:</b> '
+        f'{_html.escape(r["ask"][:200])}</div>'
+        '<div style="font-size:0.9em;background:#f6f6f6;padding:4px 8px;'
+        "border-radius:3px;"
         f'margin:0.2em 0;"><b>spoken:</b> {_html.escape(r["spoken"][:300])}</div>'
         f'{_trace_rows(r["traces"])}'
     )

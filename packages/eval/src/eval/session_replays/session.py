@@ -575,7 +575,8 @@ class SessionReplay:
 import json as _json
 import re as _re
 
-# Each tool's `session.say()` filler; `events` logs it before the call. Pinned by a test.
+# Each tool's `session.say()` filler; `events` logs it before the call. Pinned by a
+# test.
 _TOOL_FILLERS: dict[str, tuple[str, ...]] = {
     "fetch_subscription": ("Fetching from ",),
     "fetch_subscription_item": ("Fetching the content now.",),

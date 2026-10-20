@@ -475,7 +475,8 @@ for turn_id, row in _by_turn.items():
     header = (
         f"### `{turn_id}` (ordinal {tr.ordinal}) — intent: **{tr.intent or '-'}**\n\n"
         f"> {tr.user_text}\n\n"
-        f"<details><summary>injected stack (control — overrides change this per variant)</summary>\n\n"
+        "<details><summary>injected stack (control — overrides change this per "
+        "variant)</summary>\n\n"
         f"- topic_content_id: `{src.topic_content_id or '(none)'}`\n"
         f"- topic_card_message:\n```\n{topic_msg}\n```\n"
         f"- policy_message:\n```\n{policy_msg}\n```\n"
@@ -569,7 +570,8 @@ if RUN_GROUNDING_JUDGE:
         mark = "✅" if r["grounded"] else "❌ FABR"
         flagged_short = (r["flagged"] or r["notes"] or "")[:50]
         print(
-            f"{r['ordinal']:>4} {r['variant']:>22} {mark:>10} {r['confidence']:>5.2f}  {flagged_short}"
+            f"{r['ordinal']:>4} {r['variant']:>22} {mark:>10} {r['confidence']:>5.2f}  "
+            f"{flagged_short}"
         )
 
 # %% [raw] tags=["act"]

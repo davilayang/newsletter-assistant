@@ -7,7 +7,8 @@ Split = Literal["dev", "held_out", "adversarial", "layer1_gap"]
 
 
 class VerifierItem(BaseModel):
-    """One golden entry: run the real verifier + sub-agent against one (content, question)."""
+    """One golden entry: run the real verifier + sub-agent against one
+    (content, question)."""
 
     content_id: str
     question: str

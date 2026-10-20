@@ -28,7 +28,8 @@ _WORD = re.compile(r"[a-z0-9]+")
 # Function words carry no evidence, so they must not make a citation look supported.
 _STOP = frozenset(
     "the a an of to in for and or is are was were with on at by as it its that "
-    "this be been from they you we not but so if then than how what which who when".split()
+    "this be been from they you we not but so if then than how what which who "
+    "when".split()
 )
 # Two shared content words is the weakest overlap that still beats coincidence at
 # unit length (~1 sentence); one alone fires on any repeated topic noun.
@@ -40,7 +41,8 @@ def _content_words(text: str) -> set[str]:
 
 
 def citation_precision(out: ItemOutput, units: list[str]) -> float:
-    """Per statement, the share of its cited units that share vocabulary with the statement.
+    """Per statement, the share of its cited units that share vocabulary with the
+    statement.
 
     The recall axis (`index_correctness`) pools citations across statements, so a model
     that tags every statement with every unit scores a perfect 1.0 there. This axis is

@@ -2,19 +2,19 @@
 actually HEARD a faithful projection of the statements the sub-agent committed?
 
 The sibling `statements→source` check (`answer_verification`) asks whether those
-statements are grounded in the fetched article. This module checks the next link — the main agent rephrases the tool result
-before TTS, and that rephrasing can add ungrounded material (orphan) or
-overstate a covered statement (distorted). Posts one observe-only score,
-`spoken_faithful` = backed / assertion-bearing segments, pooled over every
-drill-down turn in the session; 1.0 = every spoken assertion cleanly backed.
+statements are grounded in the fetched article. This module checks the next link —
+the main agent rephrases the tool result before TTS, and that rephrasing can add
+ungrounded material (orphan) or overstate a covered statement (distorted). Posts one
+observe-only score, `spoken_faithful` = backed / assertion-bearing segments, pooled over
+every drill-down turn in the session; 1.0 = every spoken assertion cleanly backed.
 
 The shape, end to end: each `ask_about_content` statements row is bound to the tool
 call that returned it (consuming each call once), the turn it was spoken in is
 found in the event timeline, that turn is split into segments HERE — not by the
 judge, which would otherwise own its own denominator — and judged against every
 statement established about the same article so far in the session, plus the
-extraction narrative. Every eligible turn must come back judged or the session posts nothing:
-a judge outage is a measurement failure, not an agent failure. Each verdict is
+extraction narrative. Every eligible turn must come back judged or the session posts
+nothing: a judge outage is a measurement failure, not an agent failure. Each verdict is
 persisted so a dip names the sentence that caused it.
 
 There is no FK between a statements row (`core_llm_calls`) and the spoken turn
@@ -53,8 +53,8 @@ _CLEAN_LABELS = frozenset({"entailed", "entailed_by_narrative"})
 
 def aggregate_spoken(labels: list[str]) -> dict[str, float]:
     """Pool per-sentence labels across ALL drill-down turns in the session into
-    the single `spoken_faithful` rate (mirrors the statements→source check pooling every statement,
-    rather than macro-averaging per call). 1.0 = good.
+    the single `spoken_faithful` rate (mirrors the statements→source check pooling
+    every statement, rather than macro-averaging per call). 1.0 = good.
 
     `entailed / n` collapses coverage and faithfulness into one number: an
     orphan (asserts what neither the statements nor the extraction narrative cover)

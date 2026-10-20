@@ -37,15 +37,19 @@
 #
 # **Lossy elements vs production:**
 #
-# - Tool result = `corpus` snapshot today, not the literal sub-agent extracted markdown emitted at session time.
-# - Intent classifier sub-call (input + output) not persisted locally — Langfuse only. Output label is in `policy_log.intent`, used here.
-# - Sub-agent extraction LLM call (input prompt + raw input) not persisted locally — output reachable via `corpus`.
+# - Tool result = `corpus` snapshot today, not the literal sub-agent extracted markdown
+#   emitted at session time.
+# - Intent classifier sub-call (input + output) not persisted locally — Langfuse only.
+#   Output label is in `policy_log.intent`, used here.
+# - Sub-agent extraction LLM call (input prompt + raw input) not persisted locally —
+#   output reachable via `corpus`.
 # - Topic Card snapshot drift if `topic_attrs` re-extracted since session time.
 #
 # **Faithful elements:**
 #
 # - Row ordering preserved (turn-level interleave between user / assistant / tool_call).
-# - Per-turn Topic + Profile + Policy slots at a consistent point in the walk (eval-only).
+# - Per-turn Topic + Profile + Policy slots at a consistent point in the walk
+#   (eval-only).
 # - Session-rejoin block (`build_chat_context` summaries + timestamp).
 # - prompt_body at index 0 = OpenAI cache anchor.
 #
@@ -129,7 +133,8 @@ display(
     Markdown(
         f"**Session:** `{meta.session_id}` (started `{meta.started_at[:19]}`)  \n"
         f"**Prompt label (live):** `{prompt_label}`  \n"
-        f"**Target user turn (ord {TURN_INDEX}):** `{target_replay_turn.user_text[:120]}`  \n"
+        f"**Target user turn (ord {TURN_INDEX}):** "
+        f"`{target_replay_turn.user_text[:120]}`  \n"
         f"**Intent / Policy:** `{target_replay_turn.intent or '-'}` / "
         f"anchor=`{(target_replay_turn.policy.hook_anchor or '')[:60]}`"
     )
@@ -207,7 +212,8 @@ def _reconstruct_tool_result(content_id: str | None, corpus_path: str) -> str:
         )
     parts.insert(
         0,
-        "_Reconstructed from `corpus.db` snapshot — original tool return not persisted in `sessions.db.turns`._\n",
+        "_Reconstructed from `corpus.db` snapshot — original tool return not "
+        "persisted in `sessions.db.turns`._\n",
     )
     return "\n".join(parts)
 
@@ -247,7 +253,8 @@ for row in rows:
             )
         else:
             walk_warnings.append(
-                f"row {rid}: no ReplayTurn for ord {user_seen}, skipping per-turn injection"
+                f"row {rid}: no ReplayTurn for ord {user_seen}, skipping per-turn "
+                "injection"
             )
         if user_seen == TURN_INDEX:
             break  # Stop right before any post-target assistant row.
@@ -258,7 +265,8 @@ for row in rows:
         m = _TOOL_CALL_RE.match(content)
         if not m:
             walk_warnings.append(
-                f"row {rid}: tool_call content does not match 'name(args)' shape, treating as plain assistant message"
+                f"row {rid}: tool_call content does not match 'name(args)' shape, "
+                "treating as plain assistant message"
             )
             messages.append({"role": "assistant", "content": content})
             continue
@@ -279,7 +287,8 @@ for row in rows:
         messages.append(
             {
                 "role": "assistant",
-                "content": "",  # OpenAI requires a string here, empty when there's only a tool_call.
+                # OpenAI requires a string here, empty when there's only a tool_call.
+                "content": "",
                 "tool_calls": [
                     {
                         "id": call_id,
@@ -323,7 +332,8 @@ for row in rows:
         walk_warnings.append(f"row {rid}: unhandled role {role!r}, skipped")
 
 print(
-    f"Built {len(messages)} message(s). User turns walked: {user_seen if user_seen <= TURN_INDEX else TURN_INDEX + 1}."
+    f"Built {len(messages)} message(s). User turns walked: "
+    f"{user_seen if user_seen <= TURN_INDEX else TURN_INDEX + 1}."
 )
 if walk_warnings:
     print("Warnings:")
@@ -359,7 +369,10 @@ def _summarise(msg: dict) -> str:
 def _body(msg: dict) -> str:
     if msg["role"] == "assistant" and msg.get("tool_calls"):
         tc = msg["tool_calls"][0]
-        return f"<assistant tool_call>\nid: {tc['id']}\nname: {tc['function']['name']}\narguments: {tc['function']['arguments']}"
+        return (
+            f"<assistant tool_call>\nid: {tc['id']}\nname: {tc['function']['name']}\n"
+            f"arguments: {tc['function']['arguments']}"
+        )
     return msg.get("content", "") or ""
 
 
@@ -375,10 +388,12 @@ def _render(msgs):
             label = f"tool (tool_call_id={m.get('tool_call_id', '?')})"
         head = _summarise(m)
         out.append(
-            f'<details style="margin:0.25em 0; border:1px solid #ccc; border-radius:4px; background:{bg};">'
+            '<details style="margin:0.25em 0; border:1px solid #ccc; '
+            f'border-radius:4px; background:{bg};">'
             f'<summary style="padding:0.5em; cursor:pointer;"><b>[{i}] {label}</b> · '
             f"{len(body)} chars · {_html.escape(head)}…</summary>"
-            f'<pre style="white-space:pre-wrap; word-break:break-word; font-size:0.85em; padding:0.5em; margin:0;">'
+            '<pre style="white-space:pre-wrap; word-break:break-word; '
+            'font-size:0.85em; padding:0.5em; margin:0;">'
             f"{_html.escape(body)}</pre></details>"
         )
     return "".join(out)
@@ -424,7 +439,8 @@ if not prefix_match:
 print("\n--- Final user turn + per-turn block ---")
 print(f"  runner last 4: {[m['role'] for m in runner_messages[-4:]]}")
 print(
-    f"  notebook last n (skipping tool roundtrips): {[m['role'] for m in messages[-6:]]}"
+    "  notebook last n (skipping tool roundtrips): "
+    f"{[m['role'] for m in messages[-6:]]}"
 )
 
 # 3. The user_text + composed Topic/Profile/Policy contents must match.
@@ -438,13 +454,15 @@ notebook_user_idx = next(
 notebook_tail = messages[notebook_user_idx : notebook_user_idx + 4]
 tail_match = runner_tail == notebook_tail
 print(
-    f"\n  {'✅' if tail_match else '❌'} user+Topic+Profile+Policy byte-equal: {tail_match}"
+    f"\n  {'✅' if tail_match else '❌'} user+Topic+Profile+Policy byte-equal: "
+    f"{tail_match}"
 )
 if not tail_match:
     for i, (r, n) in enumerate(zip(runner_tail, notebook_tail)):
         same = r == n
         print(
-            f"  [{i}] {'✅' if same else '❌'} role={r.get('role')} content_head={(r.get('content') or '')[:80]!r}"
+            f"  [{i}] {'✅' if same else '❌'} role={r.get('role')} "
+            f"content_head={(r.get('content') or '')[:80]!r}"
         )
 
 
@@ -583,7 +601,8 @@ display(
     Markdown(
         f"**SequenceMatcher ratio:** {ratio:.1%}  \n"
         f"**Word Jaccard:** {jaccard:.1%}  \n"
-        f"_temperature={TEMPERATURE}; model={MODEL}. Reference = first assistant row after the target user turn._"
+        f"_temperature={TEMPERATURE}; model={MODEL}. Reference = first assistant row "
+        "after the target user turn._"
     )
 )
 display_columns(
@@ -595,13 +614,31 @@ display_columns(
 # %% [markdown] tags=["act"]
 # ## When this notebook is misleading
 #
-# - **Multi-emission turns.** Production at fetch turns emits TWO assistant rows (pre-tool preamble + post-tool summary). This notebook predicts only the NEXT row after the target user turn — for TURN_INDEX = 0 that's the short preamble. The juicy post-tool prose is two rows further. Either set TURN_INDEX to a content-grounded turn or extend the compare cell to walk multiple consecutive assistant rows.
-# - **Tool result reconstruction (legacy sessions only).** For sessions persisted before `_MIGRATE_TURNS_V2`, the `tool` content is rebuilt from `corpus.db` (cleaned markdown + Topic Card), NOT the literal sub-agent extracted markdown the main agent saw at session time. Differences:
-#   - The extraction prompt may have changed since the session. This is now a bigger gap than a label bump: extraction moved to knowledge-pipeline's service, which owns and versions its own prompts, and NA's historical extraction prompts were deleted.
-#   - Topic Card may have been re-extracted (`topic_attrs.valid_to IS NOT NULL` rows skipped).
-#   - The literal markdown structure (Core idea / What's new / Likely follow-up questions / etc) is not reproduced — only the cleaned content + Topic Card key/values.
-#   Post-migration sessions read the original tool return verbatim from the `events`+`tool_calls` reconstruction; no fallback warning fires.
-# - **Intent classifier sub-call invisible.** The classifier ran a separate LLM call to decide `policy_intent`. Only the LABEL is recorded (in `policy_log.intent`). The classifier's prompt + raw response live in Langfuse only. The notebook injects the resulting Policy directive but not the classification rationale.
-# - **`tool_call_id` legacy fallback.** Post-migration rows carry the original `FunctionCall.call_id`. Legacy rows (pre-`_MIGRATE_TURNS_V2`) didn't persist it; the walk synthesises `call_{row_id}` so OpenAI's tool-call/tool-result pairing still validates locally.
+# - **Multi-emission turns.** Production at fetch turns emits TWO assistant rows
+#   (pre-tool preamble + post-tool summary). This notebook predicts only the NEXT row
+#   after the target user turn — for TURN_INDEX = 0 that's the short preamble. The juicy
+#   post-tool prose is two rows further. Either set TURN_INDEX to a content-grounded
+#   turn or extend the compare cell to walk multiple consecutive assistant rows.
+# - **Tool result reconstruction (legacy sessions only).** For sessions persisted before
+#   `_MIGRATE_TURNS_V2`, the `tool` content is rebuilt from `corpus.db` (cleaned
+#   markdown + Topic Card), NOT the literal sub-agent extracted markdown the main agent
+#   saw at session time. Differences: - The extraction prompt may have changed since the
+#   session. This is now a bigger gap than a label bump: extraction moved to
+#   knowledge-pipeline's service, which owns and versions its own prompts, and NA's
+#   historical extraction prompts were deleted. - Topic Card may have been re-extracted
+#   (`topic_attrs.valid_to IS NOT NULL` rows skipped). - The literal markdown structure
+#   (Core idea / What's new / Likely follow-up questions / etc) is not reproduced — only
+#   the cleaned content + Topic Card key/values. Post-migration sessions read the
+#   original tool return verbatim from the `events`+`tool_calls` reconstruction; no
+#   fallback warning fires.
+# - **Intent classifier sub-call invisible.** The classifier ran a separate LLM call to
+#   decide `policy_intent`. Only the LABEL is recorded (in `policy_log.intent`). The
+#   classifier's prompt + raw response live in Langfuse only. The notebook injects the
+#   resulting Policy directive but not the classification rationale.
+# - **`tool_call_id` legacy fallback.** Post-migration rows carry the original
+#   `FunctionCall.call_id`. Legacy rows (pre-`_MIGRATE_TURNS_V2`) didn't persist it; the
+#   walk synthesises `call_{row_id}` so OpenAI's tool-call/tool-result pairing still
+#   validates locally.
 #
-# Pairs with task #15 (persist sub-call LLM events locally so reconstruction becomes lookup) and #14 (assembly orchestrator).
+# Pairs with task #15 (persist sub-call LLM events locally so reconstruction becomes
+# lookup) and #14 (assembly orchestrator).
