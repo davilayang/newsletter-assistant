@@ -6,7 +6,7 @@
 # All three share one narrative; each member's specific is a stem, so
 # "explained" needs no judge. Only the third's "named" uses one.
 #
-# All fail on the shipped prompt by design; `on_request` until a prompt passes them.
+# The first two fail on v11 and pass on v12; the third fails on both (#625).
 
 - name: multi_part_question__answers_the_first_part
   policy_ids:
@@ -90,7 +90,7 @@
   gate_state_reason: >-
     The user asks for several parts and hears all of them in one turn, too long
     to follow by ear; on 2026-10-19 they cut it off after 73 of 422 words and
-    asked again. Fails on v11, the shipped prompt.
+    asked again. Fails on v11; passes on v12.
   provenance:
     base: "L1 prod:newsletter-553a2e0878ae:3,10"
 
@@ -177,7 +177,7 @@
   gate_state_reason: >-
     After a short detour the user asks to go back to the list and gets problem
     1 again, the rest of the list at once, or a question instead of the next
-    problem. Fails on v11, the shipped prompt, half the time.
+    problem. Fails on v11 half the time; passes on v12.
   provenance:
     base: "L0 synthetic"
 

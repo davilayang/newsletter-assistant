@@ -7,34 +7,28 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.61.0] — 2026-10-20
+
 ### Added
 
-- **A probe for answers that use one example and never say the content holds others: `unclear_concept__explains_one_example_and_names_the_rest`.** The user, not following the opening of a talk on context engineering, asks why more context would make the agent worse and wants an example. The reply should explain one of the talk's examples and name another in a short phrase without its detail. Explaining is checked by each example's own detail words; naming has no fixed words, so each acceptable outcome asks the merge-gate judge one question about one named item. The production opening's closing sentence, which already named what was still ahead, is cut, because skipping a remainder already named is acceptable and would make a silent reply unreadable. Clash (conflicting notes) may be named but is not offered as the explained example; the example's own fix may come with it. On the v12 draft with the single naming rule (PR #622), 0 of 5 samples passed: each explained one example (poisoning or distraction) and named nothing else. `on_request`, synthetic.
-- **The two turn-pacing probes no longer ban the short names "tool sprawl" and "conflicting".** They are how a reply names problems 3 and 4 without explaining them, which naming the rest allows; the bans stay on the specifics (46, 19 tools, past actions, and the fixes' details). "superseded" is dropped too: a v12 draft reply applying problem 1 to the project used it for its own design ("verified, tentative, or superseded") and went red; pruning is still caught by "fresh context".
-
-- **`main_agent` v12 draft, a byte-identical copy of v11 to hold the next prompt's changes.** The served text matches v11 exactly; only the design-notes header differs. Landing the copy on its own means the v12 edits arrive in a later PR as a reviewable diff against v11. Production still runs v11. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
+- **A probe for answers that explain one example and never say the content holds others: `unclear_concept__explains_one_example_and_names_the_rest`.** A user lost in a talk on context engineering asks why more context would hurt and wants an example; the reply should explain one of the talk's examples and name another in a short phrase without its detail, each outcome checked by one merge-gate judge question. It fails on both v11 and v12 (tracked as #625), and runs only on request. (`packages/eval/src/eval/merge_gates/turn_decisions`, `on_request`, synthetic)
 
 ### Changed
 
-- **`main_agent` v12 draft: answers, re-asks and sets get one unit per turn, not only delivery.**
-  - Under v11, question answers ran a median 134 words in production against 105 for delivery turns.
-  - A request for problems "one by one" got all four at once.
-  - Three new rules close this:
+- **`main_agent` v12 is now the default prompt: answers, re-asks and sets get one unit per turn, as delivery already did.** Under v11, question answers ran a median 134 words in production against 105 for delivery turns, and a request for problems "one by one" got all four at once. On `multi_part_question__answers_the_first_part`, v11 passed 0 of 3, the draft before its edits 1 of 3, and v12 5 of 5; `back_to_the_list_after_detour__explains_the_next_member` passed 3 of 3. Set `MAIN_AGENT_PROMPT_LABEL=v11` to A/B. (`packages/core/src/core/prompts/main_agent/v12.md`)
+  - Three new rules:
     - `turn.answer_one_part`: one complete answer unit (idea, the steps that make it work, the detail needed), with other angles queued.
     - `turn.reask_one_angle`: after a missed or repeated question, or a request for an example, give one example or one new explanation.
     - `delivery.one_member_at_a_time`: a set asked for one by one, or with several things wanted about each member, gets one member per turn, taken as far as asked, until the rest is asked for together.
-  - Three v11 sentences stated a whole-conversation goal as if each turn owed it:
-    - The opening ("every interaction should leave them ready to apply") now names the conversation as the unit.
-    - `delivery.lead_from_beats` no longer calls naming a set a delivery shape.
-  - Results on `multi_part_question__answers_the_first_part`: v11 0 of 3, the v12 draft before these edits 1 of 3, after them 5 of 5. `back_to_the_list_after_detour__explains_the_next_member` passed 3 of 3.
-  - `delivery.complete_a_named_set` is deleted, since the sequencing rule now holds its exception. `delivery.name_remainder_once` still owns how the remainder is named.
-  - Production still runs v11. (`packages/core/src/core/prompts/main_agent/v12_draft.md`)
+  - `delivery.complete_a_named_set` is deleted, since the sequencing rule now holds its exception; `delivery.name_remainder_once` still owns how the remainder is named. The opening's "every interaction should leave them ready to apply" now names the conversation, not each turn, as the unit.
+  - The ledger now anchors 60 rules, 30 guarded. The full gate run found no probe red on v12 that was not also red on v11 or already tracked.
+  - Not fixed: an answer that uses one of several examples still never names the others (issue #625).
+- **The merge-gate judge no longer runs out of room before giving a verdict.** Its token budget rises from 8 to 1024, because the model sometimes spent all 8 on a thinking block and a judge-backed probe went red with `JudgeDidNotAnswer` whatever the agent said; `content_delivery__names_a_specific` had failed this way on v11 and v12 and now passes all 3 cases. (`_judge_anthropic` in `packages/eval/src/eval/_shared/judges.py`, closes #619)
+- **The two turn-pacing probes no longer ban "tool sprawl", "conflicting" and "superseded".** The first two are how a reply names problems without explaining them, which naming the rest allows; "superseded" went red when a reply used it in its own design advice. The bans stay on the specifics (46, 19 tools, past actions, the fixes' details), and pruning is still caught by "fresh context".
 
 ---
-
-### Fixed
-
-- **The merge-gate judge no longer runs out of room before giving a verdict.** `_judge_anthropic` in `packages/eval/src/eval/_shared/judges.py` called the judge model with `max_tokens=8`, and the model sometimes spent all 8 on a thinking block, so a judge-backed probe went red with `JudgeDidNotAnswer` whatever the agent said. The budget is now 1024. `content_delivery__names_a_specific` had failed this way on both v11 and v12_draft; after the change all 3 of its cases passed. Closes #619.
 
 ## [0.60.1] — 2026-10-19
 

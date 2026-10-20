@@ -107,26 +107,24 @@ class Settings(BaseSettings):
     storage_secret: str = ""  # signs NiceGUI browser session cookies
 
     main_agent_prompt_label: str = Field(
-        default="v11",
+        default="v12",
         description=(
             "Picks which file in `packages/core/src/core/prompts/main_agent/` "
             "the agent loads at boot. Path resolves at import time; change "
-            "requires process restart. Default moved v10 -> v11. v11 forks v10 with one "
-            "change: apply coaching (`start_apply_coaching`) opens only when the "
-            "user explicitly asks to be coached or questioned; the agent never "
-            "hands over on its own reading (when it is unclear whether the user "
-            "wants to be shown or coached it asks once, and may name coaching), "
-            "and the tool description owns which words select it. "
-            "Requests for a walkthrough or worked example are answered by the "
-            "main agent. v11 inherits v10's removal of `turn.end_on_full_stop`, "
-            "which is being OBSERVED, not assumed safe: under v9 with the ban, "
-            "14% of substantive assistant turns ended on a question; under "
-            "v6-v8 without it, 42-53%. If the rate climbs back toward 40% the "
-            "ban was load-bearing and should return as a rule the "
-            "name-the-remainder rule declares an exception to. v11 keeps v9's "
-            "delivery-unit contract, so it REQUIRES `reasoning_effort: high` in "
-            "config/models.yaml; at low effort these rules measure worse than "
-            "the baseline. Set v10 to A/B."
+            "requires process restart. Default moved v11 -> v12. v12 forks v11 "
+            "with one change: answers, re-asks and sets get one unit per turn, "
+            "as delivery already did, and the opening's outcome is a goal for "
+            "the conversation, not each turn. Not fixed: an answer using one of "
+            "several examples never names the others (issue #625). v12 inherits "
+            "v11's coaching-on-explicit-request routing and v10's removal of "
+            "`turn.end_on_full_stop`, which is being OBSERVED, not assumed "
+            "safe: under v9 with the ban, 14% of substantive assistant turns "
+            "ended on a question; under v6-v8 without it, 42-53%. If the rate "
+            "climbs back toward 40% the ban was load-bearing and should return "
+            "as a rule the name-the-remainder rule declares an exception to. "
+            "v12 keeps v9's delivery-unit contract, so it REQUIRES "
+            "`reasoning_effort: high` in config/models.yaml; at low effort these "
+            "rules measure worse than the baseline. Set v11 to A/B."
         ),
     )
     session_summary_prompt_label: str = Field(

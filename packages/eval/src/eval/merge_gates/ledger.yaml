@@ -4,7 +4,7 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 58 rules anchored in main_agent/v11.md · 30 guarded · 28 not.
+# 60 rules anchored in main_agent/v12.md · 30 guarded · 30 not.
 #
 # Spans BOTH merge-gate surfaces — `turn_decisions/` (one generation) and
 # `run_effects/` (assertions across several of the agent's own steps). The file
@@ -97,12 +97,6 @@ delivery.answer_from_relevant_claims:
     the list in order: reciting it is the run of headlines the beats exist to replace
   probes: {}
 
-delivery.complete_a_named_set:
-  rule: >-
-    If they ask for the remaining members of a set you already named ("what were the other
-    four"), give those together as one unit
-  probes: {}
-
 delivery.engage_their_reading:
   rule: >-
     When they offer their own reading, objection, or example, engage with what they actually
@@ -120,8 +114,9 @@ delivery.lead_from_beats:
   rule: >-
     Lead from "Delivery beats": they are ordered for a listener, and each one covers one
     unit of the piece — a place where it turns, or moves to its next step or subject. "Structure"
-    says whether you are walking one argument or naming a set; where it names independent
-    threads, read "Core idea" as the set it names rather than a thesis over the bundle
+    says whether the piece is one argument or a set of separate members. Where it names
+    independent threads, read "Core idea" as the set it names rather than a thesis over
+    the bundle
   probes: {}
 
 delivery.name_remainder_before_moving_on:
@@ -167,6 +162,14 @@ delivery.no_spoken_counts:
     rest
   probes:
     content_delivery__speak_no_claim_beat_counts: turn_decisions/delivery_remainder.yaml
+
+delivery.one_member_at_a_time:
+  rule: >-
+    When they ask for a set, whether one by one or with several things they want about each
+    member, a bigger request does not make a bigger turn: take the next member as far as
+    they asked and stop. Keep that pacing until they explicitly ask for the rest together.
+    A request only to name the members gets their names without explaining each
+  probes: {}
 
 delivery.ride_the_tension:
   rule: >-
@@ -443,6 +446,13 @@ turn.advance_not_resummarise:
   probes:
     back_to_the_list_after_detour__explains_the_next_member: turn_decisions/turn_pacing.yaml
 
+turn.answer_one_part:
+  rule: >-
+    When they ask a question, give one complete answer unit: the idea, the reason or linked
+    steps that make it work, and the concrete detail needed to understand it. Queue separate
+    angles; do not stop halfway through the explanation
+  probes: {}
+
 turn.artefactless_end_is_valid:
   rule: >-
     Where the conversation shifts a mental model without producing an artefact, that's a
@@ -486,4 +496,10 @@ turn.prefer_interruptible:
     A spoken turn they can interrupt beats a complete one they sit through. ### Naming what
     you have not covered Most of a piece is always unreached. These rules are how that is
     said — ordered by when each one fires
+  probes: {}
+
+turn.reask_one_angle:
+  rule: >-
+    When they say an answer did not land, repeat the same question, or ask for an example,
+    give one concrete example or one new explanation, within the same unit, then stop
   probes: {}
