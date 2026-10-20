@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Contributor docs now say code comments, docstrings and fixture descriptions state what holds now, not what happened.** History (how something was found, when it was red, when it was fixed) goes in the CHANGELOG and commit messages; a measurement backing a setting goes to the Eval Runs database. Two kinds of sentence stay in the file: a live trap in how something works, and a past number that stops a wrong edit. Prompt design-notes headers are exempt. The rule that evidence is cited inline now applies to CHANGELOG entries, commit messages and prompt design notes only. (`CLAUDE.md` § Documentation conventions, items 3 and 5; eval fixtures already follow `packages/eval/STYLEGUIDE.md` §10)
+
 ---
 
 ## [0.62.0] — 2026-10-20
