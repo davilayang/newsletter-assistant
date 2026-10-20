@@ -137,8 +137,8 @@ def _eval_run_tracing():
     Wired here for the same reason `register_llm_provider` above is: the eval
     package must not import `agent`, but the test layer may import both.
 
-    `EVAL_RUN_ID` is set by the `test-turn-decisions*` poe tasks and doubles as the Langfuse session id, so one task invocation is one
-    session. Without it — or without LANGFUSE_* keys — this is a silent no-op,
+    `EVAL_RUN_ID` is set by the `test-turn-decisions*` poe tasks and doubles as
+    the Langfuse session id, so one task invocation is one session. Without it — or without LANGFUSE_* keys — this is a silent no-op,
     which is what keeps `poe check` and a credential-less clone unaffected.
 
     Two process-global hazards this fixture owns. `set_tracer_provider` is
