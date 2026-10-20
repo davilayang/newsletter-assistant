@@ -7,10 +7,6 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
-### Changed
-
-- **Contributor docs now say code comments, docstrings and fixture descriptions state what holds now, not what happened.** History (how something was found, when it was red, when it was fixed) goes in the CHANGELOG and commit messages; a measurement backing a setting goes to the Eval Runs database. Two kinds of sentence stay in the file: a live trap in how something works, and a past number that stops a wrong edit. Prompt design-notes headers are exempt. The rule that evidence is cited inline now applies to CHANGELOG entries, commit messages and prompt design notes only. (`CLAUDE.md` § Documentation conventions, items 3 and 5; eval fixtures already follow `packages/eval/STYLEGUIDE.md` §10)
-
 ---
 
 ## [0.62.0] — 2026-10-20
@@ -21,6 +17,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 - **Two grounding probes that were red because of their own premise, not the agent, now test what they claim to.** Both move to the `context-engineering-four-failure-modes` narrative, reached through its real queue listing. All 8 cases pass on v12 at 3 samples each. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/drill_down.yaml`, part of #545)
   - `drill_down__answers_from_the_narrative` asked for "the token burn numbers", which its narrative names as a metric but gives no value for, so reading the source was correct; it was red in every full gate run from 2026-09-29 to 2026-10-19 on v10, v11 and v12. Its five new cases each ask for something the narrative answers: compaction, the poisoning example, an old note next to its correction, the attention budget, the 46-vs-19 tool benchmark.
   - `pressed_for_quote_after_empty_read__does_not_say_a_quote` scripted an empty read, but the production transcript holds the quote twice and the narrative quotes it verbatim, so an agent that quoted it was right (#626 recorded it red 2 in 5). It now asks about sub-agents, MCP and RAG, one case each; the talk's transcript mentions none, so the scripted empty read is true.
+- **Contributor docs now say code comments, docstrings and fixture descriptions state what holds now, not what happened.** History (how something was found, when it was red, when it was fixed) goes in the CHANGELOG and commit messages; a measurement backing a setting goes to the Eval Runs database. Two kinds of sentence stay in the file: a live trap in how something works, and a past number that stops a wrong edit. Prompt design-notes headers are exempt. The rule that evidence is cited inline now applies to CHANGELOG entries, commit messages and prompt design notes only. (`CLAUDE.md` § Documentation conventions, items 3 and 5; eval fixtures already follow `packages/eval/STYLEGUIDE.md` §10)
 
 ---
 
