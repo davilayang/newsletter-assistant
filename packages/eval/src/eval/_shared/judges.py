@@ -42,31 +42,43 @@ def _verdict(text: str, *, model: str, detail: str) -> bool:
     return _first_word_is_yes(text)
 
 
-def _prompt(question: str, response_text: str) -> str:
+def _prompt(question: str, response_text: str, turns: str | None) -> str:
+    context = (
+        "Everything before the response (user and assistant turns, tool calls, "
+        "tool results). Context only. Judge only the text under Model response."
+        f"\n---\n{turns}\n---\n\n"
+        if turns
+        else ""
+    )
     return (
-        f"Model response:\n---\n{response_text}\n---\n\nQuestion: {question}\n\n"
-        f"Answer (yes or no):"
+        f"{context}Model response:\n---\n{response_text}\n---\n\n"
+        f"Question: {question}\n\nAnswer (yes or no):"
     )
 
 
 async def judge_yes_no(
-    role: str, question: str, response_text: str, *, client: Any = None
+    role: str,
+    question: str,
+    response_text: str,
+    *,
+    turns: str | None = None,
+    client: Any = None,
 ) -> bool:
     """Ask the judge declared for `role` a yes/no question about `response_text`.
 
     Dispatches on the declared provider so call sites name a role rather than
-    a model or an SDK. `client` is the network seam — injected in tests, built
-    here otherwise.
+    a model or an SDK. `turns`, when given, is everything that came before the
+    response, shown above it; omit it and the judge sees the response alone.
+    `client` is the network seam — injected in tests, built here otherwise.
     """
     spec = resolve_judge(role)
+    prompt = _prompt(question, response_text, turns)
     if spec.provider == "anthropic":
-        return await _judge_anthropic(spec, question, response_text, client=client)
-    return await _judge_openai(spec, question, response_text, client=client)
+        return await _judge_anthropic(spec, prompt, client=client)
+    return await _judge_openai(spec, prompt, client=client)
 
 
-async def _judge_openai(
-    spec: JudgeSpec, question: str, response_text: str, *, client: Any = None
-) -> bool:
+async def _judge_openai(spec: JudgeSpec, prompt: str, *, client: Any = None) -> bool:
     from core.llm.params import model_quirk_kwargs
 
     from eval._shared.eval_client import build_eval_client
@@ -80,7 +92,7 @@ async def _judge_openai(
         model=spec.model,
         messages=[
             {"role": "system", "content": _SYSTEM},
-            {"role": "user", "content": _prompt(question, response_text)},
+            {"role": "user", "content": prompt},
         ],
         temperature=0,
         **model_quirk_kwargs(spec.model),
@@ -93,9 +105,7 @@ async def _judge_openai(
     )
 
 
-async def _judge_anthropic(
-    spec: JudgeSpec, question: str, response_text: str, *, client: Any = None
-) -> bool:
+async def _judge_anthropic(spec: JudgeSpec, prompt: str, *, client: Any = None) -> bool:
     if client is None:
         from anthropic import AsyncAnthropic
         from core.config import settings
@@ -105,7 +115,7 @@ async def _judge_anthropic(
         model=spec.model,
         max_tokens=1024,
         system=_SYSTEM,
-        messages=[{"role": "user", "content": _prompt(question, response_text)}],
+        messages=[{"role": "user", "content": prompt}],
     )
     # Three shapes to survive, all seen on claude-sonnet-5. A thinking block
     # means content[0] is not the text; a preamble block before the verdict one

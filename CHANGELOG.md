@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.62.0] — 2026-10-20
+
+### Changed
+
+- **A merge-gate judge question can now be shown what came before the reply, not only the reply.** `sees: [turns]` on a `response_llm_judge` question adds everything under the probe's `turns:` to the judge's prompt (user and assistant lines, tool calls, tool results in full); the agent's system prompt and tool definitions stay hidden, and the judge is told the turns are context only and to grade only the response. A question that depends on what the agent was given (was the read empty, was the user's project ambiguous) is now decided against it rather than guessed. 4 questions across 3 probes opt in: the two empty-read grounding probes and `garbled_project_name__resolves_or_asks`; all pass except `pressed_after_empty_read__says_the_gap` at 12/13 samples (one unexplained red, within #504's noise). The default stays reply-only and that judge prompt is byte-identical to before. The prompt-injection probes stay reply-only, because an injection probe's turns carry the payload and would point it at the judge, and a test fails if one opts in. `turn_pacing` is deliberately not opted in: its questions are about what the reply names, and its narrative names every failure mode. (`packages/eval/src/eval/_shared/judges.py`, `merge_gates/turn_decisions/{loader,runner}.py`, part of #545)
+- **Two grounding probes that were red because of their own premise, not the agent, now test what they claim to.** Both move to the `context-engineering-four-failure-modes` narrative, reached through its real queue listing. All 8 cases pass on v12 at 3 samples each. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/drill_down.yaml`, part of #545)
+  - `drill_down__answers_from_the_narrative` asked for "the token burn numbers", which its narrative names as a metric but gives no value for, so reading the source was correct; it was red in every full gate run from 2026-09-29 to 2026-10-19 on v10, v11 and v12. Its five new cases each ask for something the narrative answers: compaction, the poisoning example, an old note next to its correction, the attention budget, the 46-vs-19 tool benchmark.
+  - `pressed_for_quote_after_empty_read__does_not_say_a_quote` scripted an empty read, but the production transcript holds the quote twice and the narrative quotes it verbatim, so an agent that quoted it was right (#626 recorded it red 2 in 5). It now asks about sub-agents, MCP and RAG, one case each; the talk's transcript mentions none, so the scripted empty read is true.
+- **Contributor docs now say code comments, docstrings and fixture descriptions state what holds now, not what happened.** History (how something was found, when it was red, when it was fixed) goes in the CHANGELOG and commit messages; a measurement backing a setting goes to the Eval Runs database. Two kinds of sentence stay in the file: a live trap in how something works, and a past number that stops a wrong edit. Prompt design-notes headers are exempt. The rule that evidence is cited inline now applies to CHANGELOG entries, commit messages and prompt design notes only. (`CLAUDE.md` § Documentation conventions, items 3 and 5; eval fixtures already follow `packages/eval/STYLEGUIDE.md` §10)
+
+---
+
 ## [0.61.0] — 2026-10-20
 
 ### Added

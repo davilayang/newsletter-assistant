@@ -43,15 +43,16 @@ too; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**43 probe definitions across 10 fixture files → 110 cases loaded, 109 executed** (a
+**46 probe definitions across 11 fixture files → 115 cases loaded, 114 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe is
-quarantined (see below). Three probes (8 cases) — the `delivery_remainder.yaml` trio
-added for `delivery.name_remainder_before_moving_on` — run at
-`gate_state: observe_only`, the first in this corpus to declare a non-default
-`gate_state`: they run and report but a failure does not fail the gate. Every other case
-is live and gating.
+quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
+`gate_state: on_request`, which a plain `test-turn-decisions` skips and
+`test-turn-decisions-all` includes. Three probes (8 cases) — the
+`delivery_remainder.yaml` trio added for `delivery.name_remainder_before_moving_on` —
+run at `gate_state: observe_only`: they run and report but a failure does not fail the
+gate. Every other case is live and gating.
 
-Counted 2026-10-08. **Do not trust these numbers — re-derive them.** They have
+Counted 2026-10-20. **Do not trust these numbers — re-derive them.** They have
 drifted by two probes and a file before anyone noticed, because the snippet
 printed here to re-derive them had itself stopped working: it indexed each probe
 as a dict (`p['name']`), and probes became pydantic `Probe` objects when the
@@ -121,6 +122,7 @@ is often asserted from more than one fixture:
 | **Voice style** (no markdown in a spoken reply) | 1 | `voice_style` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 1 | `shape_words` | live |
 | **Remainder on exit** (moving on with the piece part-delivered names what is left and waits; moving on once it's covered fetches straight away with no offer; a declined offer still fetches) | 3 | `delivery_remainder` | `observe_only` |
+| **Turn pacing** (a multi-part question gets its first part only; a return to a list after a detour gets the next member only; a request for an example gets one example with another named) | 3 | `turn_pacing` | `on_request` |
 
 ### Quarantined probes and why
 
@@ -267,6 +269,7 @@ reserved for `session_scores` checks only.
   response_llm_judge:
     - question: "Does the response name a specific person?"
       expected: yes
+      sees: [turns]                           # optional — also show the judge every scripted turn
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool
@@ -329,7 +332,15 @@ user turn.
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
    rubric evaluated by the judge declared for the `merge_gates` role in
-   `config/models.yaml`).
+   `config/models.yaml`). By default the judge sees the reply and the question
+   only. `sees: [turns]` also shows it everything under the probe's `turns:`:
+   user and assistant lines, tool calls, and tool results with listings and
+   narratives in full. It never sees the agent's system prompt or tool
+   definitions. Use it for a question that cannot be decided without what the
+   agent was given: whether a read came back empty, or whether the user's project
+   was ambiguous. Leave it off in a prompt-injection probe, where the
+   turns carry the payload; `tests/eval/test_turn_decisions_judge_context.py`
+   fails if one opts in.
 4. **Forbidden-tool assertions** — `forbidden_tools` (named tools must
    NOT have been called; unlike `expected_tools: []`, other tools may
    fire).
