@@ -20,8 +20,7 @@ precision/recall numbers before it ships (user decision 2026-07-20).
 
 The verifier is **tool-internal** — it runs inside the `ask_about_content`
 tool body, between the sub-agent call and the returned string. The other
-surfaces can't reach it: `run_effects` mocks at the tool boundary (the
-real verifier never runs — a fixture there is a tautology); `turn_decisions` is
+surfaces can't reach it: `turn_decisions` is
 LLM-direct and never executes tool code; `session_replays` reads recorded
 tool returns. Only a real-LLM-on-real-content, scored-offline harness —
 exercising `build_citable_units → call_structured → verify_grounding →
@@ -118,7 +117,7 @@ verifier/
 
 Driver note: unlike the extraction suite (script-driven A/B workbench), this
 suite is **pytest-driven** (`poe test-verifier`, `verifier` marker) — the
-`turn_decisions` / `run_effects` convention, deliberately, even though it lives
+`turn_decisions` convention, deliberately, even though it lives
 under `grader_validation/` and (with nothing live left to gate) no longer
 needs to fail CI. Deterministic token-boundary / uncited-statement guarantees for
 the verifier logic live in `tests/agent/test_grounding.py`; this suite covers

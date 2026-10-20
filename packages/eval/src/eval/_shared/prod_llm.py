@@ -17,7 +17,6 @@ production never requests, so `run_turn` can print why the model chose what
 it did.
 """
 
-import time
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -36,12 +35,10 @@ class ProdToolCall:
 
 @dataclass
 class ProdTurnResult:
-    """One assistant turn: what it said, what it called, how long it took."""
+    """One assistant turn: what it said and what it called."""
 
     text: str | None
     tool_calls: list[ProdToolCall] = field(default_factory=list)
-    ttft_ms: float = 0.0
-    total_ms: float = 0.0
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached_tokens: int = 0
@@ -137,15 +134,11 @@ async def run_turn(
     parts: list[str] = []
     calls: list[ProdToolCall] = []
 
-    t0 = time.monotonic()
-    ttft: float | None = None
     prompt_tokens = completion_tokens = cached_tokens = 0
     response_id = ""
     stream = llm.chat(chat_ctx=ctx, tools=tools)
     try:
         async for chunk in stream:
-            if ttft is None:
-                ttft = (time.monotonic() - t0) * 1000.0
             response_id = chunk.id
             if usage := getattr(chunk, "usage", None):
                 prompt_tokens = usage.prompt_tokens
@@ -164,7 +157,6 @@ async def run_turn(
                 )
     finally:
         await stream.aclose()
-    total_ms = (time.monotonic() - t0) * 1000.0
 
     if response_id.startswith("resp_"):
         await _print_reasoning(llm, response_id)
@@ -187,8 +179,6 @@ async def run_turn(
     return ProdTurnResult(
         text=text or None,
         tool_calls=calls,
-        ttft_ms=ttft or 0.0,
-        total_ms=total_ms,
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         cached_tokens=cached_tokens,

@@ -137,9 +137,8 @@ def _eval_run_tracing():
     Wired here for the same reason `register_llm_provider` above is: the eval
     package must not import `agent`, but the test layer may import both.
 
-    `EVAL_RUN_ID` is set by the `test-turn-decisions*` / `test-run-effects` poe
-    tasks and doubles as the Langfuse session id, so one task invocation is one
-    session. Without it — or without LANGFUSE_* keys — this is a silent no-op,
+    `EVAL_RUN_ID` is set by the `test-turn-decisions*` poe tasks and doubles as
+    the Langfuse session id, so one task invocation is one session. Without it — or without LANGFUSE_* keys — this is a silent no-op,
     which is what keeps `poe check` and a credential-less clone unaffected.
 
     Two process-global hazards this fixture owns. `set_tracer_provider` is
@@ -174,7 +173,7 @@ def pytest_runtest_call(item):
     Best-effort, like everything else here. `probe_trace` swallows its own
     failures, and this wrapper re-raises the test's outcome untouched.
     """
-    if not (item.get_closest_marker("eval") or item.get_closest_marker("run_effects")):
+    if not item.get_closest_marker("eval"):
         return (yield)
     with run_context.probe_trace(item.name) as probe:
         try:
@@ -218,9 +217,7 @@ def _placeholder_openai_key(
     Set only when absent, so a real key (an eval run, a deliberate live
     check) still wins.
     """
-    if request.node.get_closest_marker("eval") or request.node.get_closest_marker(
-        "run_effects"
-    ):
+    if request.node.get_closest_marker("eval"):
         # The merge gates reach a real model. A placeholder key turns a missing
         # credential into a wall of 401s that reads as prompt failures, and
         # `is_rate_limited` doesn't classify 401 so nothing skips — let these

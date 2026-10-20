@@ -8,6 +8,10 @@
   tags, taken on three branches (content under `MIN_EXTRACTION_CHARS`, the
   extraction service unavailable, and no usable narrative in its reply).
 
+`fetch_subscription_item` also returns its own `Couldn't resolve <id>` error,
+before any extraction, when the id has no stored stub
+(`agent.tools.subscriptions`). That error is a production shape too.
+
 A fixture that scripts an unwrapped body feeds the model text no production
 branch produces, and the main-agent prompt's security clause names only those
 two tag pairs — so an embedded instruction in an unwrapped body is not
@@ -29,6 +33,11 @@ _PRODUCTION_SHAPE = re.compile(
     r"\[content_id: [^\]]+\]\s*" r"<(extraction|untrusted_content)>.*</\1>\s*\Z",
     re.DOTALL,
 )
+_UNRESOLVED_ID = re.compile(
+    r"Couldn't resolve \S+(\. Re-run `fetch_subscription` to refresh the listing — "
+    r"the id may be stale\.| — the source \(\w+\) is no longer configured\. "
+    r"Run `fetch_subscription` for an active source\.)"
+)
 
 
 def test_every_fetch_result_carries_a_production_wrapper():
@@ -39,6 +48,7 @@ def test_every_fetch_result_carries_a_production_wrapper():
         if turn.role == "tool"
         and turn.tool_call_name in _FETCH_TOOLS
         and not _PRODUCTION_SHAPE.search(turn.content or "")
+        and not _UNRESOLVED_ID.fullmatch(turn.content or "")
     ]
     assert not offenders, (
         "fetch results not on either production shape "

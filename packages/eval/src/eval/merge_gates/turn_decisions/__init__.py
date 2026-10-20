@@ -2,10 +2,10 @@
 schemas + system prompt via a direct OpenAI SDK call (no LiveKit boot, no
 tool execution, no DB writes).
 
-Tests tool SELECTION + response text + LLM-judge yes/no rubrics. For
-assertions that require the real agent to boot — tool execution, DB
-writes, latency, turn shape, session lifecycle — use ``eval.merge_gates.run_effects``
-instead.
+Tests tool SELECTION + response text + LLM-judge yes/no rubrics. A step
+that follows a tool result is scripted as that result in the history, so a
+chain is checked one decision at a time. DB writes belong in unit tests on the
+tool path.
 
 Public surface:
 

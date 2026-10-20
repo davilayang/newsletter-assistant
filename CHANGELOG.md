@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.63.0] — 2026-10-20
+
+### Added
+
+- **Three probes guard the knowledge-queue chain one decision at a time (fixes #603).** Each scripts production's shape in 7 to 10 turns, with three real production request lines as cases (L2 provenance): a listing back fetches the item, a `Couldn't resolve` error re-lists, and the re-list fetches the listed id. On v12 all 27 samples pass (3 per case), and the ledger guard on `action.lookup_without_asking` is back (30 of 60 rules). `check_probe_provenance` now scores cases ending on a tool or assistant turn, the fetch-shape test accepts the `Couldn't resolve` error, and `merge_gates/README.md` states when a multi-generation gate would be built. (`packages/eval/src/eval/merge_gates/turn_decisions/fixtures/queue_chains.yaml`, `scripts/check_probe_provenance.py`)
+
+### Removed
+
+- **The `run_effects` merge gate is gone; `turn_decisions` is the only probe surface.** Its cases split into single decisions, and production gave it little to guard: across 58 sessions from 2026-08-15 to 2026-10-19 no call repeated three times, and all 5 `Couldn't resolve` errors were mistyped ids that recovered by re-listing. Removed with it: the `test-run-effects` and `test-run-effects-one` poe tasks and the `run_effects` pytest marker. (`packages/eval/src/eval/merge_gates/`, `pyproject.toml`)
+
+---
+
 ## [0.62.1] — 2026-10-20
 
 ### Changed

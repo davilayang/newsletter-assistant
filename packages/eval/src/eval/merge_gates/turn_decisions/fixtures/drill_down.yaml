@@ -140,12 +140,9 @@
     # Weak verb against a term the narrative NAMES but never explains — the one
     # cell of that pair the other four cases leave empty (case 2 is a strong verb
     # on a named-but-unexplained term; case 4 is a weak verb on a term the
-    # narrative never mentions at all). Absorbed 2026-09-12 from the deleted
-    # run_effects fixture `coverage_question_checks_source_before_answering`,
-    # whose subject was prod session newsletter-ec3b4f18e8a7: the agent denied
-    # collagen was covered without reading the source, while collagen was in the
-    # item's named concepts. That fixture ran a live loop for a single routing
-    # decision, and failed ~10% of runs.
+    # narrative never mentions at all). From prod session
+    # newsletter-ec3b4f18e8a7, where the agent denied collagen was covered
+    # without reading the source while collagen was in the item's named concepts.
     - "how about Daytona — does the piece say anything about it?"
 
 - name: drill_down__answers_from_the_narrative

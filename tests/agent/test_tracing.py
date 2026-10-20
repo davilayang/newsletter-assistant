@@ -1078,8 +1078,8 @@ class TestInitForEval:
         assert mock_langfuse.call_args.kwargs["environment"] == "eval-local"
 
     def test_does_not_wire_the_production_core_llm_sinks(self, monkeypatch):
-        """An eval run has no real session and `run_effects` repoints DB_PATH
-        per fixture, so the session_store sinks would write somewhere wrong."""
+        """An eval run has no real session, so the session_store sinks would
+        write rows for a conversation that never happened."""
         monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
         monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
         monkeypatch.setattr(tracing, "_trace_provider", None)

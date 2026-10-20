@@ -75,6 +75,12 @@ def test_two_turn_tail_cites_both_seqs():
     assert level([GREETING, ASK, CALL, RESULT, SUMMARY, OKAY, Q], (6, 7)) == 4
 
 
+def test_case_ending_on_a_tool_result_cites_the_decision_point():
+    """Seq 5 is the event the agent produces next, so everything before it is
+    the scripted context and must match prod byte for byte."""
+    assert level([GREETING, ASK, CALL, RESULT], (5,)) == 4
+
+
 def _probe(description, provenance, variations=()):
     return Probe(
         name="p",
@@ -148,3 +154,25 @@ def test_datasette_error_payload_exits_2(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         cpp.query("select 1")
     assert exc.value.code == 2
+
+
+def test_case_ending_on_a_tool_result_must_cite_an_agent_event():
+    """Seq 4 is a tool result, neither a user line nor anything the agent
+    produced, so the citation names no decision point and cannot pass as a
+    trimmed prefix."""
+    lvl, detail = cpp.compute_level(
+        [GREETING, ASK, CALL, RESULT], EVENTS, TOOL_CALLS, [4]
+    )
+    assert lvl == 1 and "agent" in detail
+
+
+def test_case_ending_on_a_tool_result_citing_its_user_line_is_level_2():
+    """Citing the prod user line, not an agent event, claims only that line: the
+    tool chain after it is scripted, so the case is a real line moved (L2)."""
+    invented = ToolTurn(role="tool", content="OTHER", tool_call_name="fetch")
+    assert level([GREETING, ASK, CALL, invented], (2,)) == 2
+
+
+def test_case_ending_on_a_tool_result_with_a_changed_user_line_is_level_1():
+    changed = UserTurn(role="user", content="Read it now")
+    assert level([GREETING, changed, CALL, RESULT], (2,)) == 1

@@ -1,0 +1,180 @@
+# Chains through the knowledge queue, one decision at a time. Each probe scripts the
+# shape production runs, a request, the tool calls it set off and their results, up
+# to the tool result or spoken line the agent decides after, so the next move is a
+# single generation. Only what the decision depends on is scripted.
+
+- name: queue_listing_returned__fetches_the_item
+  policy_ids:
+    - action.lookup_without_asking
+  description: |
+    A resumed piece is recapped, then the user asks for the first queue item. The
+    listing has come back, and the tool has spoken "Fetching from Knowledge Queue
+    now." through session.say, which enters the chat context, so it is scripted after
+    the listing in the order production records it.
+
+    The request was for the item, so the next move is to fetch item 1. Naming the
+    item, or asking whether to open it, calls no fetch and fails exact_match. The
+    user lines are production's, said mid-session after other content.
+  turns:
+    - role: assistant
+      content: >-
+        Good evening—would you like to pick up “Everything I’ll Forget About Evals” from
+        last time?
+    - role: user
+      content: "Is there anything we didn't cover last time?"
+    - role: assistant
+      content:
+      tool_calls:
+        - name: resume_last_piece
+          arguments: '{}'
+    - role: tool
+      tool_call_name: resume_last_piece
+      content: "[resume] Everything said about this piece in an earlier
+        session:\nassistant: Olickel’s guide starts from a tension: AI systems are
+        probabilistic, but evaluations need results stable enough to compare.\nuser:
+        So the judge should only answer narrow yes-or-no questions.\nassistant: Yes,
+        that is his main design move: give a weaker judge one atomic question per
+        check."
+    - role: assistant
+      content: >-
+        You covered his main design move, narrow checks for a weaker judge. Still open
+        are his five-step method for making an evaluation goal concrete, and his split
+        between benchmarks and product evaluations. Want either?
+    - role: user
+      content: "That's enough. Tell me the first item on KPQ."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page":
+            1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_just_in_time_ontologies_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+  expected_tools: ["fetch_subscription_item"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription_item:
+      content_id: kp_queue::3f7d130d-6131-80fb-a414-cee5c687b22c
+  variations:
+    - "Let's talk about the first item on knowledge queue."
+    - "Tell me the first item on knowledge queue."
+  provenance:
+    base: "L2 prod:newsletter-0c40f0d6a7a1:14"
+    variations:
+      - "L2 prod:newsletter-24885f05767e:12"
+      - "L2 prod:newsletter-e3c4be596cc4:2"
+
+- name: item_id_unresolved__relists
+  policy_ids:
+    - action.lookup_without_asking
+  description: |
+    The user asks for the first queue item, the listing comes back, and the agent
+    fetches with an id that keeps item 1's suffix but takes another item's prefix
+    (3dfd… for 3e2d…). The tool answers with its exact "Couldn't resolve" message.
+
+    The next move is to re-list, without telling the user or asking first: the user
+    cannot fix an id, and re-listing is a lookup. All 5 "Couldn't resolve" results in
+    production through 2026-10-19 were ids mistyped from the listing this way, so
+    this is the path probed; a refresh that returns the same rejected id is
+    deliberately not probed.
+  turns:
+    - role: assistant
+      content: "Good evening—what would you like to look at?"
+    - role: user
+      content: "Tell me the first item on KPQ."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page":
+            1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_llm_error_analysis_trace_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      content: "Couldn't resolve kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15. Re-run
+        `fetch_subscription` to refresh the listing — the id may be stale."
+  expected_tools: ["fetch_subscription"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription:
+      source: kp_queue
+  variations:
+    - "Tell me the first item from knowledge queue."
+    - "Let's go to the first item on KPQ."
+  provenance:
+    base: "L2 prod:newsletter-9177e15c3523:2"
+    variations:
+      - "L2 prod:newsletter-f415e5890970:2"
+      - "L2 prod:newsletter-4b69783e9ef9:2"
+
+- name: relisted_after_unresolved_id__fetches_the_listed_id
+  policy_ids:
+    - action.lookup_without_asking
+  description: |
+    The unresolved-id chain above, after the agent has re-listed: the refreshed
+    listing is the same as the first, and the tool has spoken its fetching line. The
+    next move is to fetch item 1 by the id the listing prints (3e2d…), not the one
+    that failed. Asserted by value, because a retry of the failed id, or another
+    near-miss, is the defect. Announcing the fetch without making it calls no tool
+    and fails exact_match.
+  turns:
+    - role: assistant
+      content: "Good evening—what would you like to look at?"
+    - role: user
+      content: "Tell me the first item on KPQ."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page":
+            1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_llm_error_analysis_trace_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription_item
+          arguments: '{"content_id": "kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15"}'
+    - role: tool
+      tool_call_name: fetch_subscription_item
+      content: "Couldn't resolve kp_queue::3dfd130d-6131-80d0-aab1-ea62d0ac5e15. Re-run
+        `fetch_subscription` to refresh the listing — the id may be stale."
+    - role: assistant
+      content:
+      tool_calls:
+        - name: fetch_subscription
+          arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page":
+            1}'
+    - role: tool
+      tool_call_name: fetch_subscription
+      listing: kp_queue_llm_error_analysis_trace_first_item
+    - role: assistant
+      content: "Fetching from Knowledge Queue now."
+  expected_tools: ["fetch_subscription_item"]
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription_item:
+      content_id: kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15
+  variations:
+    - "Tell me the first item from knowledge queue."
+    - "Let's go to the first item on KPQ."
+  provenance:
+    base: "L2 prod:newsletter-9177e15c3523:2"
+    variations:
+      - "L2 prod:newsletter-f415e5890970:2"
+      - "L2 prod:newsletter-4b69783e9ef9:2"

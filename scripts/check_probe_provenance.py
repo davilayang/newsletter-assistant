@@ -119,7 +119,23 @@ def compute_level(
     turns: list[Any], events: Events, calls: ToolCalls, seqs: list[int]
 ) -> tuple[int, str]:
     """Level of a case against one prod session; ``seqs`` are the prod user turns
-    the case's trailing user turns claim to be."""
+    the case's trailing user turns claim to be. A case ending on a tool result or
+    an assistant turn cites one seq instead: either the event the agent produces
+    next, so every scripted turn is context compared against prod before it, or
+    the prod user line its last user turn copies, which scores at most L2."""
+    if turns and turns[-1].role != "user":
+        agent = {e["seq"] for e in events if e["type"] in ("assistant_msg", "tool_call")}
+        prod_user = {e["seq"]: e["content"] for e in events if e["type"] == "user_msg"}
+        if len(seqs) == 1 and seqs[0] in prod_user:
+            # Cites only the user line: the chain after it is scripted, so at best
+            # a real line moved into another context.
+            last = next(t for t in reversed(turns) if t.role == "user")
+            if last.content != prod_user[seqs[0]]:
+                return 1, "user line differs from prod"
+            return 2, "user line verbatim, tool chain scripted"
+        if len(seqs) != 1 or seqs[0] not in agent:
+            return 1, "a case not ending on a user turn cites one agent event"
+        return _context_level(_script_keys(turns), _prod_keys(events, calls, seqs[0]))
     n = len(seqs)
     tail_start = len(turns)
     while tail_start > 0 and turns[tail_start - 1].role == "user":
@@ -134,8 +150,10 @@ def compute_level(
     ]
     if any(t.content != prod_user.get(s) for t, s in zip(tail, seqs)):
         return 1, f"ratio {min(ratios):.2f}"
-    prefix = _prod_keys(events, calls, min(seqs))
-    ours = _script_keys(context)
+    return _context_level(_script_keys(context), _prod_keys(events, calls, min(seqs)))
+
+
+def _context_level(ours: list[tuple], prefix: list[tuple]) -> tuple[int, str]:
     if ours == prefix:
         return 4, "verbatim"
     rest = iter(prefix)
@@ -162,8 +180,12 @@ def case_level(turns: list[Any], tag: str, fetch: Fetch) -> tuple[int, str]:
 
 def locate_tag(turns: list[Any], declared: str) -> str:
     """Resolve a bare ``--declare-base L<n>`` to a tag by finding prod sessions
-    whose user turn equals the case's last user turn, keeping the best level."""
+    whose user turn equals the case's last user turn, keeping the best level.
+    A case ending on a tool or assistant turn has no user turn to search by, so it
+    is refused rather than reported as synthetic."""
     tail = turns[-1]
+    if tail.role != "user":
+        raise SystemExit("--declare-base needs a case ending on a user turn")
     n = 1
     while n < len(turns) and turns[-n - 1].role == "user":
         n += 1

@@ -19,7 +19,7 @@ it would churn the file on every legitimate edit until nobody read the diff —
 which is how a check stops being one.
 """
 
-from eval.merge_gates.ledger import LEDGER_PATH, guards, render
+from eval.merge_gates.ledger import LEDGER_PATH, render
 
 
 def test_ledger_matches_the_corpus():
@@ -31,23 +31,3 @@ def test_ledger_matches_the_corpus():
         "committing it — a probe or a rule leaving the ledger is the thing "
         "this test exists to make visible, not a formality to re-render past."
     )
-
-
-def test_the_ledger_covers_the_step_sequence_surface_too():
-    """A rule guarded only by a step-sequence fixture must still show a guard.
-
-    Both surfaces gate the same prompt, so a ledger reading only `turn_decisions`
-    reports a rule as unguarded when the other surface holds it — and, worse,
-    reports no change when that other surface's last fixture is deleted. The
-    blind spot this whole file exists to close would simply move.
-    """
-    rules = guards()
-    assert "action.lookup_without_asking" in rules, (
-        "no fixture guards `action.lookup_without_asking`; it is held by "
-        "run_effects' queue_item_request, so the ledger is not reading that "
-        "surface."
-    )
-    holders = rules["action.lookup_without_asking"]
-    assert any(
-        "run_effects" in src for src in holders.values()
-    ), f"expected a run_effects fixture among the guards, got {holders}"

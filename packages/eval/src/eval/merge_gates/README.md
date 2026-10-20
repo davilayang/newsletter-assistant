@@ -24,14 +24,11 @@ it costs. Feature grouping still matters and lives *inside* each gate, as the
 grouped-behaviour view in its README, where it stays stable while individual
 fixtures churn.
 
-Read as a set, the three answer different questions about the agent:
-**what it decided in a turn**, **what a run left behind**, and **how good an
-answer was**. Nothing executes in the first — no tool body runs, nothing is
-written — which is the real line between it and the second; both drive
-multi-turn conversations, and only the second dispatches tools and persists
-rows. The third is different in kind: it scores a *population* of gold items
-against a committed baseline with a calibrated jury, rather than asserting
-per-case expectations.
+Read as a set, the two answer different questions about the agent:
+**what it decided in a turn** and **how good an answer was**. Nothing executes
+in the first — no tool body runs, nothing is written. The second is different
+in kind: it scores a *population* of gold items against a committed baseline
+with a calibrated jury, rather than asserting per-case expectations.
 
 **Grouping and naming answer different questions, and they do not conflict.**
 What belongs in one directory is decided by harness — cases that boot the same
@@ -42,37 +39,58 @@ uninformative here precisely because the harness is the grouping key: every
 gate under `merge_gates/` probes an LLM, so "probe" distinguishes nothing
 between siblings.
 
-Two directories were renamed under that rule, so older commits and changelog
-entries use the previous names:
+One directory was renamed under that rule, so older commits and changelog
+entries use the previous name:
 
 | was | is now | why it moved |
 |---|---|---|
 | `llm_probe/` | `turn_decisions/` | named the instrument, not the unit observed — every gate here probes an LLM. |
-| `agent_session/` | `run_effects/` | collided with production's own `AgentSession` (instantiated in `services/agent/src/agent/agent.py`, and a span name in `tracing.py`), with the sibling `session_replays` category, and with its own `mode: replay`. |
 | `answer_faithfulness/` | unchanged | already `<scope>_<property>`, and "faithfulness" names the scored property more precisely than a bucket word like "quality" would. |
 
 | Gate | Subject | Offline? | Run |
 |---|---|---|---|
 | [`turn_decisions`](turn_decisions/README.md) | the active `main_agent` prompt label | no — needs `.env.eval` | `uv run poe test-turn-decisions` |
-| [`run_effects`](run_effects/README.md) | assertions spanning several of the agent's own generations — call counts, did-it-continue, did-it-stop. Anything a single generation settles belongs in `turn_decisions`. Rename to `step_sequences` pending (issue #536) | replay yes; `mode: llm` needs `.env.eval` | `uv run poe test-run-effects` |
 | [`answer_faithfulness`](answer_faithfulness/README.md) | the shipped `ask_about_content` answer shape | no — needs `.env.eval` | `uv run poe test-answer-faithfulness` |
+
+**A `turn_decisions` decision point can sit mid-turn.** A probe may end on a
+user line, a tool result or a spoken filler line, and the verdict is the agent's
+next move from there. A chain of tool calls inside one user turn is therefore a
+set of `turn_decisions` probes, one per step, as long as each step's context can
+be scripted from production. Scripting works when the agent's own call at the
+earlier step is stable, so the recorded tool result is the one it would get back:
+the knowledge-queue listing call was the same
+`{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}` in 53 of
+57 production calls. The listing that call returns changes as the queue moves,
+which is why a probe scripts a captured listing rather than one it writes.
+
+**A multi-generation gate is not built.** It would hold a check whose verdict
+exists in no single generation, only when the agent's own outputs are fed back
+to it, for one of two reasons:
+
+- **Branching input.** Step N's context depends on agent output at step N-1
+  that varies between runs, so one scripted context tests one branch.
+- **A property of the whole run.** A count or stop across steps (stops within N
+  calls, never repeats an identical call) where no single step is wrong and the
+  step the loop starts at is not known in advance.
+
+It excludes first-move choices and reply wording (`turn_decisions`), chains
+whose earlier output is stable (above), and state the runtime carries between
+generations, such as `previous_response_id` or how tool results are formatted:
+those are code bugs, tested without an LLM. Build it when a production failure
+meets one of the two reasons and cannot be written as a decision.
 
 Run by its own `poe` task (which sets `EVAL_GATE_REQUIRED=1`), a gate missing
 `.env.eval` credentials raises instead of skipping — a skipped gate is not a
-passing gate, per the style guide's non-vacuity rule. A broader run that merely
-collects the same modules still skips them (`run_effects` skips only its
-`mode: llm` fixtures either way).
+passing gate, per the style guide's non-vacuity rule.
 
 **Probe ledger.** [`ledger.yaml`](ledger.yaml) — generated by
 [`ledger.py`](ledger.py), regenerated with `uv run poe ledger`, diffed by
 `tests/eval/test_probe_ledger.py` — lists every `policy_id`-anchored rule in
 the active `main_agent` prompt label (resolved via `core.prompts.prompt_path`,
 so a label bump moves the ledger with it rather than desynchronising) and
-which probe, if any, guards it, across
-**both** `turn_decisions/` and `run_effects/` fixtures. It lives here rather
-than inside either gate directory because it spans both: one ledger per
-prompt, not per surface, so a rule guarded on one surface can't misread as
-unguarded by only checking the other's file.
+which probe, if any, guards it, across the `turn_decisions/` fixtures. It
+lives here rather than inside the gate directory because it is one ledger per
+prompt, not per surface.
 
 **A former fourth gate, `session_summary`, was removed rather than kept.** It
 scored a compliance function over hand-written summary strings — no model call,

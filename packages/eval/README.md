@@ -21,7 +21,7 @@ for the closed 5-role vocabulary, four of which a category owns.
 | Category | Role | When | What | Reference |
 |---|---|---|---|---|
 | `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md) |
-| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `run_effects` (assertions spanning several of the agent's own generations — call counts, did-it-continue, did-it-stop), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
+| `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
 
@@ -31,8 +31,8 @@ for the closed 5-role vocabulary, four of which a category owns.
 OpenAI SDK directly; `prod_chat_ctx.py`: `build_chat_ctx` — fixture turns to
 the LiveKit `ChatContext` production sends the model; `prod_llm.py`:
 `build_llm` / `run_turn` — drives the LLM object `agent.model_factory` builds
-from `config/models.yaml`, so `turn_decisions` and `run_effects` (LLM mode)
-exercise production's own model/API-surface/kwargs instead of a
+from `config/models.yaml`, so `turn_decisions`
+exercises production's own model/API-surface/kwargs instead of a
 harness-built request, with one addition: the request asks for a reasoning
 summary, which `run_turn` reads back from the stored response and prints per
 turn as `reasoning (N tokens): ...` and as a `reasoning` span under the
@@ -42,14 +42,6 @@ report, and its Notion "Knowledge OS — Eval Runs" row, and `probe_trace(name)`
 opens one OTel root span per probe and posts a `gate_pass` Langfuse score
 against it — best-effort throughout, so a missing Langfuse key never fails a
 gate). No category-specific logic belongs there.
-
-> **Naming note.** `eval.session_replays` (forensic re-run of *recorded production
-> sessions*) is distinct from `run_effects.mode: replay` (YAML-authored
-> turn-by-turn playback inside the `run_effects` harness). Different
-> categories, different mechanisms — same word reused. When in doubt: if
-> the source is a real `session_id` from production, that's
-> `eval.session_replays`; if the source is a YAML fixture, that's
-> `run_effects`.
 
 ## Consistency contract
 
@@ -65,10 +57,6 @@ the right surface (or building a new one) doesn't have to ask. The rules live in
 uv run poe test-turn-decisions                                                # all probes (requires .env.eval)
 uv run poe test-turn-decisions-one stt                                        # filter by name
 
-# run_effects — pre-merge harness (replay-mode fixtures need no API key)
-uv run poe test-run-effects                                            # all fixtures
-uv run poe test-run-effects-one queue_item_request                     # filter by name
-
 # answer_faithfulness — regression floor for the shipped ask_about_content answer shape
 uv run poe test-answer-faithfulness
 
@@ -83,7 +71,7 @@ uv run poe jupyter                                                       # see p
 ```
 
 Requires `.env.eval` with `EVAL_MODEL` + `EVAL_API_KEY` for `turn_decisions`,
-`run_effects` (LLM mode), `answer_faithfulness`, and `verifier` workflows (see
+`answer_faithfulness`, and `verifier` workflows (see
 `.env.eval.example`) — both vars gate whether these suites run at all, and neither picks
 a model. Missing either one fails the run when a gate's own `poe` task asked for it, and
 skips only when a broader run collected it incidentally. The model that answers a probe
@@ -129,11 +117,6 @@ from eval import check_write_gate_compliance, check_pii_leakage
 
 # merge_gates internals — import directly
 from eval.merge_gates.turn_decisions import load_probes, run_turn_decisions_test, LlmProbeResponse
-from eval.merge_gates.run_effects.loader import load_fixtures, fixture_ids, resolve_recorded_result
-from eval.merge_gates.run_effects.runner import run_fixture, collect_assertions, check_expectations, RunResult
-from eval.merge_gates.run_effects.assertions.content import CapturedToolCall, check_tool_result_non_empty
-from eval.merge_gates.run_effects.assertions.latency import check_ttft_p90_under_ms
-from eval.merge_gates.run_effects.assertions.resilience import check_tool_retry_count
 from eval.merge_gates.answer_faithfulness.runner import check_regression
 
 # grader_validation internals — import directly
@@ -178,19 +161,14 @@ packages/eval/
 │   │       ├── fixtures/verifier_golden.yaml
 │   │       └── schema.py, runner.py, lexical_baseline.py, README.md
 │   ├── merge_gates/                   ← regression-floor vs committed baseline
-│   │   ├── ledger.py, ledger.yaml     ← generated probe-to-rule ledger, spans both surfaces below (turn_decisions/ + run_effects/)
-│   │   ├── run_effects/             ← full-agent harness
-│   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← 1 YAML file (queue_item_request.yaml), 3 cases via its `cases:` list (a fourth, `named_by_topic`, is quarantined as a commented-out block) (none `selftest__`/`bug__` currently)
-│   │   │   ├── assertions/            ← content.py, latency.py, resilience.py (tool_arg_shape.py, turn_shape.py, db_writes.py and grounding.py were deleted 2026-09-12 when the corpus was cut to what only this surface can measure — that coverage moved to unit tests on the tool path, or was dropped; see run_effects/README.md)
-│   │   │   └── isolation.py, loader.py, mock_tools.py, runner.py, llm_step.py
+│   │   ├── ledger.py, ledger.yaml     ← generated probe-to-rule ledger, reads turn_decisions/
 │   │   ├── answer_faithfulness/       ← shipped answer-shape floor
 │   │   │   ├── README.md
 │   │   │   ├── baseline.json          ← committed floor the shim asserts against
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
 │   │   ├── turn_decisions/                 ← LLM-direct probes
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML probes (11 files)
+│   │   │   ├── fixtures/              ← YAML probes (12 files)
 │   │   │   └── helpers.py, loader.py, runner.py
 │   ├── session_replays/               ← forensics: replay substrate
 │   │   ├── README.md
@@ -203,7 +181,6 @@ packages/eval/
 
 **Tests live at the repo root** (not inside `packages/eval/`):
 - `tests/agent/test_turn_decisions.py` — pytest shim for `merge_gates.turn_decisions`
-- `tests/agent/test_run_effects.py` — pytest shim for `merge_gates.run_effects`
 - `tests/agent/test_verifier_eval.py` — pytest shim for `grader_validation.verifier`
 - `tests/agent/test_answer_faithfulness_eval.py` — pytest shim for
   `merge_gates.answer_faithfulness`

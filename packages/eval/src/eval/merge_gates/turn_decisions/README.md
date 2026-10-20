@@ -22,10 +22,9 @@ What it does **not** test: tool execution and anything downstream of it
 session lifecycle. Argument *values* it does check — `expected_tool_arguments`
 asserts them by equality without executing the tool.
 
-The untested list needs turn sequencing and a persisted `sessions.db` — see
-`eval.merge_gates.run_effects` (sibling category). It still mocks tool bodies
-at the tool boundary, so rows a tool body would write are out of reach there
-too; that coverage lives in unit tests on the tool path.
+A probe can end on a scripted tool result, so a decision made over a tool
+result is checked here as one generation. Rows a tool body would write are
+out of reach; that coverage lives in unit tests on the tool path.
 
 ## When to reach for it vs siblings
 
@@ -35,15 +34,14 @@ too; that coverage lives in unit tests on the tool path.
 | "Agent must NOT call any tool when user says Y" | `turn_decisions` |
 | "Response must contain a specific person's name" | `turn_decisions` |
 | "Response must not contain shape words like 'discusses'" | `turn_decisions` |
-| "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path (`run_effects` mocks tool bodies at the tool boundary, so no agent DB write happens during a fixture) |
-| "Sub-agent extraction fallback must complete in <Xs" | `run_effects` |
+| "Tool call must write the correct row into `topic_attrs`" | **Neither** — a unit test on the tool path (no tool body runs during a probe, so no agent DB write happens) |
 | "Forensic replay of one production turn through prompt variants" | `session_replays` |
 | "Aggregate prompt A/B with judge scoring" | **No category** — offline A/B has no package in this repo; that work happens by hand in the workbench notebooks (`packages/eval/notebooks/ab_*.ipynb`), eyeball-pass only |
 | "Score a completed voice session after it ends" | `session_scores` |
 
 ## Probe inventory
 
-**46 probe definitions across 11 fixture files → 114 cases loaded, 113 executed** (a
+**49 probe definitions across 12 fixture files → 123 cases loaded, 122 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe is
 quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
@@ -119,6 +117,7 @@ is often asserted from more than one fixture:
 | **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
+| **Queue drill-in** (once a knowledge-queue listing is back, fetch the asked-for item instead of naming it; a "Couldn't resolve" id re-lists; after the re-list, fetch the listed id) | 3 | `queue_chains` | live |
 | **Voice style** (no markdown in a spoken reply) | 1 | `voice_style` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 1 | `shape_words` | live |
 | **Remainder on exit** (moving on with the piece part-delivered names what is left and waits; moving on once it's covered fetches straight away with no offer; a declined offer still fetches) | 3 | `delivery_remainder` | `observe_only` |
@@ -153,6 +152,7 @@ turn_decisions/
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
+│   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
@@ -310,8 +310,10 @@ producing one extra parametrised case per entry.
 
 Multi-turn probes are supported — interleave `role: assistant` (with
 optional `tool_calls`) and `role: tool` (with `tool_call_name` +
-`content`) turns to set up the conversation state before the final
-user turn.
+`content`) turns to set up the conversation state. A probe may end on a
+user turn, a tool result or an assistant line; the verdict is the agent's
+next move from there. A chain of tool calls inside one user turn is
+checked as one probe per step (`queue_chains.yaml`).
 
 ## Assertion classes
 
@@ -416,11 +418,8 @@ bans a tool and pins an argument still gets one name; `description` holds the
 rest. A name is an identifier, not a specification.
 
 **A leading `foo__` means a category**, so `__` never appears twice in one
-name. `run_effects` used this for `bug__`/`selftest__` expect-failure
-fixtures; that lifecycle machinery was deleted 2026-09-12 (see
-`run_effects/README.md`'s "Lifecycles deleted" section), so no
-category-prefixed example currently lives in either corpus — the rule still
-holds for the day a category returns.
+name. No category-prefixed example currently lives in the corpus; the rule
+still holds for the day a category returns.
 
 **No version or shape prefix.** `v4_rule_regression.yaml` carried a `v4` under a
 `v9` prompt for several prompt versions, and a `v3_`-prefixed probe was proposed
@@ -536,10 +535,6 @@ Response Policy schema change. Walk-through:
    `fixtures/` directory:
    - Single-turn tool selection or response text →
      `merge_gates/turn_decisions/fixtures/`
-   - Multi-turn flow whose assertion cannot be evaluated from a single generation — a
-     tool-retry count across hops, a latency budget across hops →
-     `merge_gates/run_effects/fixtures/` (name the fixture for the scenario; expand
-     alternate cases via its `cases:` list rather than a new file)
    - Single-turn forensic re-run of a recorded production turn → `session_replays/`
      notebook
    - Offline prompt A/B with judge scoring → no category exists for this; it is done by
@@ -609,7 +604,7 @@ Several artefacts compose:
   future multi-label harness with `[prompt=<label>-<probe>]` parametrised IDs). No
   category-specific config.
 - `PROBE_SAMPLES` / `PROBE_PASS_THRESHOLD` env vars work on the `turn_decisions` runner
-  today; the same shape extends to `run_effects` LLM-mode fixtures (not yet wired).
+  today.
 - `MAIN_AGENT_PROMPT_LABELS` cycles the same probe set through multiple prompt labels in
   one sweep — the workhorse for comparing one prompt label against another. **This is
   decision-race usage borrowing the floor's corpus, not part of the floor.** The gate
@@ -617,9 +612,6 @@ Several artefacts compose:
   sweep is an iteration tool whose output picks a candidate, and nothing merges or
   blocks on it. Keeping the distinction matters because a regression floor with
   candidate arms in it stops being able to say what "unchanged" means.
-- `run_effects` LLM-mode fixtures (`mode: llm`) test multi-turn flows; reuse for prompt
-  iterations where an assertion spanning several of the agent's own generations — a
-  tool-retry count, a latency budget across hops — matters more than response text.
 
 ### Coverage caveat — what this substrate does NOT prove
 

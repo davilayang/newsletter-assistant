@@ -1,10 +1,8 @@
 """Render a per-(prompt-label, probe) matrix from pytest-json-report output.
 
 Built for the MAIN_AGENT_PROMPT_LABELS=v4,v5,... sweep workflow on the
-turn_decisions and run_effects harnesses. Test IDs come parametrised as
-`test_turn_decisions[prompt=<label>-<probe>[::<variation>]]` (turn_decisions) or
-`test_run_effects_fixture[<fixture>]` (run_effects, single-label
-per run). The tool groups by (label, probe-with-variation) and prints a
+turn_decisions harness. Test IDs come parametrised as
+`test_turn_decisions[prompt=<label>-<probe>[::<variation>]]`. The tool groups by (label, probe-with-variation) and prints a
 table with regression / fix highlighting against a chosen baseline.
 
 Usage:
@@ -37,8 +35,6 @@ def _parse_nodeid(
 
     - `test_turn_decisions.py::test_turn_decisions[prompt=v4-document_keep::write_this_down]`
       → ('v4', 'document_keep::write_this_down')
-    - `test_run_effects.py::test_run_effects_fixture[save_brief_lands_on]`
-      → (None, 'save_brief_lands_on')
 
     When `known_labels` is provided, prefer the longest-matching prefix —
     correct for hyphenated labels like `v5-heavy` or `v4-no-policy` that
