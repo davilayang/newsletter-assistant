@@ -16,7 +16,7 @@ mkdir -p android/app/src/main/assets   # gitignored; cap sync fails without it
 npx cap sync && npx cap run android
 ```
 
-Requires: JDK 21, Android SDK, device connected over USB or wireless debugging.
+Requires: JDK 21, Android SDK, device connected over wireless debugging (or USB). See [Build & Deploy](#build--deploy).
 See [Setup](#setup) below for first-time installation.
 
 ---
@@ -171,21 +171,31 @@ In a git worktree with `node_modules` symlinked from the main checkout, `cap syn
 
 ## Build & Deploy
 
-### Real device (recommended)
+### Real device over wireless debugging (recommended)
 
-Enable USB debugging on the phone:
+No cable, and once paired the phone reconnects by itself whenever it is on the same Wi-Fi as the Mac, so adb, logcat and the WebView DevTools stay reachable while the phone is used normally. Android 11 or newer.
+
+One-time setup on the phone:
 
 1. Settings → About phone → tap "Build number" 7 times
-2. Settings → System → Developer options → enable "USB debugging"
-3. Plug phone into Mac via USB-C, accept the "Allow USB debugging?" prompt
+2. Settings → System → Developer options → enable "Wireless debugging" (the phone and the Mac must be on the same Wi-Fi network)
 
-Or pair over Wi-Fi instead of a cable: Settings → System → Developer options → Wireless debugging, then `adb pair <ip:port>` with the pairing code. A paired phone on the same network shows up in `adb devices` as `adb-<serial>._adb-tls-connect._tcp`.
+Pair, once per Mac:
+
+- **With the command-line tools only:** in Wireless debugging, tap "Pair device with pairing code". Run `adb pair <ip:port>` with the IP and port shown under the code, and enter the 6-digit code. `adb` has no QR pairing of its own.
+- **With Android Studio:** Device Manager → "Pair devices using Wi-Fi" shows a QR code; scan it from "Pair device with QR code" on the phone.
+
+After pairing, adb finds the phone over mDNS and connects automatically; it shows up in `adb devices` as `adb-<serial>._adb-tls-connect._tcp`. Wireless debugging switches itself off when the phone changes Wi-Fi network, so re-enable it after moving networks; the pairing is kept.
 
 ```bash
 adb devices              # verify device is connected
 cd mobile
 npx cap run android      # select your device from the list
 ```
+
+### Real device over USB
+
+Fallback when the phone and the Mac are not on the same network. Enable "USB debugging" in Developer options, plug the phone in with USB-C and accept the "Allow USB debugging?" prompt, then use the same commands as above.
 
 ### Unit tests
 
