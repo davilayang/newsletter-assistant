@@ -12,10 +12,11 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 
 # Deploy to connected device
 cd mobile
+mkdir -p android/app/src/main/assets   # gitignored; cap sync fails without it
 npx cap sync && npx cap run android
 ```
 
-Requires: JDK 21, Android SDK, device connected via USB with USB debugging enabled.
+Requires: JDK 21, Android SDK, device connected over USB or wireless debugging.
 See [Setup](#setup) below for first-time installation.
 
 ---
@@ -62,7 +63,7 @@ Capacitor solves this with a native foreground service — no browser dependency
 │  │  - notification + wake lock                │  │
 │  │  - requests AUDIOFOCUS_GAIN on start       │  │
 │  │  - OnAudioFocusChangeListener:             │  │
-│  │      LOSS              → Disconnect        │  │
+│  │      LOSS              → Pause             │  │
 │  │      LOSS_TRANSIENT_CAN_DUCK → Mute(true)  │  │
 │  │      GAIN              → Mute(false)       │  │
 │  │  - keeps WebRTC alive                      │  │
@@ -151,17 +152,22 @@ Add these to your `~/.zshrc` to persist across terminal sessions.
 ### 3. Install SDK components
 
 ```bash
-sdkmanager --licenses
-sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+yes | sdkmanager --licenses >/dev/null
+sdkmanager "platforms;android-35"
 ```
+
+The first Gradle build downloads the build-tools (34.0.0) and platform-tools it needs, once the licences are accepted. The cask's `sdkmanager` prints a deprecation warning pointing at `android sdk`, the newer Android CLI that takes the same package names; `sdkmanager` still works as of cask version 15859902.
 
 ### 4. Install Capacitor dependencies
 
 ```bash
 cd mobile
 npm install
+mkdir -p android/app/src/main/assets   # gitignored; cap sync writes capacitor.config.json here
 npx cap sync
 ```
+
+In a git worktree with `node_modules` symlinked from the main checkout, `cap sync` rewrites `android/capacitor.settings.gradle` with paths through the symlink. Restore that file before committing (`git restore mobile/android/capacitor.settings.gradle`); the build still works with the original relative paths.
 
 ## Build & Deploy
 
@@ -173,10 +179,22 @@ Enable USB debugging on the phone:
 2. Settings → System → Developer options → enable "USB debugging"
 3. Plug phone into Mac via USB-C, accept the "Allow USB debugging?" prompt
 
+Or pair over Wi-Fi instead of a cable: Settings → System → Developer options → Wireless debugging, then `adb pair <ip:port>` with the pairing code. A paired phone on the same network shows up in `adb devices` as `adb-<serial>._adb-tls-connect._tcp`.
+
 ```bash
 adb devices              # verify device is connected
 cd mobile
 npx cap run android      # select your device from the list
+```
+
+### Unit tests
+
+Static guard-rail tests over the Java sources (`android/app/src/test/`), runnable without a device:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+cd mobile/android
+./gradlew :app:testDebugUnitTest
 ```
 
 ### Emulator
@@ -208,7 +226,7 @@ npx cap run android
 | 5 | Press Home | Audio continues, notification stays |
 | 6 | Lock screen | Audio continues |
 | 7 | Tap notification | Opens app, returns to session |
-| 8 | Tap Disconnect | Notification disappears |
+| 8 | Tap Disconnect | Notification disappears; session ends, no Resume offered |
 | 9 | Swipe app from recents | Notification disappears cleanly |
 | 10 | Deny mic → Connect | No crash (mic unavailable) |
 | 11 | Kill and reopen | Session restores via auto-reconnect |
@@ -216,7 +234,7 @@ npx cap run android
 | 13 | Connection fail on open | Retry page with button shown |
 | 14 | Spotify playing → Connect | Spotify auto-pauses; agent voice clean |
 | 15 | Disconnect with Spotify paused | Spotify auto-resumes from its prior position |
-| 16 | Incoming phone call mid-session | Session tears down cleanly; notification disappears; no audio bleed into call |
+| 16 | Incoming phone call mid-session | No audio bleed into the call. Logcat `AUDIOFOCUS_LOSS`: session pauses and Resume is offered on return. `AUDIOFOCUS_LOSS_TRANSIENT`: logged and ignored, session stays connected |
 | 17 | Google Maps nav prompt mid-utterance | Maps prompt plays cleanly; agent goes silent during the prompt and resumes when it ends. Logcat shows `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK — muting TTS` then `AUDIOFOCUS_GAIN — unmuting TTS` |
 | 18 | WhatsApp chirp mid-utterance | Brief chirp over slightly quieter agent voice; session continues |
 | 19 | Unplug headphones mid-utterance | **Known v2 gap** — TTS continues through phone speaker. Document; do not block on this |
@@ -234,7 +252,7 @@ npx cap run android
 ```bash
 avdmanager delete avd -n test_device
 sdkmanager --uninstall "system-images;android-35;google_apis;arm64-v8a"
-sdkmanager --uninstall "emulator" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+sdkmanager --uninstall "emulator" "platforms;android-35" "build-tools;34.0.0" "platform-tools"
 rm -rf ~/.android/avd
 ```
 
@@ -243,5 +261,5 @@ rm -rf ~/.android/avd
 ```bash
 brew uninstall --cask android-commandlinetools
 brew uninstall --cask temurin@21
-rm -rf ~/Library/Android/sdk
+rm -rf /opt/homebrew/share/android-commandlinetools   # SDK packages sdkmanager installed there
 ```
