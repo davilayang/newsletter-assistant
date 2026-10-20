@@ -795,28 +795,65 @@ async def test_no_session_to_resume_offers_connect_and_says_disconnected(open_pa
     assert await page.locator("#lk-status").text_content() == "Disconnected"
 
 
-async def test_a_failed_session_check_still_offers_connect(open_page):
+async def test_a_failed_session_check_keeps_connect_hidden_and_retries(open_page):
     server = Server()
     server.live_fails = True
     page = await open_page(server)
     await page.wait_for_timeout(500)
 
-    assert await _visible(page, "#lk-connect")
+    assert not await _visible(page, "#lk-connect")
+    assert (
+        await page.locator("#lk-status").text_content()
+        == "Can't reach the server, retrying…"
+    )
+    server.live_fails = False
+    await page.wait_for_function(
+        "document.getElementById('lk-connect').offsetParent !== null",
+        timeout=5000,
+    )
     assert await page.locator("#lk-status").text_content() == "Disconnected"
 
 
-async def test_a_session_check_that_never_answers_offers_connect_after_5s(open_page):
+async def test_a_session_check_that_never_answers_is_retried_after_5s(open_page):
     import asyncio
 
     server = Server()
-    server.live_gate = asyncio.Event()  # never set: the check hangs
+    server.live_gate = asyncio.Event()  # the first check hangs
     page = await open_page(server)
-    await page.wait_for_timeout(4000)
+    await page.wait_for_function(
+        "document.getElementById('lk-status').textContent"
+        ' === "Can\'t reach the server, retrying…"',
+        timeout=7000,
+    )
     assert not await _visible(page, "#lk-connect")
+    server.live_gate.set()
     await page.wait_for_function(
         "document.getElementById('lk-connect').offsetParent !== null",
-        timeout=3000,
+        timeout=5000,
     )
 
-    assert await page.locator("#lk-status").text_content() == "Disconnected"
+
+async def test_a_pause_before_the_first_check_answers_still_offers_connect(
+    open_page,
+):
+    import asyncio
+
+    server = Server()
+    server.live_gate = asyncio.Event()  # the check on load is still waiting
+    page = await open_page(server)
+    await page.evaluate("lkPause()")  # the shell's service outlived a reload
     server.live_gate.set()
+    await page.wait_for_timeout(500)
+
+    assert await _visible(page, "#lk-connect")
+
+
+async def test_the_session_check_runs_without_abortsignal_timeout(open_page):
+    server = Server()
+    server.live = _paused()
+    page = await open_page(
+        server, init="delete AbortSignal.timeout;"
+    )  # pre-124 WebView
+    await _offered(page)
+
+    assert server.calls("/session/live")

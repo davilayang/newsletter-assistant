@@ -639,8 +639,9 @@ async function lkPause() {
   lkSetButtons(false);
   emitEvent('lk_status', { connected: false });
   if (!left) {
-    lkSetStatus('Disconnected');
+    // No room known here (e.g. a reloaded page): let the server say what is live.
     lkSetSessionIcon('mic_off', '--clr-muted-foreground');
+    _checkLive();
     return;
   }
   // Offered from what this page knows, not a lookup: one that beats the
@@ -670,6 +671,8 @@ let _countdownTimer = null;
 let _lookupGen = 0;          // bumped by each lookup and connect; stale answers are dropped
 let _checked = false;        // the first /session/live answer (or failure) has been painted
 const _LOOKUP_TIMEOUT_MS = 5000;
+const _LOOKUP_RETRY_MS = 2000;
+let _checkRetryTimer = null;
 
 function _showChoice(primaryId) {
   for (const id of ['lk-resume', 'lk-takeover', 'lk-new']) {
@@ -690,15 +693,27 @@ function _offerEnded() {
 async function _checkLive() {
   const gen = ++_lookupGen;
   let live;
+  clearTimeout(_checkRetryTimer);
+  _checkRetryTimer = null;
+  // Bounded, so a hung lookup is retried rather than waited on forever.
+  // AbortController + setTimeout: AbortSignal.timeout is missing before
+  // Android WebView 124 and Safari 16.
+  const abort = new AbortController();
+  const hung = setTimeout(() => abort.abort(), _LOOKUP_TIMEOUT_MS);
   try {
-    // Bounded: until the first answer Connect is hidden, so a hung lookup
-    // would leave the page with no way to start a session.
-    live = await (await fetch('/session/live', { signal: AbortSignal.timeout(_LOOKUP_TIMEOUT_MS) })).json();
+    live = await (await fetch('/session/live', { signal: abort.signal })).json();
   } catch {
-    // First lookup failed: offer Connect. A later one leaves the page as it is,
-    // so a failed check on return keeps a paused offer standing.
-    if (!_checked && gen === _lookupGen && !_room && !_connectInFlight()) _offerLive({ state: 'none' });
+    // A failure says nothing about whether a paused session exists, so Connect
+    // (which closes every session room) stays hidden until one answers.
+    // /token needs the same server, so Connect could not start one anyway. A
+    // failure after the first answer leaves the page as it is.
+    if (!_checked && gen === _lookupGen && !_room && !_connectInFlight()) {
+      lkSetStatus("Can't reach the server, retrying\u2026");
+      _checkRetryTimer = setTimeout(_checkLive, _LOOKUP_RETRY_MS);
+    }
     return;
+  } finally {
+    clearTimeout(hung);
   }
   // Answered after a newer lookup or a connect began: this page moved on.
   if (gen !== _lookupGen || _room || _connectInFlight()) return;
