@@ -288,6 +288,13 @@ reserved for `session_scores` checks only.
       response_must_contain_any: ["Knowledge OS"]  # own (mixing them raises ValueError)
 ```
 
+**Formatting.** Keep fixture lines within 88 columns. Write a long prose value
+(`description`, `question`, `content`, `note`, a list item) as a `>-` block
+wrapped at 88, not as a quoted string broken across lines. Keep a value quoted
+when it holds `\n\n` paragraph breaks or meaningful runs of spaces; a `|` block
+keeps its line breaks, so do not rewrap one. A reformat must load to the same
+object (`yaml.safe_load` before and after).
+
 `samples` and `pass_threshold` can also be set globally via the
 `PROBE_SAMPLES` and `PROBE_PASS_THRESHOLD` env vars — useful for ad-hoc
 N-sample sweeps (`PROBE_SAMPLES=3 uv run poe test-turn-decisions-one foo`)
