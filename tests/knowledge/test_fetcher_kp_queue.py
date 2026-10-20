@@ -490,7 +490,7 @@ def test_load_kp_extraction_artifacts_returns_none_without_narrative_row(
     monkeypatch, tmp_path: Path
 ):
     """No narrative row → None (nothing to speak), even when topic_card
-    exists — the caller falls through to NA's own extraction."""
+    exists — the caller falls through to a live kp extraction."""
     from core.config import settings
     from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
 
@@ -731,7 +731,7 @@ def test_load_kp_extraction_artifacts_skips_a_narrative_that_claims_json_but_is_
     """A row whose `schema_name` is set but whose output will not parse is a
     producer bug. Returning it would put raw braces and escapes into the voice
     agent's context and it would speak them; returning nothing sends the caller
-    to NA's own extraction, which still produces a narrative."""
+    to a live kp extraction, which still produces a narrative."""
     from core.config import settings
     from knowledge.fetcher.kp_queue import load_kp_extraction_artifacts_by_page_id
 
@@ -793,7 +793,7 @@ def test_a_narrative_json_carrying_out_of_contract_values_yields_no_narrative():
     nested object renders a Python dict repr, quotes and all.
 
     Handled the same way as json that will not parse at all: return nothing, so
-    the caller falls through to this repo's own extraction and the listener gets
+    the caller falls through to a live kp extraction and the listener gets
     a real narrative instead of a plausible-sounding wrong one.
     """
     from knowledge.fetcher.kp_queue import _narrative_text

@@ -35,7 +35,8 @@ class KpExtractionArtifacts:
     (the spoken drilldown intro), matching what NA's own sources deliver.
     When kp wrote no narrative row there is no artifact to surface —
     `load_kp_extraction_artifacts_by_page_id` returns None and the caller
-    falls through to NA's own extraction rather than speaking the terse card.
+    falls through to a live extraction through kp's `/v1/extract` rather than
+    speaking the terse card.
     `topic_card` (optional): pydantic model for `_persist_topic_card` (the
     next-turn Topic Card injection). `followups` (optional): pydantic model
     for the chip publisher. Either may be None if its `extraction_calls` row
@@ -181,8 +182,8 @@ def load_kp_extraction_artifacts_by_page_id(
     queue.db round-trip. Returns None when the page isn't extracted yet, when
     queue.db is unreachable, or when the latest `narrative` row is missing /
     empty — narrative is the required artifact (the spoken intro), so with no
-    narrative there is nothing to surface and the caller falls through to NA's
-    own extraction.
+    narrative there is nothing to surface and the caller falls through to a
+    live extraction through kp's `/v1/extract`.
 
     Degraded-mode contract — `topic_card` and `followups` are best-effort:
     each is None when its row is missing OR parses but fails pydantic schema
@@ -208,8 +209,8 @@ def load_kp_extraction_artifacts_by_page_id(
     if row is None:
         return None
     # The narrative is the required artifact: no narrative row means there is
-    # nothing to speak, so return None and let the caller fall through to NA's
-    # own extraction rather than surfacing the terse Topic Card.
+    # nothing to speak, so return None and let the caller fall through to a
+    # live kp extraction rather than surfacing the terse Topic Card.
     narrative_md = _narrative_text(
         row["narrative_output"], row["narrative_schema_name"]
     )
@@ -252,7 +253,7 @@ def _narrative_text(output: str | None, schema_name: str | None) -> str:
         sections = json.loads(output)
     except json.JSONDecodeError as exc:
         # Speaking raw json would be worse than speaking nothing: the caller
-        # falls through to NA's own extraction, which still produces a narrative.
+        # falls through to a live kp extraction, which still produces a narrative.
         logger.warning(
             "kp_queue_cache: narrative claims %s but is not json — %s", schema_name, exc
         )
