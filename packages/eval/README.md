@@ -168,7 +168,7 @@ packages/eval/
 │   │   │   └── fixtures/, schema.py, runner.py, scorers.py, jury.py
 │   │   ├── turn_decisions/                 ← LLM-direct probes
 │   │   │   ├── README.md
-│   │   │   ├── fixtures/              ← YAML probes (11 files)
+│   │   │   ├── fixtures/              ← YAML probes (12 files)
 │   │   │   └── helpers.py, loader.py, runner.py
 │   ├── session_replays/               ← forensics: replay substrate
 │   │   ├── README.md

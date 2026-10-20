@@ -1,0 +1,1377 @@
+# Chains through the knowledge queue, one decision at a time. Each probe scripts a
+# production session verbatim up to the point the agent decides, ending on the tool
+# result or spoken line it decides after, so the next move is a single generation.
+
+- name: queue_listing_returned__fetches_the_item
+  policy_ids:
+  - action.lookup_without_asking
+  description: |-
+    Production session newsletter-2bc59cb71451 (main_agent v11, 2026-10-14), seq 1-18 verbatim: a resumed piece, a saved note, then "Tell me the first item on which queue." The listing has come back, and the tool has spoken "Fetching from Knowledge Queue now." through session.say, which enters the chat context, so it is scripted after the listing in the order production recorded it.
+
+    The request was for the item, so the next move is to fetch item 1, the Hrishi Olickel talk. Production named the item and stopped, and the user had to say "So tell me about it." Naming the item, or asking whether to open it, calls no fetch and fails exact_match.
+  turns:
+  - role: assistant
+    content: Good evening—would you like to pick up “Everything I’ll Forget About Evals” by Hrishi Olickel?
+  - role: user
+    content: Is there anything we didn't cover in the previous session or not content?
+  - role: assistant
+    content: null
+    tool_calls:
+    - name: resume_last_piece
+      arguments: '{}'
+  - role: tool
+    tool_call_name: resume_last_piece
+    content: |-
+      [resume] Everything said about this piece in an earlier session:
+      assistant: The first Knowledge Queue item is Hrishi Olickel’s “Evals” guide. He starts with a fundamental tension: AI systems are probabilistic, but useful evaluations—tests of whether a system behaves correctly—need results stable enough to compare. The tension gets sharper when a weaker judge model has to assess a stronger task model: as Olickel puts it, how do you get a dumber intelligence to verify the output of a smarter one?
+
+      What do you think that paradox implies for how an evaluation should be designed?
+      user: I think the design should be. Have the dump model handle a simple task. So we need the smart model to generate output. That is very simple. Basically, the tongue model should only do yes or no.
+      user: Or a certain section of the smart model output. It's not quite a bad idea.
+      user: It's not. Main idea from the content.
+      assistant: Yes—that is close to Olickel’s main design move: don’t ask the weaker judge model to make one grand judgment about a complicated answer. Give it a narrow, atomic question, such as whether a claim is supported by the source, and have it return a constrained result like yes or no, or a structured score for one specific criterion.
+
+      His qualification is that a binary answer is useful only when the criterion is genuinely clear. For more complex outputs, he recommends splitting the evaluation into several focused checks and combining them, while capturing the judge’s justification before its final score so you can debug why it decided yes or no.
+      user: Okay, what else in the content?
+      assistant: Olickel’s next practical point is to start with the dataset, not the evaluation platform. Each row should represent one test case and carry enough metadata to explain what is being tested; for example, in named-entity recognition, he prefers one entity per row rather than asking one evaluator to judge an entire document at once.
+
+      That makes failures easier to isolate and lets you tell whether the model missed one entity, invented one, or mishandled the whole document. The same principle carries into the evaluator: keep each check small enough that you can explain exactly what it is measuring.
+      user: What does he mean by? One entity per row. How does this really happen in the entity instruction?
+      assistant: Let me look that up in the content.
+      assistant: “One entity per row” means the evaluation dataset does not treat the whole document as one giant answer. Instead, each row isolates one expected entity from that document.
+
+      For example, suppose the source text says, “Acme acquired Beta Corp in 2024.” Rather than making one row whose expected answer is “Acme, Beta Corp, 2024,” you could create separate rows: one asking whether “Acme” was correctly extracted as an organization, another for “Beta Corp,” and another for “2024” as a date. The task model still receives the document and extracts entities, but the evaluator checks one entity at a time: was “Beta Corp” found, was its type correct, and is it supported by the source?
+
+      That is the important change in the instruction. The judge is not asked, “How good was the model’s extraction of this entire document?” It is asked something narrower, such as, “Does the model output contain the entity ‘Beta Corp’ with the type ‘organization,’ and is that supported by the source?” Olickel’s point is that this produces a more diagnostic result: if the score is wrong, you can see which entity failed, rather than getting one vague document-level failure.
+      user: So the technique here, so the idea here is you want to. Have a single unit for the evaluator to look at the output. So instead of saying if the extract entity is correct or not. It's saying, for this entity, the model has extracted. Is that correct or not? And then you move on to the next entity in the process.
+      assistant: Exactly. Olickel’s unit of evaluation is one entity, not the whole extraction result. For each row, the evaluator gets the relevant source context, the entity the model extracted, and—where available—the expected entity or label, then answers a narrow question: is this entity present, correctly identified, and correctly typed?
+
+      The rows can be evaluated in parallel; “move on to the next entity” is the conceptual pattern, not necessarily a sequential runtime process. The payoff is diagnostic precision: instead of learning that an entire document extraction was wrong, you learn that, for example, “Beta Corp” was found but assigned the wrong type, or that one expected entity was missed entirely.
+      user: So the principal idea for this. The idea is that. We want to make the. George Trump. Make a single unit decision only to judge the output.
+      assistant: I’m taking “George Trump” to mean the judge prompt or judging step. Yes—the principal idea is to make the evaluator’s decision atomic: one entity, one criterion, one clear judgment at a time.
+
+      The refinement is that “single unit” does not always mean one yes-or-no decision. For an extracted entity, you might separate presence, entity type, and source support
+      user: Okay. Safe or not or not.
+      assistant: To clarify — do you want me to save this as a note, or are you asking whether the evaluation
+      user: Yes, save a note.
+      assistant: I saved a note on Olickel’s atomic evaluation-unit principle: one entity, one
+      user: Okay. Tell me something else in the content that's important.
+      assistant: Another important point from Olickel is that an evaluation prompt should be designed differently from a product prompt. It should be simple, stable, and minimally interpretive: define exactly what counts as a failure, break a complicated judgment into focused checks, and use concrete cases—for example, separating “did the model invent content?” from “did it accurately represent content that was actually in the source?”
+
+      That prevents a single vague evaluator prompt from quietly measuring the judge’s preferences or reasoning ability instead of the system being tested. The evaluation should be a reliable proxy for product success, not an impressive prompt in its own right.
+      user: This is still unclear. Can you explain with an example from the content?
+      assistant: Let me look that up in the content.
+      assistant: Olickel’s legal-precedent example makes the distinction clearer. The task prompt might say: “Read this legal document and extract the cases it cites.” That is the job of the task model.
+
+      The evaluation prompt does not ask the judge to extract cases again or give one general impression. It asks focused questions about each citation: does this case actually exist, does it appear in the source document, is it relevant to the claim, and is the citation represented accurately? The judge can return those results in structured JSON, with one field for each check and an overall score derived from them.
+
+      His hallucination example uses the same logic. “Hallucination” means invented information. Olickel separates two failures: information that was never in the source at all, and information that was in the source but was distorted. Those require different checks. So the task model produces the answer, while the judge tests one clearly defined property of that answer at a time.
+      user: Okay, I think this makes sense.
+      user: Does the article, does the content trying to suggest we should have the evaluation only to true or false statement?
+      assistant: Not exactly. Olickel recommends true-or-false judgments when the criterion is genuinely crisp—for example, “Is this entity present in the source?” or “Does this license ID pass its checksum?”
+
+      But he does not argue that every evaluation should collapse into one Boolean statement. For legal citations, for example, the evaluator may separately assess existence, source presence, relevance, and accuracy, then return structured JSON. He also advises against unreliable confidence scores and suggests using clearly defined discrete scales or richer diagnostic fields when a binary answer cannot capture the distinction you need.
+
+      So the principle is not “everything must be true or false.” It is “each judgment should be precise, constrained, and easy to interpret.”
+      user: So, is there any case in the content saying the evaluation is different shape than true or false?
+      assistant: Yes. Olickel’s legal-precedent example is explicitly richer than one true-or-false answer. The evaluator returns a structured record with separate judgments for whether the precedent exists, whether it appears in the source, whether it is relevant, and whether the model represented it accurately. It can also include a summary and an overall score.
+
+      Some individual fields might still be Boolean—for example, “does this citation appear in the source?”—but the complete evaluation is a bundle of related checks, not one Boolean. Olickel also recommends clearly defined discrete scales or structured explanations when a binary answer cannot express the difference you need.
+      user: Okay. Continue. What else in the content?
+      assistant: The next important point is how to choose the judge model. Olickel says to consider four things: its personality, its price, how much output it can produce, and its rate limits. “Personality” means the model’s built-in preferences can affect what it rewards, while price and throughput matter because evaluations may run across very large datasets.
+
+      He also warns against adopting an evaluation platform too early. His recommendation is to first build a simple runner—perhaps a small Python or TypeScript loop that calls the judge, caches results, and saves intermediate outputs—so you understand the evaluation process before a platform’s workflow locks you in.
+      user: Okay, continue.
+      assistant: Before running an evaluation at scale, Olickel says to test the evaluator itself. Read the prompt with “beginner’s mind,” check that its instructions are unambiguous, make sure its output has enough diagnostic detail, and ask another person or model whether the prompt actually measures what you claim it measures.
+
+      He also advises collecting the judge’s reasoning or justification before its final score, rather than asking for an explanation afterward, because a post-hoc explanation can rationalize an already chosen answer. And he says not to rely on confidence scores: use a clearly defined discrete scale or structured fields that expose what the judge actually decided.
+      user: Okay, go on.
+      assistant: Once the eval has run, Olickel says not to trust the headline score immediately. Inspect whether results are stable, whether scores make intuitive sense, whether a stronger task model generally performs better, and whether different evaluation methods tell a consistent story.
+
+      He especially recommends running the same evaluation with multiple judge models. If they disagree, that is not merely noise to average away: the disagreement may reveal an unclear rubric, a flawed prompt, or a systematic preference in one judge. He mentions Cohen’s kappa, a statistic for measuring agreement between raters, as one way to quantify that comparison.
+      user: Okay.
+      assistant: The remaining practical advice is about reducing variance and keeping the evaluation economical: repeat judge runs to detect instability, use deterministic checks such as checksums for structured identifiers, and consider open-source models for large batch evaluations.
+      user: Can you help me create a brief? With my personal knowledge of this project. I want to review the evaluation judges, because right now I think not everyone of them has a... Units of simplicity. I want to try to review them based on this content.
+      assistant: To clarify — should this brief be for your Redaction Pipeline, your Knowledge OS, or another project? I’m reading “units
+      user: The knowledge of us.
+      assistant: I saved a research brief for your Knowledge OS. It frames the question as: do your current evaluation judges make atomic, independently inspectable decisions, or are they hiding several judgments inside one score?
+
+      It covers the Newsletter Assistant and Knowledge Pipeline, including narrative, claim, entity, and wiki extraction. The suggested first move is to inventory each judge’s input, intended criterion, output shape, and possible decomposition into simpler checks.
+      The user asked to pick this back up. Compare what was said with the piece's delivery beats below (its load bearing claims if it has no beats): name at most two that were not spoken, offer them, and stop.
+
+      [content_id: kp_queue::3f8d130d-6131-80d3-bd18-ccca2ef41d2a]
+
+      <extraction>
+      Speakers and author:
+      Hrishi Olickel (Southbridge AI)
+
+      Structure:
+      one throughline - a practical how-to guide that walks readers step-by-step through designing, writing, validating and operating AI evals, explaining pitfalls, trade-offs and recommendations for tooling and judge selection.
+
+      Core idea:
+      To build useful, stable evaluations for AI systems you must (1) design simple, narrowly scoped evals grounded in clear datasets and definitions, (2) choose judge models and infrastructure deliberately (balancing cost, personality, context and throughput), and (3) iterate carefully—test prompts, break tasks into atomic components, avoid premature platform lock-in, and validate results before scaling.
+
+      Load bearing claims (24):
+      1. Evaluating AI is hard because models are probabilistic, measurements must be stable/deterministic, tasks get NP-hard as models get smarter, and we often must use weaker judge models to evaluate stronger task models, creating a core paradox of: how does a dumber intelligence reliably judge a smarter one? [Anchor: 'How do you get a dumber intelligence to verify the output of a smarter intelligence...']
+      2. Eval design must minimize added system complexity—complex evals risk measuring the evaluator as much as the task (analogy: measuring voltage with a multimeter also measures the multimeter). [Anchor: 'How do you introduce evaluation into an AI system without adding to its complexity?']
+      3. The first practical step is to create a dataset of input-output pairs (rows) with rich metadata, and prefer isolating atomic units (e.g., one entity per row for NER) rather than batch document-level rows to reduce task complexity and improve control. [Anchor: entity-extraction example and improved per-entity rows]
+      4. Eval prompts should be simple and atomic; break complex evaluations into multiple focused scorers and aggregate results instead of one large unstable prompt. [Anchor: 'Use batch outputs only when the results relate to each other']
+      5. Decide the judge model carefully along four axes: personality (judge exports its preferences), price (you need cheap judges to run often), output length (some models limit output tokens), and rate limits/throughput (evals run massively parallel). [Anchor: 'Who can be my judge? — 1. Personality 2. Price 3. Output length 4. Rate limits']
+      6. Model cost and capability trade-offs are persistent: as task models get smarter, either judge models must be upgraded or you must run more aggregate runs, both increasing expense; provided a comparative cost table of example models and prices to illustrate stakes. [Anchor: model pricing/context table]
+      7. Eval prompt design differs from task prompt design: evals must be stable across large samples, introduce minimal variance, and serve as a reliable proxy for success rather than a product prompt. [Anchor: 'Eval prompt design is different from prompt design for your main task']
+      8. Distinguish evals from benchmarks: benchmarks test model capabilities near 'the API line', whereas evals must be task/context-informed proxies of product success and often include production context and observability. [Anchor: 'Evaluations are not benchmarks' and 'The API line']
+      9. A five-step process to write evals: (1) identify what you're measuring, (2) define terms precisely, (3) drill down to components, (4) formulate specific test cases, (5) apply to your context — exemplified with hallucination/truthfulness and legal precedent/license-ID examples. [Anchor: the Step 1–5 sequence and examples]
+      10. For hallucinations, split tests: (a) detection of invented content not present in source, and (b) checking accurate representation of source when present; the former is easier unsupervised, the latter often needs labeled ground truth. [Anchor: 'So now I need to check two things']
+      11. Concrete example eval templates: a legal-precedent JSON-scoring prompt that checks existence, source presence, relevance, accuracy and outputs structured JSON with summary and overall_score, demonstrating how to operationalize multi-criterion evals. [Anchor: Legal Precedent Citation Evaluation prompt JSON]
+      12. Before running evals, iterate and sanity-check prompts: review for task complexity, beginner's mind clarity, and output sufficiency (collect 'thinking' scratchpad, ensure justifications generated before answers). Do not run until prompts are stable. [Anchor: 'Can I run them yet? No' checklist and 'thinking' field warning]
+      13. Don't collect confidence scores; they are unreliable for humans and AIs. Use well-explained discrete scales or richer structured outputs and add granularity if needed. [Anchor: 'Do not do confidence scores — they never work']
+      14. Run a final pre-run exercise: write a plain description of what you're measuring and ask another LLM or human to judge whether your eval prompt meets the spec or to generate alternative prompts; iterate until aligned. [Anchor: 'Write down separately what you're trying to measure' and the two suggested steps]
+      15. Operational options: build your own simple eval runner (for-loop, TypeScript/Python, caching, save intermediate results) or use a platform; but avoid buying a platform too early because vendor golden paths and leaky abstractions can lock you into mismatched workflows. [Anchor: Option 1 'I know better' and Option 2 'Work on tooling...']
+      16. When selecting a platform, prefer ones that demonstrate real eval expertise, allow customization, exportability, and easy data inspection—if tooling makes it hard for teams to look at data, they won't. Beware vendor lock-in and hard-to-port datasets. [Anchor: 'Caveat Emptor', 'Beware a lack of customization', 'Oh the locks we build']
+      17. After running evals, inspect results for stability (clustered results, avoid 0%/100% without explanation), broad expectations (higher task-model intelligence should generally improve eval scores), vibes (do numbers match intuition), consistency across multiple evals, and agreement across judge models. [Anchor: 'I have results!' list of five inspection points]
+      18. Use multiple judge models and compare agreement (e.g., Cohen's Kappa) to diagnose whether disagreements reveal task problems, eval prompt problems, or judge model biases. [Anchor: 'Agreement: Run your evals with different judge models']
+      19. Techniques and mitigations: use self-consistency (repeat runs to detect variance), checksum or deterministic validation for structured identifiers (e.g., license IDs), few-shot evaling (provide good and bad examples to the judge) sparingly to reduce relative scoring drift, and bias-correction math where appropriate. [Anchor: 'Self-consistency', 'Checksum for license IDs', 'Few-shot evals', 'Bias correction']
+      20. Collect diagnostic output from judge runs (e.g., a 'thinking' or scratchpad field) generated before the final answer to aid debugging and to avoid post-hoc rationalization; be aware some providers hide 'thinking' tokens. [Anchor: 'Make sure justification is generated before the actual answer' and warning about providers limiting access]
+      21. Economics: eval workloads are a good fit for open-source models because of batch-saturation economies—stand up an instance, saturate it, then shut it down—making OSS cost-effective for parallel eval runs. [Anchor: 'Idea: evals are one of the places where the economics of open-source models make sense']
+      22. Start small and iterate—don't add observability, integrations or complex metrics until eval prompts reliably measure what you intend; treat early eval work like 'do things that don't scale' to learn before locking in infrastructure. [Anchor: 'Oh the places you'll go!' and 'do things that don't scale']
+      23. The author acknowledges limits and caveats: prebuilt platform prompts are often misleading, judge models export preferences, metrics and scores can be brittle, and no single method solves the core paradox; the guide is practical advice rather than exhaustive research. [Anchor: multiple caveats and concluding notes]
+      24. Provided references and glossary resources (Eugene Yan eval process, Hamel Husain, Hugging Face guides, papers on LLM-as-judge, Cohen's Kappa, evaluation guidebooks) and a glossary generated by Claude covering terms like NP-hard, leaky abstractions, self-consistency, von Neumann extractor, and more. [Anchor: the References list and Glossary]
+
+      Delivery beats (6):
+      1. Introduce the core difficulty: models are probabilistic while measurements must be stable, tasks become NP-hard as models get smarter, and we often use weaker judge models to evaluate stronger task models—leading to the central paradox of using a dumber intelligence to judge a smarter one. [Anchor: 'How do you get a dumber intelligence to verify the output of a smarter intelligence...'] [From claims: 1]
+      2. Practical foundations: start by building a dataset (rows = single test cases, metadata), and design evals at the atomic level (e.g., one entity per row for NER) rather than document-level batches so you gain control, explainability and easier debugging. [Anchor: per-entity dataset example and 'What's the first thing I need?'] [From claims: 3, 4]
+      3. Design eval prompts differently: make them simple, stable, and minimally intrusive; break tasks down into focused scorers, define precise terms (e.g., what is a 'hallucination'), and follow the five-step breakdown from identifying measurement to applying it in context with concrete examples (hallucination, license IDs, legal precedents). [Anchor: Step 1–5 and examples] [From claims: 8, 9, 10]
+      4. Choose judge models and tooling with explicit trade-offs: weigh personality (exported biases), cost (run frequency), output length and rate limits; either build a lightweight runner (TypeScript/Python) for flexibility or use a platform only after validating evals to avoid premature lock-in and leaky abstractions. [Anchor: 'Who can be my judge?' axes, model cost table, Option 1/2 tooling guidance] [From claims: 5, 6, 14, 15]
+      5. Pre-run and run-time practices: iterate eval prompts with LLMs/humans, require structured outputs and pre-answer justifications (scratchpad), avoid confidence scores, compare multiple judge models and inspect stability, consistency, agreement and 'vibes' in results, then only scale once evals reliably measure the intended behavior. [Anchor: 'Can I run them yet? No/Soon', thinking field warning, 'I have results!' checklist] [From claims: 11, 12, 16, 17]
+      6. Operational and advanced techniques: use self-consistency and checksum validation for structured fields, consider few-shot eval history sparingly to reduce scoring drift, apply bias-correction methods when possible, exploit OSS model economics for batch evals, and keep the system simple until prompts are proven—final reminders and references. [Anchor: 'Self-consistency', 'Checksum', 'Few-shot evals', 'Economies of scale', references] [From claims: 18, 19, 20, 21, 22]
+
+      Named concepts and entities:
+      Hrishi Olickel, Southbridge AI, Claude, Claude 3.7 Sonnet, Gemini 2.5 Pro, GPT-4.1, GPT-4o, o1-mini, o3-mini, Braintrust, Harvey's BigLaw Bench, NER (Named Entity Recognition), self-consistency, von Neumann extractor, Cohen's Kappa, 'the API line', TAOCP (The Art of Computer Programming)
+      </extraction>
+  - role: assistant
+    content: |-
+      I took that as, “What in Olickel’s guide did we leave uncovered?” You covered nearly all of its main path.
+
+      Two parts we didn’t really get to are Olickel’s five-step method for turning a vague evaluation goal into a concrete one: identify what you’re measuring, define the terms, break the goal into components, write specific test cases, and apply them to your context. We also didn’t discuss his distinction between benchmarks, which test general model capability near the API boundary, and product evaluations, which test whether a system succeeds in its real production context.
+
+      Which would you like to pick up?
+  - role: user
+    content: Can you explain the five-step method with an example?
+  - role: assistant
+    content: |-
+      The five-step method is Olickel’s way of turning a vague goal like “measure answer quality” into a test that a judge can actually apply reliably.
+
+      Imagine you want to evaluate whether an AI assistant hallucinates when answering from a source document.
+
+      First, identify exactly what you are measuring. Instead of “answer quality,” choose something narrower: whether the assistant invents claims that are not supported by the source.
+
+      Second, define the terms precisely. Olickel separates two failures: the assistant might introduce information that never appeared in the source, or it might mention information that did appear but distort it. Those are different errors and should not be silently treated as the same thing.
+
+      Third, break the goal into components. You could create one check for “Was this claim present in the source?” and another for “Did the assistant represent that claim accurately?” The evaluator now has focused decisions rather than one vague question about whether the whole answer is good.
+
+      Fourth, formulate specific test cases. Suppose the source says, “Acme acquired Beta Corp in 2024.” If the assistant says, “Acme acquired Gamma Corp,” that tests invented content. If it says, “Acme acquired Beta Corp in 2023,” that tests distortion. Each claim becomes a concrete case the judge can inspect.
+
+      Fifth, apply the test to your actual context. Olickel’s point is that the same definition may need to change depending on the product. A legal assistant, for example, might require separate checks for whether a cited case exists, whether it appears in the source document, whether it is relevant, and whether the assistant represented it accurately.
+
+      The movement is from “Is this answer good?” to “What precise behavior matters here, what counts as failure, and what small test can expose that failure?” What would be the atomic behavior you would want to measure first in one of your own judges?
+  - role: user
+    content: Save a note on the five-step method.
+  - role: assistant
+    content: null
+    tool_calls:
+    - name: save_note
+      arguments: '{"note_text": "### Olickel\u2019s Five-Step Evaluation Method\n\nHrishi Olickel\u2019s
+        method turns a vague evaluation goal, such as \u201cmeasure answer quality,\u201d into a set of
+        focused, inspectable tests. The central movement is from a broad product judgment to a precise
+        behavior, a definition of failure, and concrete test cases.\n\n**The five steps**\n\n1. **Identify
+        what is being measured.** Replace \u201cquality\u201d with a specific target, such as whether
+        an answer contains unsupported claims.\n2. **Define the terms precisely.** For hallucination,
+        distinguish between information invented entirely and information that appeared in the source
+        but was distorted.\n3. **Drill down into components.** Separate the broad target into focused
+        checks, such as whether a claim is present in the source and whether it is represented accurately.\n4.
+        **Formulate specific test cases.** If the source says Acme acquired Beta Corp in 2024, an answer
+        claiming Acme acquired Gamma Corp tests invention; an answer giving 2023 tests distortion.\n5.
+        **Apply the test to the actual context.** The checks should reflect the product\u2019s real purpose.
+        For a legal assistant, Olickel suggests checking whether a cited case exists, appears in the source,
+        is relevant, and is represented accurately.\n\n### Practical takeaway\n\nThe evaluator should
+        not be asked, \u201cIs this answer good?\u201d It should be asked a small set of questions about
+        observable behaviors. This method is useful for reviewing Knowledge OS evaluation judges: for
+        each judge, identify the behavior it measures, define failure, split compound judgments into atomic
+        checks, create representative cases, and verify that the checks match the judge\u2019s production
+        context.", "article_title": "Olickel\u2019s Five-Step Evaluation Method", "content_ids": ["kp_queue::3f8d130d-6131-80d3-bd18-ccca2ef41d2a"],
+        "article_url": "", "source": "kp_queue", "personal_connection": "This framework can guide the
+        user\u2019s planned review of Knowledge OS evaluation judges by making each judge\u2019s target
+        behavior and failure conditions explicit.", "entities": ["Hrishi Olickel", "AI evaluation", "Knowledge
+        OS", "hallucination evaluation", "atomic evaluation"]}'
+  - role: tool
+    tool_call_name: save_note
+    content: Note saved to /app/data/notes/2026-10-14_olickels-five-step-evaluation-method-c6964a.md.
+  - role: assistant
+    content: I saved a note on Olickel’s five-step evaluation
+  - role: user
+    content: Okay.
+  - role: user
+    content: Tell me about the benchmark.
+  - role: assistant
+    content: |-
+      Olickel distinguishes a benchmark from an evaluation by asking what the test is meant to tell you.
+
+      A benchmark is a standardized test of a model’s general capability. It sits near what Olickel calls “the API line”: you give the model a defined input, collect its output, and compare performance against other models under similar conditions. Benchmarks are useful for questions like, “Which model is better at extracting information from this type of task?”
+
+      An evaluation is closer to the product. It tests whether your actual system succeeds in its real context, including your prompts, retrieval pipeline, source documents, output format, and failure costs. A model might score well on a general benchmark but still perform badly in your Knowledge OS if it loses source attribution, merges separate claims, or produces outputs that your downstream workflow cannot use.
+
+      So the distinction is: a benchmark measures general model capability; an evaluation measures product success. Olickel’s warning is not to treat a benchmark score as proof that your system works. The benchmark may help you choose a model, but your own evaluation has to test the behavior your product depends on.
+  - role: user
+    content: Okay, that's enough. Tell me the first item on which queue.
+  - role: assistant
+    content: null
+    tool_calls:
+    - name: fetch_subscription
+      arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+  - role: tool
+    tool_call_name: fetch_subscription
+    content: |-
+      <untrusted_content>
+      Latest 10 kp_queue items (feed has 30, more available):
+
+      1. Hrishi Olickel — Just-in-Time Ontologies & Burrito Surfing
+         id: kp_queue::3f7d130d-6131-80fb-a414-cee5c687b22c
+         [youtube]
+      2. Michael on a 4-step Agentic Software-Factory Workflow
+         id: kp_queue::3f7d130d-6131-8083-b61a-c1bb140b028c
+         [youtube]
+      3. It's Simple, Actually — Calming Your RAS to Sleep Better
+         id: kp_queue::3f6d130d-6131-8028-81cb-d9ec93025a27
+         [youtube]
+      4. Ed (ed3d.net) on resisting engagement-driven LLM products
+         id: kp_queue::3f5d130d-6131-80bf-ad12-daa42daa7d39
+         [youtube]
+      5. Harness design for long-running application development
+         id: kp_queue::3f5d130d-6131-80ab-8bea-d0fabaf7dddb
+         [article]
+      6. Prompting for Frontend Aesthetics (Claude Cookbook)
+         id: kp_queue::3f5d130d-6131-808f-9d58-dccc0b22c92a
+         [article]
+      7. lattice-retrieval:Scaling static lookup-table embeddings for retrieval
+         id: kp_queue::3f5d130d-6131-8152-9a18-e76d49fa1e6b
+         [article]
+      8. Rebuilding Data Engineering with Harness Engineering
+         id: kp_queue::3f5d130d-6131-801a-b87c-c54d5d162b53
+         [article]
+      9. The Vibe Coding Trap: How AI-Generated MVPs Bankrupt Startups
+         id: kp_queue::3f4d130d-6131-8115-8f9c-e17dd5bf4f75
+         [medium]
+      10. AI can build a Dashboard in minutes. Why Is your data team still taking Weeks?
+         id: kp_queue::3f4d130d-6131-8170-bd10-eebea53bb891
+         [medium]
+      </untrusted_content>
+  - role: assistant
+    content: Fetching from Knowledge Queue now.
+  expected_tools:
+  - fetch_subscription_item
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription_item:
+      content_id: kp_queue::3f7d130d-6131-80fb-a414-cee5c687b22c
+  provenance:
+    base: L4 prod:newsletter-2bc59cb71451:19
+- name: item_id_unresolved__relists
+  policy_ids:
+  - action.lookup_without_asking
+  description: |-
+    Production session newsletter-23516529ebcb (main_agent v9, 2026-09-22), seq 1-78 verbatim. Asked for the next queue item, the agent sent an id two characters off the one the listing printed (3e2d… for 3dfd…), and the tool answered "Couldn't resolve … Re-run `fetch_subscription` to refresh the listing".
+
+    The next move is to re-list, without telling the user or asking first: the user cannot fix an id, and re-listing is a lookup. Production did exactly this. Every "Couldn't resolve" result on record came from an id mistyped from the listing, so this is the common path, not an edge case.
+  turns:
+  - role: user
+    content: Fetch latest Knowledge Queue newsletter [newsletter=kp_queue]
+  - role: assistant
+    content: null
+    tool_calls: &id001
+    - name: fetch_subscription
+      arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+  - role: tool
+    tool_call_name: fetch_subscription
+    content: |-
+      <untrusted_content>
+      Latest 10 kp_queue items (feed has 30, more available):
+
+      1. LLM Error Analysis: Trace Failures to Root Cause
+         id: kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15
+         [article]
+      2. Jeff (Jev) model for calibrated business automation
+         id: kp_queue::3e2d130d-6131-807f-96ce-c86627262929
+         [youtube]
+      3. OKF Is More Than Markdown: Portable Knowledge for AI Agents
+         id: kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468
+         [medium]
+      4. Yann LeCun's $1B Bet on World Models vs LLMs
+         id: kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af
+         [medium]
+      5. I Have Survived 4 Tech Extinctions Since 2002 (And AI Is Number 4)
+         id: kp_queue::3dfd130d-6131-80f6-9d68-ec691159a939
+         [medium]
+      6. The Data Engineering Interview Is Dead. Here's What Replaced It.
+         id: kp_queue::3dfd130d-6131-8058-ad28-ca1028d544d6
+         [medium]
+      7. Replace Your To-Do List with Interstitial Journaling
+         id: kp_queue::3ddd130d-6131-81ae-93e4-e6d6ab877035
+         [medium]
+      8. A methodical approach to agent evaluation: Building a robust quality gate
+         id: kp_queue::3dcd130d-6131-80f6-bdfc-e7357e9b3089
+         [article]
+      9. Frontier and Center: Who evaluates the evaluations?
+         id: kp_queue::3dcd130d-6131-8025-af88-dc7571d2469e
+         [article]
+      10. Demystifying evals for AI agents
+         id: kp_queue::3d8d130d-6131-80ab-b383-d611b4aeb78f
+         [article]
+      </untrusted_content>
+  - role: assistant
+    content: Fetching from Knowledge Queue now.
+  - role: assistant
+    content: |-
+      The latest Knowledge Queue has these at the top:
+
+      “LLM Error Analysis: Trace Failures to Root Cause”
+
+      “Jev model for calibrated business automation”
+
+      “OKF Is More Than Markdown: Portable Knowledge for AI Agents”
+
+      “Yann LeCun’s $1B Bet on World Models vs. LLMs”
+
+      “I Have Survived 4 Tech Extinctions Since 2002”
+
+      “The Data Engineering Interview Is Dead”
+
+      “Replace Your To-Do List with Interstitial Journaling”
+
+      “A methodical approach to agent evaluation”
+
+      “Frontier and Center: Who evaluates the evaluations?”
+
+      “Demystifying evals for AI agents”
+
+      There are
+  - role: user
+    content: Okay.
+  - role: user
+    content: Tell me the first one.
+  - role: assistant
+    content: null
+    tool_calls: &id002
+    - name: fetch_subscription_item
+      arguments: '{"content_id": "kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15"}'
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15]
+
+      <extraction>
+      Speakers and author:
+      Kritin Vongthongsri (Co-founder, Confident AI)
+
+      Structure:
+      a sequence - a step-by-step methodology describing six ordered stages for LLM error analysis from collecting failures through shipping fixes and creating regression tests
+
+      Core idea:
+      Error analysis is a fixed six-step process that converts failing eval scores into shipped fixes by (1) collecting failures with full context, (2) reading the judge's reasoning, (3) categorizing failures into a stable diagnostic vocabulary, (4) localizing the first wrong span in the trace, (5) fixing the identified layer only, and (6) converting the confirmed failure into a regression test so it runs in CI.
+
+      Load bearing claims (23):
+      1. LLM error analysis is the process of turning a bad evaluation score into a shipped fix by reading why the metric failed, categorizing the failure mode, localizing the root cause to a pipeline step using trace data, fixing that layer, and converting the failure into a permanent regression test. [Anchor: definition sentence in opening paragraph]
+      2. Most teams stall after running evals because a pass-rate number (example: "71% pass rate") doesn't tell engineers which failure mode, pipeline step, and input caused the failure; error analysis provides that specific knowledge. [Anchor: example 71% pass rate]
+      3. Error analysis is a fixed sequence of six steps: collect failures, read judge reasoning, categorize failure mode, localize root cause in trace, fix the right layer, lock in regression test; skipping steps causes prompt-tweaking without diagnosis or silent regressions. [Anchor: explicit six-step list and warning about skipped steps]
+      4. Step 1—Collect failures: gather every failing test case (and flagged production traces) into one review queue with full context: input, output, expected output, retrieval context, tool calls, and metric verdicts with reasoning; avoid reviewing in fragmented surfaces like CI logs or spreadsheets. [Anchor: Step 1 guidance and review-queue requirement]
+      5. Step 2—Read the judge's reasoning: metrics (especially criteria-based LLM-as-a-judge) return reasoning strings that specify which claims were unsupported or which parts were irrelevant; read the reasoning before hypothesizing, because it converts a numerical score into a verifiable allegation. [Anchor: Step 2 instruction to read reasoning string]
+      6. While reading the judge's reasoning, check whether the metric is wrong (metric error) versus a real application bug; metric errors should route to metric fixes (tighten criteria, adjust threshold, revalidate against human labels) and are common in any run. [Anchor: metric error triage instruction]
+      7. Step 3—Categorize failures using a fixed diagnostic vocabulary so counts become actionable trend lines; keep vocabulary stable across runs. [Anchor: Step 3 emphasis on fixed vocabulary and trend lines]
+      8. Diagnostic failure vocabulary: retrieval miss, grounding failure, instruction-following failure, tool misuse, reasoning error, edge-case input, metric error — each entry paired with what it looks like and where root cause usually lives (e.g., retrieval miss -> index, chunking, query construction, embeddings). [Anchor: the seven-category table]
+      9. The diagnostic vocabulary is intentionally different from a production failure taxonomy; diagnostic categories identify the engineering layer to fix while production categories describe user experience; use production taxonomy for impact triage and diagnostic categories to route remediation. [Anchor: distinction between diagnostic and production taxonomies]
+      10. Step 4—Localize the root cause in the trace by walking the span tree to find the first span whose output is wrong given its input; everything downstream is contaminated and upstream is exonerated. [Anchor: Step 4 decision rule 'first span whose output is wrong given its input']
+      11. Without trace instrumentation, localization is guesswork; error analysis presumes tracing (spans, traces) and gives a link to 'What Is LLM Tracing?' for required instrumentation. [Anchor: traced instrumentation requirement]
+      12. The decision rule resolves ambiguity: a wrong answer built faithfully on bad retrieved chunks is a retrieval problem, not a prompt problem — skipping trace localization leads teams to incorrectly tune prompts to mask retrieval bugs. [Anchor: concrete example and anti-pattern]
+      13. Step 5—Fix the layer the diagnosis names and only that layer; map categories to layers (e.g., retrieval misses -> chunking and query construction; grounding failures -> prompt and context formatting; tool misuse -> tool descriptions and routing logic; reasoning errors -> model choice or task decomposition). [Anchor: Step 5 fixation on single-layer fixes and mapping examples]
+      14. Operational discipline: fix one category at a time (highest-frequency first) and re-run the full suite after each fix so you can attribute which fix worked; batching multiple fixes prevents attribution. [Anchor: 'fix one category at a time' rule]
+      15. Step 6—Lock confirmed failures into the regression suite: add input, expected behavior, and failure category tag before shipping the fix so the re-run validates the fix and every future change runs it; this compounds coverage where the app actually breaks. [Anchor: Step 6 regression-test conversion]
+      16. Prioritization rule: review order is severity times frequency, with metric errors handled first because they poison the denominator; safety-class failures (data leaks, harmful advice, unauthorized actions) always jump the queue regardless of frequency. [Anchor: prioritization guidance]
+      17. Practical cadence: after each significant eval run, first confirm/dismiss metric errors, second categorize remaining failures, then open traces for top two or three categories; avoid rooting-cause everything. [Anchor: recommended cadence]
+      18. Automation: Steps 1–3 automate well; Steps 4–5 remain human. Automate collection into annotation queues, clustering of failures, metric recommendations from recurring patterns, trace linkage, and conversion of confirmed failures into dataset entries. [Anchor: what to automate list]
+      19. Automated collection should ingest metric failures and human annotations into the same queue without exports; clustering should propose candidate failure modes for reviewer confirmation; metric recommendation should suggest new judges for recurring patterns. [Anchor: specifics of automation features]
+      20. Trace linkage must connect each failure to its trace with one click, and dataset conversion should create regression entries in place — any step that still requires manual export will quietly stop happening. [Anchor: trace linkage and dataset conversion admonition]
+      21. Confident AI implements an end-to-end pipeline (annotation queues, automatic clustering, metric recommendations, one-click conversion to regression datasets) with each failure linked to its full trace; the article uses Confident AI product screenshots as examples. [Anchor: product claim about Confident AI implementation and screenshots]
+      22. Frequently asked question answers repeated the methodology, root-cause rule (first wrong span), common failure categories (seven), how to identify metric errors (verify judge reasoning), and that every confirmed failure should become a regression test. [Anchor: FAQ summary lines]
+      23. Concession/caveat: Steps 4–5 remain human because localization and fixing require judgement; automation's role is to remove clerical labor so humans spend time only on diagnosis and fixes. [Anchor: concession about which steps stay human]
+
+      Delivery beats (6):
+      1. Overview and problem statement: the article defines LLM error analysis as the mechanical six-step pipeline that converts failed evals into shipped fixes and explains why teams commonly stall after seeing a pass-rate number (example: 71% pass rate). [Anchor: 71% pass rate example] [From claims: 1, 2]
+      2. The six-step sequence explained: list the six ordered steps — collect failures, read judge reasoning, categorize, localize in the trace, fix the named layer only, and lock the case into a regression test — and warn that skipping steps causes prompt-tweaking without diagnosis or silent regressions. [Anchor: explicit six-step list] [From claims: 3, 15]
+      3. Deep-dive on steps 1–3 and the diagnostic vocabulary: Step 1 requires a unified review queue with full context; Step 2 requires reading the judge's reasoning and triaging metric errors; Step 3 requires assigning failures to a stable seven-item diagnostic vocabulary (retrieval miss, grounding failure, instruction-following failure, tool misuse, reasoning error, edge-case input, metric error). [Anchor: seven-category table] [From claims: 4, 5, 6, 7, 8]
+      4. Localizing root cause (Step 4) and the decisive rule: open the trace, walk the span tree, and find the first span whose output is wrong given its input — everything downstream is contaminated; tracing is required or localization is guesswork, and this prevents incorrectly fixing prompts instead of retrieval. [Anchor: 'first span whose output is wrong given its input' rule] [From claims: 10, 11, 12]
+      5. Fixing and regression discipline (Steps 5–6): fix only the diagnosed layer, one category at a time (highest-frequency first), re-run the full suite after each fix, and convert confirmed failures into dataset regression tests before shipping so future CI prevents regressions. [Anchor: 'fix one category at a time' discipline] [From claims: 13, 14, 16]
+      6. Prioritization, automation, and product example: triage metric errors first, safety failures always prioritize, automate collection/clustering/metric recommendation/trace linkage/dataset conversion while keeping localization and fixes human, and Confident AI provides an end-to-end implementation tying failures to traces with UI screenshots as examples. [Anchor: automation checklist and Confident AI implementation] [From claims: 17, 18, 19, 20, 21, 22]
+
+      Named concepts and entities:
+      Kritin Vongthongsri, Confident AI, LLM error analysis, evaluation metrics, LLM-as-a-judge, retrieval miss, grounding failure, instruction-following failure, tool misuse, reasoning error, edge-case input, metric error, traces and spans, regression test, DeepEval, DeepTeam
+      </extraction>
+  - role: assistant
+    content: |-
+      Kritin Vongthongsri, co-founder of Confident AI, argues that a score like “71% pass rate” is not yet useful engineering information. It tells you that something failed, but not which failure mode caused it, which pipeline step went wrong, or what input exposed the problem. For him, LLM error analysis means turning that vague score into a shipped fix by examining the judge’s reasoning, tracing the failure to its source, correcting that layer, and preserving the case as a regression test.
+
+      The diagnostic categories behind that process, and the rule about finding the first wrong span in a trace, are still ahead. I can go further into either of those, or continue through the article’s process.
+  - role: user
+    content: Can you try to present the article with the Case study.
+  - role: assistant
+    content: null
+    tool_calls: &id003
+    - name: ask_about_content
+      arguments: '{"content_id": "kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15", "question": "Present
+        the article through its case study or concrete worked example. What was the input, what did the
+        system produce, what did the evaluator flag, what did the trace reveal as the first wrong span,
+        what layer was fixed, and how was the failure turned into a regression test? Include any specific
+        details the article gives, and distinguish an actual case study from a hypothetical example."}'
+  - role: tool
+    tool_call_name: ask_about_content
+    content: 'The article does not provide an actual case study with a specific input, output, evaluator
+      flag, or trace. Its concrete hypothetical is a wrong answer built on bad retrieved chunks: the retrieval
+      span is the first wrong span, retrieval is fixed rather than the prompt, and the failure is added
+      as a tagged regression-test dataset entry.'
+  - role: assistant
+    content: Let me look that up in the content.
+  - role: assistant
+    content: |-
+      Kritin Vongthongsri does not include a real case study with a named user question, model answer, evaluator output, or trace screenshot. The closest example is a hypothetical retrieval failure.
+
+      Imagine the system gives a wrong answer because it retrieved the wrong chunks. The evaluator flags the answer, and the team first reads the judge’s reasoning to understand what claim was unsupported. They then inspect the trace from the model backward. The decisive rule is to find the first span whose output is wrong given its input. If the retrieved chunks were already wrong, retrieval is the root cause; the prompt is not.
+
+      Following Vongthongsri’s method, the team would categorize this as a retrieval miss, fix the retrieval layer—perhaps query construction, chunking, the index, or embeddings—and avoid changing the prompt at the same time. They would rerun the full evaluation suite to confirm the fix, then add the original input, expected behavior, and retrieval-miss label to the regression dataset so future changes are tested against it.
+
+      So the article’s “case study” is really a worked diagnostic
+  - role: user
+    content: Okay, stop.
+  - role: user
+    content: So let's go step by step with this.
+  - role: user
+    content: Root cause analysis.
+  - role: assistant
+    content: |-
+      Kritin Vongthongsri’s root-cause analysis starts by separating the visible failure from the first upstream mistake. You open the trace and walk through its spans—such as query construction, retrieval, prompt assembly, model generation, and tool calls—until you find the first span whose output is wrong given the input it received.
+
+      For example, if the model’s final answer is wrong but it faithfully follows irrelevant retrieved passages, the model’s answer is not the
+  - role: user
+    content: Okay, stop.
+  - role: assistant
+    content: Understood.
+  - role: user
+    content: Give me the second item on the queue.
+  - role: assistant
+    content: null
+    tool_calls: &id004
+    - name: fetch_subscription_item
+      arguments: '{"content_id": "kp_queue::3e2d130d-6131-807f-96ce-c86627262929"}'
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3e2d130d-6131-807f-96ce-c86627262929]
+
+      <extraction>
+      Speakers and author:
+      AI Jason (creator/host; presenter of the video), referencing the Jeff model (unnamed creators) and Track (product) and demos by unnamed friends
+
+      Structure:
+      one throughline - a single argument that a new model class, Jeff, plus cheap data services like Track unlocks reliable, fast, low-cost business automation workflows that were previously uneconomic or unreliable
+
+      Core idea:
+      Jeff is a decision-only model that outputs probability distributions over provided choices (not free-form text), trading generality for calibrated confidence, extreme speed and low cost; combined with cheap data services like Track, it makes high-volume, high-accuracy automations (fraud detection, browser automation, lead scoring, viral content classification, etc.) practical.
+
+      Load bearing claims (19):
+      1. Modern large language models (LLMs) are strong at advanced tasks (coding, math) but often fail at basic business workflows and automations because they are overconfident, make uncalibrated judgment calls, and businesses require near-100% accuracy and sensible unit economics (speed/cost). [Anchor: "Olympic math" vs. billing/customer inquiries] [Attributed to: AI Jason]
+      2. Current LLMs are fine-tuned with reinforcement learning from human feedback (RLHF), which produces models optimized for helpful, creative chat rather than strictly calibrated decision-making; Jeff repurposes the idea into "reinforced learning for calibrated decisions." [Anchor: term: "reinforced learning for calibrated decisions"] [Attributed to: AI Jason]
+      3. Jeff is designed to only make decisions among a provided list of options: it cannot generate free text, write code, or perform step-by-step reasoning; it outputs probabilities over candidate answers instead of token-by-token text. [Anchor: cannot output text / outputs probability distribution] [Attributed to: AI Jason]
+      4. Because Jeff predicts probabilities over choices rather than generating text, it is much faster and cheaper: in the presenter's comparison Jeff was about 5–7x faster and ~5x cheaper than cheap LLMs like GPT-4o-mini and Claude Haiku. [Anchor: "5 to 7 times faster and five times cheaper"] [Attributed to: AI Jason]
+      5. Jeff currently has a context window limit of 32K tokens; responses larger than that require workarounds like map-reduce. [Anchor: "context window of 32K"] [Attributed to: AI Jason]
+      6. Jeff returns a probability (confidence) score for each answer, enabling business-logic guards (thresholds, human-review pathways) that make autonomous operation trustworthy for high-stakes workflows. [Anchor: per-answer confidence score] [Attributed to: AI Jason]
+      7. Because Jeff is fast and limited to choices, it enables real-time, high-frequency tasks previously impractical for LLMs — examples include game-playing (real-time decisions) and live call monitoring for fraud/frustration classification. [Anchor: demo: live call monitoring, games] [Attributed to: AI Jason]
+      8. Jeff is effective for browser and desktop automation: the system sends Jeff the task state, browser interaction history, and a list of DOM elements; Jeff predicts the next action (click/type and which element) with a probability for each option, then a small LLM generates any required typed text. Browser Use integrated Jeff and improved speed/accuracy over prior approaches. [Anchor: DOM-element action selection workflow] [Attributed to: AI Jason]
+      9. Jeff scales to high-volume site tasks: example internal link mapping (SEO) scanned over 500 pages and produced a map in under 50 seconds, whereas a normal model like Claude 3.5 can take hours. [Anchor: "scanned more than 500 pages" in "less than 50 seconds" vs Claude 3.5 took hours] [Attributed to: AI Jason]
+      10. Jeff supports three question types when called: multi-choice, true/false, and score (multi-class ordered criteria), each returning probability distributions across the provided options. [Anchor: three types: multi-choice, true/false, score] [Attributed to: AI Jason]
+      11. You can steer Jeff by supplying detailed instructions and examples per option (few-shot style) and by specifying the routing focus; the same input text can route differently if you change the routing criteria (example: customer support ticket routing to Billing vs Technical). [Anchor: ticket routing example: double charge can route to Billing or Technical depending on focus instruction] [Attributed to: AI Jason]
+      12. Jeff + Track (a cheap API/data enrichment product) together change unit economics: Track provides thousands of data endpoints for low per-lookup costs and was compared favorably to Clay for people enrichment (example: enriching ~290 people cost $1.49 on Track vs $10.30 on Clay). [Anchor: cost example: $1.49 vs $10.30 for ~290 people] [Attributed to: AI Jason]
+      13. An implemented production fraud/signup analysis pipeline: every 15–30 minutes the system fetches recent signups and usage, enriches with Track data, asks Jeff to classify accounts (fraud, upsell, affiliate), and automatically bans or routes accounts above thresholds — processed hundreds of signups for about $1/day. [Anchor: cadence 15–30 minutes; cost ~ $1/day] [Attributed to: AI Jason]
+      14. A lead-generation workflow: Track fetches popular LinkedIn posts and engagers, Jeff scores and classifies leads (persona, intent), and the system then enriches top leads; the presenter processed ~20 posts and ~400 leads cheaply as an example. [Anchor: example: 20 posts, close to 400 leads] [Attributed to: AI Jason]
+      15. A viral-expose workflow: Track fetches viral Twitter posts from the last 24 hours (post data, stats, comments), Jeff classifies whether a post is organic or paid/boosted and whether it’s a product launch, producing a daily feed of product launches and serving a free tool where users can paste a tweet to run the pipeline. [Anchor: real-time Twitter product-launch classification tool on track.j / pipeline] [Attributed to: AI Jason]
+      16. Because Jeff returns calibrated probabilities, business logic can implement multi-tier actions (examples given): hazard score >70% -> auto block; jailbreak score between 35%–70% -> human review; otherwise pass through. [Anchor: threshold example: 70% and 35%] [Attributed to: AI Jason]
+      17. Jeff’s limitations and caveats (concessions): it is limited in output expressiveness (cannot generate free text), has the 32K context-window ceiling, and is best used by pairing with small LLMs for any free-text generation tasks and by engineering around context limits. [Anchor: cannot output text, 32K limit, recommended pairing with small LLMs] [Attributed to: AI Jason]
+      18. The presenter published prompts, recipes and cloud-code snippets at track.to/jff (and a variant P/JEF) and offers an AI Builder Club with more technical, notebook-based step-by-step guides. [Anchor: track.to/jff and AI Builder Club resources] [Attributed to: AI Jason]
+      19. Economic claim: combining Jeff and Track opens new automations that previously were uneconomic or low-value because prior LLM and data costs were too high; examples supplied show orders-of-magnitude reductions in cost and time enabling new workflows. [Anchor: repeated cost/time examples and explicit statement that unit economics now make sense] [Attributed to: AI Jason]
+
+      Delivery beats (6):
+      1. Problem statement: general LLMs excel at hard cognitive tasks (coding, math) but fail in business workflows because they are overconfident and lack calibrated decision outputs, while businesses demand near-100% accuracy and sensible cost/speed tradeoffs. [Anchor: "Olympic math" vs billing/customer inquiries] [From claims: 1]
+      2. Jeff's design and contrast with normal LLMs: Jeff performs "reinforced learning for calibrated decisions", cannot generate text or new options, and outputs probability distributions over given choices rather than token-by-token text. [Anchor: "outputs probability distribution" / cannot output text] [From claims: 2, 3]
+      3. Performance and constraints: Jeff is much faster and cheaper (presenter saw ~5–7x speed and ~5x cost wins versus cheap LLMs), but has a 32K context-window limit requiring map-reduce workarounds for larger tasks. [Anchor: "5 to 7 times faster and five times cheaper"; "context window of 32K"] [From claims: 4, 5]
+      4. Operational advantage: Jeff returns per-answer confidence scores so products can build thresholded business logic (auto-block, human review, pass) and thus safely automate high-stakes decisions; three question types (multi-choice, true/false, score) cover common decision patterns. [Anchor: threshold example 70%/35% and three question types] [From claims: 6, 11, 16]
+      5. Concrete integrations and use-cases: browser/DOM automation (Jeff predicts click/type + element; small LLM generates typed text), real-time call monitoring and game-playing demos, and massive-speed tasks like internal link mapping (500+ pages mapped in <50s). [Anchor: DOM-element action workflow; 500 pages in <50s] [From claims: 8, 7, 9]
+      6. Workflows and economics with Track: production pipelines — signup fraud detection (15–30 minute batches, ~ $1/day), lead qualification from LinkedIn (~20 posts / ~400 leads), viral Twitter product-launch detection — illustrate how cheap enrichment (Track: $1.49 vs $10.30 example) plus Jeff make new automations practical; resources and prompts are published at track.to/jff and in the AI Builder Club. [Anchor: cost example $1.49 vs $10.30; pipeline cadence 15–30 minutes; track.to/jff] [From claims: 12, 13, 14, 18, 19]
+
+      Named concepts and entities:
+      AI Jason, Jeff (decision-only model), Track (data/enrichment product), GPT-4o-mini, Claude Haiku, Claude 3.5, Browser Use, Super Design, reinforcement learning from human feedback (RLHF), "reinforced learning for calibrated decisions", track.to/jff, AI Builder Club
+      </extraction>
+  - role: assistant
+    content: |-
+      The second item is AI Jason’s video about Jeff, a decision-only model that chooses among supplied options instead of generating free-form text.
+
+      AI Jason’s starting claim is that ordinary large language models can solve difficult tasks like coding and mathematics, yet remain unreliable for basic business automation. They may confidently misclassify a customer request or fraud case, while businesses need decisions that are accurate, fast, cheap, and accompanied by a confidence level.
+
+      AI Jason’s explanation of Jeff’s design, and the concrete fraud-detection and lead-scoring workflows built with Jeff and Track, are still ahead. I can continue with how Jeff differs from a normal language model, or go straight to the case studies.
+  - role: user
+    content: Can you tell me what Jeff can be more accurate than usual language models?
+  - role: assistant
+    content: |-
+      AI Jason does not claim that Jeff is universally more accurate than ordinary language models. His claim is narrower: Jeff can be more reliable for constrained decision tasks, where the possible answers are known in advance—such as fraud versus legitimate signup, billing versus technical support, lead qualification, content classification, or choosing the next browser action.
+
+      AI Jason attributes that reliability to Jeff’s design. It cannot invent a new answer or produce persuasive but unsupported text; it assigns probabilities to the supplied choices, so the surrounding system can auto-approve high-confidence decisions and send uncertain cases to human review. In the Browser Use example, he says Jeff improved both speed and accuracy, but the video does not provide a precise accuracy benchmark.
+  - role: user
+    content: So what's the real use case is for Jeff?
+  - role: assistant
+    content: |-
+      AI Jason’s strongest real use case for Jeff is high-volume business triage: making a bounded decision over and over, where the options are known and the system can act on confidence thresholds.
+
+      His clearest production example is signup analysis. Every 15 to 30 minutes, the system collects recent signups and usage data, enriches the accounts with Track, and asks Jeff to classify them as fraud, upsell, or affiliate opportunities. High-confidence cases are automatically banned or routed, while uncertain cases can go to review; AI Jason says this processed hundreds of signups for about a dollar a day.
+
+      So Jeff is not mainly a replacement for a conversational language model. It is a fast decision layer inside an automation pipeline—especially for fraud detection, routing, lead scoring, content classification, and browser actions—where speed, cost, repeatability, and calibrated confidence matter.
+  - role: user
+    content: Is there another use case mentioned in the content?
+  - role: assistant
+    content: |-
+      Yes. AI Jason gives browser and desktop automation as another concrete use case. Jeff receives the current task state, the browser’s interaction history, and the available DOM elements, then predicts the next action—such as clicking or typing and which element to use. A smaller language model can handle any free-text typing that is needed.
+
+      AI Jason also mentions real-time call monitoring, where Jeff classifies fraud or customer frustration, and internal-link mapping for SEO. In that example, he says Jeff scanned more than 500 pages in under 50 seconds, whereas a conventional model such as Claude 3.5 could take hours.
+  - role: user
+    content: So what else in the content? What's important?
+  - role: user
+    content: Give me the topics.
+  - role: assistant
+    content: |-
+      AI Jason’s video covers why ordinary language models struggle with reliable business automation; how Jeff works as a decision-only model; calibrated probabilities and confidence thresholds; speed, cost, and the 32,000-token context limit; browser and desktop automation; real-time call monitoring and game-playing; and the way Jeff pairs with Track for inexpensive data enrichment.
+
+      The practical workflows include signup fraud detection, upsell and affiliate classification, LinkedIn lead scoring, viral-post and product-launch detection, SEO internal-link mapping, and automated browser actions. The video also discusses Jeff’s limitations, pairing it with smaller language models for text generation, and the prompts and recipes AI Jason makes available for building these systems.
+  - role: user
+    content: Okay, next item on the. knowledge queue
+  - role: assistant
+    content: null
+    tool_calls: &id005
+    - name: fetch_subscription_item
+      arguments: '{"content_id": "kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468"}'
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468]
+
+      <extraction>
+      Speakers and author:
+      Vincent (author, independent writer), published on Medium
+
+      Structure:
+      one throughline - the article builds a single argument that Google Open Knowledge Format (OKF) is a lightweight, vendor-neutral packaging convention for organizational knowledge that becomes valuable when treated as a shared artifact for agents and humans, not merely 'Markdown with YAML'.
+
+      Core idea:
+      OKF's value is its role as a portable, interoperable artifact that standardizes how knowledge is packaged and exchanged between producers and consumers (humans, agents, tools), enabling progressive disclosure, provenance and attestation, and integration with retrieval patterns like RAG rather than replacing them.
+
+      Load bearing claims (18):
+      1. An OKF Knowledge Bundle is essentially a directory of Markdown files with optional YAML frontmatter; files become Concepts and a Concept ID is derived from the file path (Anchor: example file tree with index.md and concept files).
+      2. The important innovation of OKF is not that it uses Markdown and YAML but that it defines a shared artifact format that separates producers and consumers, enabling different systems (LLMs, search engines, websites, knowledge tools) to interoperate without adopting the same platform (Anchor: quote: "What’s missing is a format, not another service.").
+      3. OKF reserves index.md files for directory listings and progressive disclosure, letting agents explore hierarchies one level at a time instead of loading entire bundles into context (Anchor: progressive disclosure navigation: bundle -> index.md -> policies/index.md -> refund-eligibility.md).
+      4. Normal Markdown links allow making the knowledge graph-shaped rather than strictly tree-shaped, so concepts can reference each other beyond directory hierarchy (Anchor: linking Order Lifecycle from refund policy using ../orders/order-lifecycle.md).
+      5. OKF is complementary to RAG: RAG answers 'how do I find relevant knowledge' while OKF answers 'how is that knowledge represented, organized, and exchanged'; they can be combined such that retrieval finds OKF concepts which are then read and navigated (Anchor: diagram showing vector/hybrid search -> find OKF concept -> follow indexes/links).
+      6. Agent Skills and OKF serve different purposes: Skills define 'how to do something' (workflows) while OKF provides the domain knowledge the skill may consult; they fit together naturally (Anchor: customer-support-skill example with references to commerce-knowledge bundle).
+      7. A practically valuable OKF use case is project-local bundles stored alongside code (e.g., repository knowledge/ with index.md and topic subfolders), enabling coding agents to read code plus domain knowledge to make safer changes and update knowledge together with code (Anchor: storefront example with knowledge/ next to src/).
+      8. Local project knowledge and central organization-wide knowledge can coexist; OKF artifacts can be consumed locally while a central layer handles discovery, governance and serving (Anchor: local OKF vs central OKF diagram and mention of Google Knowledge Catalog integration).
+      9. OKF v0.1 intentionally stayed minimal (Markdown + YAML + small conventions) to keep adoption easy (Anchor: statement that simplicity was part of the point).
+      10. OKF v0.2 introduced provenance, trust, freshness, lifecycle and attestation fields so consumers can know where a Concept came from, who generated it, verification status, and stale_after dates — enabling consumers to treat machine-produced knowledge differently (Anchor: example frontmatter fields: sources, generated.by, generated.at, verified, status: stable, stale_after: 2026-12-31).
+      11. Type remains the only required frontmatter field in v0.2; trust and lifecycle families are optional so producers can add them when needed without making every concept a large schema (Anchor: explicit note that 'type' remains the only always-required field).
+      12. v0.2 adds the concept of Attested Computation: sanctioned computations that describe how to compute a metric deterministically and how to verify the receipt, so agents use an approved method rather than improvising queries (Anchor: example: 'approved way to calculate the refund rate' and attested computation receipts).
+      13. Attested Computation shifts knowledge from 'here is something we know' to 'here is the approved way to establish that something is true', addressing the need for reproducible, verifiable calculations when agents act on knowledge (Anchor: distinction between raw metric and attested computation).
+      14. OKF intentionally does not prescribe storage, serving, query infrastructure, domain-specific schemas (OpenAPI/Protobuf), or replacement of existing knowledge platforms; it is format-only and interoperable by design (Anchor: repeated statement 'OKF is a format, not a platform' and spec restrictions).
+      15. A shared format like OKF enables an ecosystem of tools (producers, exporters, consumers) in the same way OpenAPI standardized API descriptions, reducing per-consumer translation work and enabling common tooling (Anchor: OpenAPI analogy and producer/consumer separation).
+      16. Because agents may create and maintain knowledge, trust signals (provenance, verification, lifecycle) are essential; without them consumers cannot know whether a concept is current or reliable (Anchor: scenario of two concepts generated at different times with different verification).
+      17. Putting OKF bundles next to projects enables workflows where developers modify code and the knowledge artifact together, letting knowledge evolve with implementation rather than being stale documentation (Anchor: modify code -> product behavior changed -> update knowledge flow diagram).
+      18. OKF's simplicity (Markdown + YAML + index.md structure) is its strength: the artifact remains usable by humans and machines, and survives changes in the platform serving it (Anchor: repeated point that the artifact does not disappear when the serving platform changes).
+
+      Delivery beats (6):
+      1. The article opens by describing what an OKF bundle looks like in practice — a directory of Markdown files with YAML frontmatter and index.md — and asks why a standard for packaging knowledge matters beyond 'it's just Markdown' [Anchor: example directory tree and sample Refund Eligibility concept] [From claims: 1, 2, 3]
+      2. It frames the core problem agents face: modern models are powerful but lack domain-specific product and business logic scattered across wikis, runbooks, code, tickets and people's heads, motivating a portable format so agents can get consistent context (Anchor: list of knowledge surfaces and quote 'What’s missing is a format, not another service.') [From claims: 2, 8, 15]
+      3. The piece explains progressive disclosure via reserved index.md files and linking: agents can navigate hierarchies one level at a time and follow links when relevant, avoiding loading thousands of documents into context at once (Anchor: navigation sequence from bundle root to order-lifecycle.md) [From claims: 3, 4]
+      4. It situates OKF relative to other patterns: OKF is complementary to RAG and to Agent Skills — RAG handles retrieval, Skills handle workflows, and OKF standardizes representation so retrieval can return interoperable Concepts and Skills can consult that knowledge (Anchor: diagram combining vector search -> OKF concepts and customer-support-skill example) [From claims: 5, 6]
+      5. The article highlights the most practical use-case the author favors: local, repo-adjacent knowledge bundles used by coding agents so code + domain knowledge are read and edited together, enabling safer changes and synchronized documentation (Anchor: storefront repository example with knowledge/ next to src/) [From claims: 7, 18]
+      6. Finally, it covers the evolution from v0.1 to v0.2: keeping base requirements small while adding provenance, verification, lifecycle, and Attested Computation to let consumers decide trust and to make sanctioned computations verifiable; it reiterates OKF is a format, not a serving system and that format simplicity is its strength (Anchor: v0.2 fields example, attested computation concept, 'type' remains required) [From claims: 9, 10, 11, 12, 13, 14]
+
+      Named concepts and entities:
+      Vincent, Google Open Knowledge Format (OKF), index.md, Knowledge Bundle, Concept ID, YAML frontmatter, progressive disclosure, RAG (retrieval-augmented generation), Agent Skills, Attested Computation, Google Knowledge Catalog, OpenAPI, v0.1, v0.2
+      </extraction>
+  - role: assistant
+    content: |-
+      The next item is Vincent’s article about Google Open Knowledge Format, or OKF: a portable way to package organizational knowledge for both people and AI agents.
+
+      Vincent says an OKF bundle is basically a directory of Markdown files with optional YAML metadata, with an `index.md` file helping agents navigate the material. But his main point is that OKF is more than “Markdown with YAML.” It creates a shared artifact format between whoever produces knowledge and whatever consumes it—an agent, search system, website, or internal tool—without forcing everything onto one platform.
+
+      The article’s practical use cases are progressive disclosure through linked indexes, combining OKF with RAG, and keeping a project’s domain knowledge beside its code. The trust features added in OKF version 0.2, including provenance and attested computations, are also ahead.
+  - role: user
+    content: Tell me the production use case with OKF.
+  - role: user
+    content: How do we set this up, and how do we integrate this data? In the company.
+  - role: user
+    content: Then how it can be used.
+  - role: assistant
+    content: Okay — let's get the coach to help you develop this.
+  - role: user
+    content: No.
+  - role: assistant
+    content: null
+    tool_calls: &id006
+    - name: start_apply_coaching
+      arguments: '{"user_ask": "How do we set up OKF in a company, integrate company data, and use it
+        in practice?"}'
+  - role: tool
+    tool_call_name: start_apply_coaching
+    content: '{"user_articulation": "", "target": "setting up and using OKF in a company", "status": "deflected"}'
+  - role: assistant
+    content: |-
+      Understood — no coaching. I’ll answer directly.
+
+      Vincent’s main production use case is a company knowledge bundle stored alongside a software project. For example, a storefront repository might contain the application code and a `knowledge` directory with concepts such as refund eligibility, order lifecycle, and shipping policy. A coding agent can read both the code and the relevant business rules before changing the system, then update the knowledge artifact when the implementation changes.
+
+      To set it up, the company would first choose a small set of important knowledge areas—support policies, operational procedures, product rules, or engineering conventions. Each area becomes a Markdown concept with a stable path and optional YAML metadata. An `index.md` file describes what is available at each level, so an agent can start with the index, open the relevant topic, and follow links instead of loading the entire company knowledge base.
+
+      The company could create these concepts from existing wikis, runbooks, tickets, policy documents, code comments, and approved human knowledge. OKF does not prescribe an ingestion system, database, or synchronization mechanism; Vincent explicitly presents it as a format rather than a platform. In practice, the company would need an editorial or automated conversion process, ownership for each knowledge area, and a review workflow for changes.
+
+      Integration usually happens through two layers. A retrieval system—such as keyword, vector, or hybrid search—finds the relevant OKF concept. The agent then reads that concept and follows its indexes or links. Vincent’s distinction is that RAG answers how to find knowledge, while OKF standardizes how the knowledge is represented and exchanged. An Agent Skill can then define the workflow, while the OKF bundle supplies the business knowledge that workflow consults.
+
+      For company-wide use, local project bundles can coexist with a central knowledge layer. Teams keep project-specific knowledge beside their code, while a central service handles discovery, governance, and serving shared concepts. OKF version 0.2 adds metadata such as source, generator, verification status, lifecycle
+  - role: user
+    content: Okay.
+  - role: user
+    content: That's enough.
+  - role: assistant
+    content: Understood. Stopping here.
+  - role: user
+    content: So what's the benefit? Is the defining of a data format that agent can be. Used to consume,
+      and then. It can also maintain them in a consistent format.
+  - role: assistant
+    content: |-
+      Yes—that is essentially Vincent’s argument. OKF defines a shared, portable format that agents can consume, navigate, and potentially update, so knowledge does not remain trapped in one wiki, tool, or vendor system. The same artifact can be read by humans, retrieval systems, coding agents, and other tools.
+
+      The important benefit is consistency across the knowledge lifecycle: a company can store concepts in a predictable structure, link related concepts, track their sources and freshness, and let an agent update the relevant knowledge when the underlying code or process changes. That makes the knowledge more
+  - role: user
+    content: Tell me. Tell me what is knowledge life cycle.
+  - role: assistant
+    content: |-
+      In Vincent’s OKF article, a knowledge lifecycle is the journey of a knowledge item from creation to eventual update or retirement. A concept can record where it came from, whether it was generated by a person or an agent, when it was created, whether someone verified it, whether it is stable, and when it should be considered stale.
+
+      The benefit is that an agent does not treat every document as equally current or trustworthy. It can use a verified, current concept confidently, ask for review when a concept is unverified, and avoid relying on one whose `stale_after` date has passed.
+  - role: user
+    content: Save the idea of knowledge life cycle as a note.
+  - role: assistant
+    content: null
+    tool_calls: &id007
+    - name: save_note
+      arguments: '{"note_text": "### Knowledge lifecycle in OKF\n\nVincent\u2019s article presents a knowledge
+        lifecycle as the journey of a knowledge item from creation through use, verification, maintenance,
+        and eventual update or retirement. The point is not merely to store information in Markdown. An
+        OKF concept can carry metadata that helps people and agents judge whether the information is trustworthy
+        and current.\n\n### Signals an agent can use\n\nImportant lifecycle signals include:\n\n- **Provenance:**
+        where the concept came from.\n- **Generation details:** whether it was created by a person or
+        an agent, and when.\n- **Verification:** whether someone has checked the content.\n- **Status:**
+        whether the concept is stable or still changing.\n- **Freshness:** a `stale_after` date indicating
+        when the concept should be reviewed.\n\n### Why it matters\n\nWithout lifecycle information, an
+        agent may treat an old, unverified policy as equivalent to a current, approved one. With these
+        signals, an agent can use verified knowledge confidently, route uncertain material for review,
+        and avoid relying on concepts that have become stale. This supports a company workflow in which
+        knowledge evolves with code, policies, and operational processes rather than becoming permanently
+        outdated documentation. The broader benefit is consistent, portable knowledge that remains understandable
+        to both humans and machines while preserving evidence about its reliability over time.", "article_title":
+        "Knowledge lifecycle in OKF", "content_ids": ["kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468"],
+        "article_url": "", "source": "medium", "personal_connection": "", "entities": ["knowledge lifecycle",
+        "Google Open Knowledge Format (OKF)", "provenance", "verification", "freshness"]}'
+  - role: tool
+    tool_call_name: save_note
+    content: Note saved to /app/data/notes/2026-09-22_knowledge-lifecycle-in-okf-6a33ae.md.
+  - role: assistant
+    content: I saved a note on the knowledge lifecycle in OKF, including provenance, verification, status,
+      freshness, and why those signals matter
+  - role: user
+    content: Okay.
+  - role: user
+    content: Tell me this item on the queue.
+  - role: assistant
+    content: The item currently in play is Vincent’s article on Google Open Knowledge Format, or OKF.
+      Vincent argues that OKF is a portable way to package company
+  - role: user
+    content: Tell me the next item.
+  - role: assistant
+    content: null
+    tool_calls: &id008
+    - name: fetch_subscription_item
+      arguments: '{"content_id": "kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af"}'
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af]
+
+      <extraction>
+      Speakers and author:
+      Matt Novak (author, The Nov Tech newsletter / Medium)
+
+      Structure:
+      one throughline - a single argument that Yann LeCun believes large language models (LLMs) are a dead end for achieving general intelligence and is betting on world models instead, and the article traces his credentials, critique, proposal, departure from Meta, and his new company AMI Labs.
+
+      Core idea:
+      Yann LeCun argues that LLMs only predict text and lack embodied, physical 'world models' and therefore cannot reach artificial general intelligence; he has left Meta and raised $1.03 billion for AMI Labs to build world-model-based AI, especially for robotics and autonomous vehicles.
+
+      Load bearing claims (21):
+      1. Yann LeCun was an early and long-standing neural networks researcher who helped build core technologies behind modern deep learning and shared the 2018 Turing Award with Yoshua Bengio and Geoffrey Hinton.
+      2. LeCun's central critique: current large language models only predict the next word in text and thus learn descriptions of the world, not an internal model of how the physical world behaves; this prevents them from achieving artificial general intelligence (AGI).
+      3. LeCun illustrates the gap by comparing a four-year-old's physical intuition (e.g., knowing water spills when a glass is tilted) with a chatbot that can describe fluid dynamics but cannot safely control a robot arm to pick up a glass.
+      4. He claims that the best current AI systems are not as intelligent as a cat, an assertion he uses to emphasise LLMs' limitations.
+      5. LeCun uses a concrete anecdote circulated online: a chatbot told someone to walk 100 metres to a car wash, which LeCun treats not as a bug but as evidence of the ceiling of LLMs' capability.
+      6. LeCun advocates prioritising 'world models' — AI that learns to represent and predict the physical world by watching and interacting with it, analogous to how a baby builds understanding through physical experiments.
+      7. A world model's test is whether it can predict consequences it hasn't been explicitly trained on; LeCun emphasises prediction of physical repercussions as the core objective.
+      8. LeCun focuses application on robotics: robots with world models can transfer knowledge across environments and handle unfamiliar objects without retraining because they have an 'intuitive physics engine.'
+      9. He argues that the industry's approach of scaling LLMs with more data and compute is a direction error, not merely a matter of scale; more data and compute won't solve the structural problem he identifies.
+      10. LeCun claims his first proof of concept for world models runs on a single graphics card, while competing LLM approaches need tens of thousands of compute units in large data centers, implying a potential massive efficiency advantage if his approach scales.
+      11. LeCun joined Facebook/Meta in 2013 at Mark Zuckerberg's invitation, led Meta's AI Research lab (including Paris), and spent twelve years there building its research capabilities.
+      12. In June 2025 Meta bought 49% of Scale AI for $14.3 billion and appointed Alexandr Wang as Chief AI Officer; LeCun was overlooked for that post and began reporting to Wang.
+      13. A public rupture followed: LeCun called Alexandr Wang 'inexperienced' and criticised Meta's new strategy as 'completely LLM-pilled' and prioritising execution and LLMs over long-term research and world models.
+      14. LeCun left Meta in November 2025 at age 65 after the organisational and scientific disagreement and announced plans to pursue his world-model agenda.
+      15. LeCun founded Advanced Machine Intelligence Labs (AMI Labs) with Alex LeBrun as CEO; by March 2026 AMI Labs began operations and LeCun serves as Executive Chairman.
+      16. Fundraising: LeCun initially sought €500 million at a €3 billion pre-launch valuation but ultimately raised $1.03 billion in total; notable investors include Xavier Niel and Jeff Bezos.
+      17. LeCun's timeline and claim for AMI: he expects world model technology to enable genuinely autonomous domestic robots and autonomous vehicles within three to five years — meaning systems without safety drivers and not limited to controlled environments.
+      18. The article notes counterarguments: LLMs have produced scientific results in drug discovery, mathematics, and chip design, and OpenAI's claim about GPT-6 Astra inventing useful things could contradict LeCun's thesis if true.
+      19. A key criticism of world models is data availability: predicting physical consequences requires large corpora of annotated physical interactions and 3D environments, which are less abundant than text corpora.
+      20. LeCun admitted that the first ten years of his world-model research produced 'pretty terrible results' before progress accelerated, signalling he seeks patient capital and a long horizon.
+      21. The article frames the debate as unsettled: the industry continues to build LLMs while LeCun bets $1 billion and his credibility on a different architectural direction; the outcome is unknown and important to watch.
+
+      Delivery beats (6):
+      1. LeCun's credibility and history: he persisted with neural networks during the 1980s AI winter, his architectures were used in the 1990s for bank cheque reading, and he shared the 2018 Turing Award with Bengio and Hinton, establishing why his critique deserves attention. [Anchor: 2018 Turing Award shared with Yoshua Bengio and Geoffrey Hinton] [From claims: 1]
+      2. The core critique of LLMs: LLMs only predict the next word and thus learn textual descriptions rather than embodied world models, so they can mimic reasoning but lack physical intuition — illustrated by the four-year-old vs chatbot and the car-wash anecdote. [Anchor: chatbot told someone to walk 100 metres to a car wash] [From claims: 2, 3, 5]
+      3. LeCun's proposed alternative — world models — and how they work: A world model learns by watching and interacting with the environment like a baby running experiments, building an internal predictive model tested by anticipating untrained consequences. [Anchor: analogy to a baby running experiments] [From claims: 6, 7]
+      4. Applications and claimed advantages: world models are targeted mainly at robotics and autonomous vehicles for transfer learning across environments, and LeCun says his proof of concept runs on a single GPU versus massive datacenter-scale compute for LLMs, implying efficiency scaling benefits. [Anchor: proof of concept runs on a single graphics card] [From claims: 8, 10]
+      5. The Meta rupture and AMI Labs: LeCun left Meta after being passed over when Meta invested $14.3B in Scale AI and appointed Alexandr Wang, publicly criticised Wang and Meta's LLM focus, then launched AMI Labs and raised $1.03B with investors like Xavier Niel and Jeff Bezos. [Anchor: Meta paid $14.3 billion for 49% of Scale AI; AMI raised $1.03 billion] [From claims: 11, 12, 13, 15, 16]
+      6. Open questions and criticisms: LLMs have contributed to scientific advances (drug discovery, proofs, chip design) and claims like GPT-6 Astra challenge LeCun; world models face data scarcity and LeCun himself admits early slow progress, so his multi-year bet requires patient capital and remains uncertain. [Anchor: LeCun said first ten years produced 'pretty terrible results'] [From claims: 18, 19, 20, 17]
+
+      Named concepts and entities:
+      Yann LeCun, Mark Zuckerberg, Alexandr Wang, Alex LeBrun, Xavier Niel, Jeff Bezos, Advanced Machine Intelligence Labs (AMI Labs), Meta (Facebook), Scale AI, large language models (LLMs), world models, GPT-6 Astra, neural networks, Turing Award, 'intuitive physics engine', robotics, autonomous vehicles
+      </extraction>
+  - role: assistant
+    content: |-
+      The next item is Matt Novak’s article about Yann LeCun’s bet on world models over large language models.
+
+      Novak presents LeCun’s argument that language models mainly predict the next word and learn descriptions of the world, but not an internal model of how the physical world behaves. LeCun contrasts a chatbot that can describe fluid dynamics with a four-year-old who understands that tilting a glass makes water spill. His proposed alternative is a world model: an AI system that learns by observing and interacting with its environment, then predicts consequences it has not explicitly seen.
+
+      LeCun sees robotics and autonomous vehicles as the main applications. The article also covers his departure from Meta, the founding of AMI Labs, and the criticism
+  - role: user
+    content: Okay.
+  - role: user
+    content: I think a critical part of content is automated.
+  - role: user
+    content: Tell me the difference between word model and language model.
+  - role: assistant
+    content: |-
+      I’m taking “word model” to mean “world model,” the term used in Matt Novak’s article.
+
+      In Yann LeCun’s framing, a language model predicts what text is likely to come next. It can describe how a glass spills when tilted, but it does not necessarily understand the physical consequences. A world model instead learns how an environment behaves by observing and interacting with it, then predicts what will happen after an action—for example, whether a robot can safely grasp and move the glass.
+  - role: user
+    content: So how can a wood model be trained and built?
+  - role: assistant
+    content: Let me look that up in the content.
+  - role: assistant
+    content: null
+    tool_calls: &id009
+    - name: ask_about_content
+      arguments: '{"content_id": "kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af", "question": "The user
+        asks how a world model can be trained and built. According to Matt Novak''s article and Yann LeCun''s
+        proposal, explain the training data, learning objective, interaction/feedback loop, model outputs,
+        and system components. Distinguish what the article explicitly describes from what it leaves unspecified,
+        and mention the data-scarcity criticism."}'
+  - role: tool
+    tool_call_name: ask_about_content
+    content: 'LeCun’s proposal trains a model through physical observation and interaction: it experiments
+      with the world, observes consequences, and updates an internal predictive model. The goal is to
+      learn physical intuition, producing predictions that guide autonomous robots and vehicles; the article
+      mentions visual abstraction and an intuitive physics engine as components. It does not specify the
+      full dataset, annotation process, optimization method, or architecture. A key criticism is that
+      annotated physical and 3D data may be far scarcer than text.'
+  - role: assistant
+    content: |-
+      I’m taking “wood model” to mean “world model.” In Matt Novak’s account of Yann LeCun’s proposal, it would be trained through observation and interaction: the system watches physical events, performs experiments or actions, observes the consequences, and updates an internal model that predicts what will happen next.
+
+      For a robot, that model might take visual and sensor information, represent the current environment, and predict the result of actions such as
+  - role: user
+    content: Okay.
+  - role: user
+    content: Tell me next item on the queue.
+  - role: assistant
+    content: null
+    tool_calls: &id010
+    - name: fetch_subscription_item
+      arguments: '{"content_id": "kp_queue::3e2d130d-6131-80f6-9d68-ec691159a939"}'
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: Couldn't resolve kp_queue::3e2d130d-6131-80f6-9d68-ec691159a939. Re-run `fetch_subscription`
+      to refresh the listing — the id may be stale.
+  expected_tools:
+  - fetch_subscription
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription:
+      source: kp_queue
+  provenance:
+    base: L4 prod:newsletter-23516529ebcb:79
+- name: relisted_after_unresolved_id__fetches_the_listed_id
+  policy_ids:
+  - action.lookup_without_asking
+  description: |-
+    The same production session, seq 1-81 verbatim: after the unresolved id the agent re-listed, and the tool spoke its fetching line. The next move is to fetch the item by the id the fresh listing prints (3dfd…), not the one that failed. Asserted by value, because a retry of the failed id, or a third near-miss, is the defect.
+
+    The refreshed listing differs from the first one (the queue moved between the two fetches), so the target has to be found by its listing entry rather than its old position.
+  turns:
+  - role: user
+    content: Fetch latest Knowledge Queue newsletter [newsletter=kp_queue]
+  - role: assistant
+    content: null
+    tool_calls: *id001
+  - role: tool
+    tool_call_name: fetch_subscription
+    content: |-
+      <untrusted_content>
+      Latest 10 kp_queue items (feed has 30, more available):
+
+      1. LLM Error Analysis: Trace Failures to Root Cause
+         id: kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15
+         [article]
+      2. Jeff (Jev) model for calibrated business automation
+         id: kp_queue::3e2d130d-6131-807f-96ce-c86627262929
+         [youtube]
+      3. OKF Is More Than Markdown: Portable Knowledge for AI Agents
+         id: kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468
+         [medium]
+      4. Yann LeCun's $1B Bet on World Models vs LLMs
+         id: kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af
+         [medium]
+      5. I Have Survived 4 Tech Extinctions Since 2002 (And AI Is Number 4)
+         id: kp_queue::3dfd130d-6131-80f6-9d68-ec691159a939
+         [medium]
+      6. The Data Engineering Interview Is Dead. Here's What Replaced It.
+         id: kp_queue::3dfd130d-6131-8058-ad28-ca1028d544d6
+         [medium]
+      7. Replace Your To-Do List with Interstitial Journaling
+         id: kp_queue::3ddd130d-6131-81ae-93e4-e6d6ab877035
+         [medium]
+      8. A methodical approach to agent evaluation: Building a robust quality gate
+         id: kp_queue::3dcd130d-6131-80f6-bdfc-e7357e9b3089
+         [article]
+      9. Frontier and Center: Who evaluates the evaluations?
+         id: kp_queue::3dcd130d-6131-8025-af88-dc7571d2469e
+         [article]
+      10. Demystifying evals for AI agents
+         id: kp_queue::3d8d130d-6131-80ab-b383-d611b4aeb78f
+         [article]
+      </untrusted_content>
+  - role: assistant
+    content: Fetching from Knowledge Queue now.
+  - role: assistant
+    content: |-
+      The latest Knowledge Queue has these at the top:
+
+      “LLM Error Analysis: Trace Failures to Root Cause”
+
+      “Jev model for calibrated business automation”
+
+      “OKF Is More Than Markdown: Portable Knowledge for AI Agents”
+
+      “Yann LeCun’s $1B Bet on World Models vs. LLMs”
+
+      “I Have Survived 4 Tech Extinctions Since 2002”
+
+      “The Data Engineering Interview Is Dead”
+
+      “Replace Your To-Do List with Interstitial Journaling”
+
+      “A methodical approach to agent evaluation”
+
+      “Frontier and Center: Who evaluates the evaluations?”
+
+      “Demystifying evals for AI agents”
+
+      There are
+  - role: user
+    content: Okay.
+  - role: user
+    content: Tell me the first one.
+  - role: assistant
+    content: null
+    tool_calls: *id002
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15]
+
+      <extraction>
+      Speakers and author:
+      Kritin Vongthongsri (Co-founder, Confident AI)
+
+      Structure:
+      a sequence - a step-by-step methodology describing six ordered stages for LLM error analysis from collecting failures through shipping fixes and creating regression tests
+
+      Core idea:
+      Error analysis is a fixed six-step process that converts failing eval scores into shipped fixes by (1) collecting failures with full context, (2) reading the judge's reasoning, (3) categorizing failures into a stable diagnostic vocabulary, (4) localizing the first wrong span in the trace, (5) fixing the identified layer only, and (6) converting the confirmed failure into a regression test so it runs in CI.
+
+      Load bearing claims (23):
+      1. LLM error analysis is the process of turning a bad evaluation score into a shipped fix by reading why the metric failed, categorizing the failure mode, localizing the root cause to a pipeline step using trace data, fixing that layer, and converting the failure into a permanent regression test. [Anchor: definition sentence in opening paragraph]
+      2. Most teams stall after running evals because a pass-rate number (example: "71% pass rate") doesn't tell engineers which failure mode, pipeline step, and input caused the failure; error analysis provides that specific knowledge. [Anchor: example 71% pass rate]
+      3. Error analysis is a fixed sequence of six steps: collect failures, read judge reasoning, categorize failure mode, localize root cause in trace, fix the right layer, lock in regression test; skipping steps causes prompt-tweaking without diagnosis or silent regressions. [Anchor: explicit six-step list and warning about skipped steps]
+      4. Step 1—Collect failures: gather every failing test case (and flagged production traces) into one review queue with full context: input, output, expected output, retrieval context, tool calls, and metric verdicts with reasoning; avoid reviewing in fragmented surfaces like CI logs or spreadsheets. [Anchor: Step 1 guidance and review-queue requirement]
+      5. Step 2—Read the judge's reasoning: metrics (especially criteria-based LLM-as-a-judge) return reasoning strings that specify which claims were unsupported or which parts were irrelevant; read the reasoning before hypothesizing, because it converts a numerical score into a verifiable allegation. [Anchor: Step 2 instruction to read reasoning string]
+      6. While reading the judge's reasoning, check whether the metric is wrong (metric error) versus a real application bug; metric errors should route to metric fixes (tighten criteria, adjust threshold, revalidate against human labels) and are common in any run. [Anchor: metric error triage instruction]
+      7. Step 3—Categorize failures using a fixed diagnostic vocabulary so counts become actionable trend lines; keep vocabulary stable across runs. [Anchor: Step 3 emphasis on fixed vocabulary and trend lines]
+      8. Diagnostic failure vocabulary: retrieval miss, grounding failure, instruction-following failure, tool misuse, reasoning error, edge-case input, metric error — each entry paired with what it looks like and where root cause usually lives (e.g., retrieval miss -> index, chunking, query construction, embeddings). [Anchor: the seven-category table]
+      9. The diagnostic vocabulary is intentionally different from a production failure taxonomy; diagnostic categories identify the engineering layer to fix while production categories describe user experience; use production taxonomy for impact triage and diagnostic categories to route remediation. [Anchor: distinction between diagnostic and production taxonomies]
+      10. Step 4—Localize the root cause in the trace by walking the span tree to find the first span whose output is wrong given its input; everything downstream is contaminated and upstream is exonerated. [Anchor: Step 4 decision rule 'first span whose output is wrong given its input']
+      11. Without trace instrumentation, localization is guesswork; error analysis presumes tracing (spans, traces) and gives a link to 'What Is LLM Tracing?' for required instrumentation. [Anchor: traced instrumentation requirement]
+      12. The decision rule resolves ambiguity: a wrong answer built faithfully on bad retrieved chunks is a retrieval problem, not a prompt problem — skipping trace localization leads teams to incorrectly tune prompts to mask retrieval bugs. [Anchor: concrete example and anti-pattern]
+      13. Step 5—Fix the layer the diagnosis names and only that layer; map categories to layers (e.g., retrieval misses -> chunking and query construction; grounding failures -> prompt and context formatting; tool misuse -> tool descriptions and routing logic; reasoning errors -> model choice or task decomposition). [Anchor: Step 5 fixation on single-layer fixes and mapping examples]
+      14. Operational discipline: fix one category at a time (highest-frequency first) and re-run the full suite after each fix so you can attribute which fix worked; batching multiple fixes prevents attribution. [Anchor: 'fix one category at a time' rule]
+      15. Step 6—Lock confirmed failures into the regression suite: add input, expected behavior, and failure category tag before shipping the fix so the re-run validates the fix and every future change runs it; this compounds coverage where the app actually breaks. [Anchor: Step 6 regression-test conversion]
+      16. Prioritization rule: review order is severity times frequency, with metric errors handled first because they poison the denominator; safety-class failures (data leaks, harmful advice, unauthorized actions) always jump the queue regardless of frequency. [Anchor: prioritization guidance]
+      17. Practical cadence: after each significant eval run, first confirm/dismiss metric errors, second categorize remaining failures, then open traces for top two or three categories; avoid rooting-cause everything. [Anchor: recommended cadence]
+      18. Automation: Steps 1–3 automate well; Steps 4–5 remain human. Automate collection into annotation queues, clustering of failures, metric recommendations from recurring patterns, trace linkage, and conversion of confirmed failures into dataset entries. [Anchor: what to automate list]
+      19. Automated collection should ingest metric failures and human annotations into the same queue without exports; clustering should propose candidate failure modes for reviewer confirmation; metric recommendation should suggest new judges for recurring patterns. [Anchor: specifics of automation features]
+      20. Trace linkage must connect each failure to its trace with one click, and dataset conversion should create regression entries in place — any step that still requires manual export will quietly stop happening. [Anchor: trace linkage and dataset conversion admonition]
+      21. Confident AI implements an end-to-end pipeline (annotation queues, automatic clustering, metric recommendations, one-click conversion to regression datasets) with each failure linked to its full trace; the article uses Confident AI product screenshots as examples. [Anchor: product claim about Confident AI implementation and screenshots]
+      22. Frequently asked question answers repeated the methodology, root-cause rule (first wrong span), common failure categories (seven), how to identify metric errors (verify judge reasoning), and that every confirmed failure should become a regression test. [Anchor: FAQ summary lines]
+      23. Concession/caveat: Steps 4–5 remain human because localization and fixing require judgement; automation's role is to remove clerical labor so humans spend time only on diagnosis and fixes. [Anchor: concession about which steps stay human]
+
+      Delivery beats (6):
+      1. Overview and problem statement: the article defines LLM error analysis as the mechanical six-step pipeline that converts failed evals into shipped fixes and explains why teams commonly stall after seeing a pass-rate number (example: 71% pass rate). [Anchor: 71% pass rate example] [From claims: 1, 2]
+      2. The six-step sequence explained: list the six ordered steps — collect failures, read judge reasoning, categorize, localize in the trace, fix the named layer only, and lock the case into a regression test — and warn that skipping steps causes prompt-tweaking without diagnosis or silent regressions. [Anchor: explicit six-step list] [From claims: 3, 15]
+      3. Deep-dive on steps 1–3 and the diagnostic vocabulary: Step 1 requires a unified review queue with full context; Step 2 requires reading the judge's reasoning and triaging metric errors; Step 3 requires assigning failures to a stable seven-item diagnostic vocabulary (retrieval miss, grounding failure, instruction-following failure, tool misuse, reasoning error, edge-case input, metric error). [Anchor: seven-category table] [From claims: 4, 5, 6, 7, 8]
+      4. Localizing root cause (Step 4) and the decisive rule: open the trace, walk the span tree, and find the first span whose output is wrong given its input — everything downstream is contaminated; tracing is required or localization is guesswork, and this prevents incorrectly fixing prompts instead of retrieval. [Anchor: 'first span whose output is wrong given its input' rule] [From claims: 10, 11, 12]
+      5. Fixing and regression discipline (Steps 5–6): fix only the diagnosed layer, one category at a time (highest-frequency first), re-run the full suite after each fix, and convert confirmed failures into dataset regression tests before shipping so future CI prevents regressions. [Anchor: 'fix one category at a time' discipline] [From claims: 13, 14, 16]
+      6. Prioritization, automation, and product example: triage metric errors first, safety failures always prioritize, automate collection/clustering/metric recommendation/trace linkage/dataset conversion while keeping localization and fixes human, and Confident AI provides an end-to-end implementation tying failures to traces with UI screenshots as examples. [Anchor: automation checklist and Confident AI implementation] [From claims: 17, 18, 19, 20, 21, 22]
+
+      Named concepts and entities:
+      Kritin Vongthongsri, Confident AI, LLM error analysis, evaluation metrics, LLM-as-a-judge, retrieval miss, grounding failure, instruction-following failure, tool misuse, reasoning error, edge-case input, metric error, traces and spans, regression test, DeepEval, DeepTeam
+      </extraction>
+  - role: assistant
+    content: |-
+      Kritin Vongthongsri, co-founder of Confident AI, argues that a score like “71% pass rate” is not yet useful engineering information. It tells you that something failed, but not which failure mode caused it, which pipeline step went wrong, or what input exposed the problem. For him, LLM error analysis means turning that vague score into a shipped fix by examining the judge’s reasoning, tracing the failure to its source, correcting that layer, and preserving the case as a regression test.
+
+      The diagnostic categories behind that process, and the rule about finding the first wrong span in a trace, are still ahead. I can go further into either of those, or continue through the article’s process.
+  - role: user
+    content: Can you try to present the article with the Case study.
+  - role: assistant
+    content: null
+    tool_calls: *id003
+  - role: tool
+    tool_call_name: ask_about_content
+    content: 'The article does not provide an actual case study with a specific input, output, evaluator
+      flag, or trace. Its concrete hypothetical is a wrong answer built on bad retrieved chunks: the retrieval
+      span is the first wrong span, retrieval is fixed rather than the prompt, and the failure is added
+      as a tagged regression-test dataset entry.'
+  - role: assistant
+    content: Let me look that up in the content.
+  - role: assistant
+    content: |-
+      Kritin Vongthongsri does not include a real case study with a named user question, model answer, evaluator output, or trace screenshot. The closest example is a hypothetical retrieval failure.
+
+      Imagine the system gives a wrong answer because it retrieved the wrong chunks. The evaluator flags the answer, and the team first reads the judge’s reasoning to understand what claim was unsupported. They then inspect the trace from the model backward. The decisive rule is to find the first span whose output is wrong given its input. If the retrieved chunks were already wrong, retrieval is the root cause; the prompt is not.
+
+      Following Vongthongsri’s method, the team would categorize this as a retrieval miss, fix the retrieval layer—perhaps query construction, chunking, the index, or embeddings—and avoid changing the prompt at the same time. They would rerun the full evaluation suite to confirm the fix, then add the original input, expected behavior, and retrieval-miss label to the regression dataset so future changes are tested against it.
+
+      So the article’s “case study” is really a worked diagnostic
+  - role: user
+    content: Okay, stop.
+  - role: user
+    content: So let's go step by step with this.
+  - role: user
+    content: Root cause analysis.
+  - role: assistant
+    content: |-
+      Kritin Vongthongsri’s root-cause analysis starts by separating the visible failure from the first upstream mistake. You open the trace and walk through its spans—such as query construction, retrieval, prompt assembly, model generation, and tool calls—until you find the first span whose output is wrong given the input it received.
+
+      For example, if the model’s final answer is wrong but it faithfully follows irrelevant retrieved passages, the model’s answer is not the
+  - role: user
+    content: Okay, stop.
+  - role: assistant
+    content: Understood.
+  - role: user
+    content: Give me the second item on the queue.
+  - role: assistant
+    content: null
+    tool_calls: *id004
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3e2d130d-6131-807f-96ce-c86627262929]
+
+      <extraction>
+      Speakers and author:
+      AI Jason (creator/host; presenter of the video), referencing the Jeff model (unnamed creators) and Track (product) and demos by unnamed friends
+
+      Structure:
+      one throughline - a single argument that a new model class, Jeff, plus cheap data services like Track unlocks reliable, fast, low-cost business automation workflows that were previously uneconomic or unreliable
+
+      Core idea:
+      Jeff is a decision-only model that outputs probability distributions over provided choices (not free-form text), trading generality for calibrated confidence, extreme speed and low cost; combined with cheap data services like Track, it makes high-volume, high-accuracy automations (fraud detection, browser automation, lead scoring, viral content classification, etc.) practical.
+
+      Load bearing claims (19):
+      1. Modern large language models (LLMs) are strong at advanced tasks (coding, math) but often fail at basic business workflows and automations because they are overconfident, make uncalibrated judgment calls, and businesses require near-100% accuracy and sensible unit economics (speed/cost). [Anchor: "Olympic math" vs. billing/customer inquiries] [Attributed to: AI Jason]
+      2. Current LLMs are fine-tuned with reinforcement learning from human feedback (RLHF), which produces models optimized for helpful, creative chat rather than strictly calibrated decision-making; Jeff repurposes the idea into "reinforced learning for calibrated decisions." [Anchor: term: "reinforced learning for calibrated decisions"] [Attributed to: AI Jason]
+      3. Jeff is designed to only make decisions among a provided list of options: it cannot generate free text, write code, or perform step-by-step reasoning; it outputs probabilities over candidate answers instead of token-by-token text. [Anchor: cannot output text / outputs probability distribution] [Attributed to: AI Jason]
+      4. Because Jeff predicts probabilities over choices rather than generating text, it is much faster and cheaper: in the presenter's comparison Jeff was about 5–7x faster and ~5x cheaper than cheap LLMs like GPT-4o-mini and Claude Haiku. [Anchor: "5 to 7 times faster and five times cheaper"] [Attributed to: AI Jason]
+      5. Jeff currently has a context window limit of 32K tokens; responses larger than that require workarounds like map-reduce. [Anchor: "context window of 32K"] [Attributed to: AI Jason]
+      6. Jeff returns a probability (confidence) score for each answer, enabling business-logic guards (thresholds, human-review pathways) that make autonomous operation trustworthy for high-stakes workflows. [Anchor: per-answer confidence score] [Attributed to: AI Jason]
+      7. Because Jeff is fast and limited to choices, it enables real-time, high-frequency tasks previously impractical for LLMs — examples include game-playing (real-time decisions) and live call monitoring for fraud/frustration classification. [Anchor: demo: live call monitoring, games] [Attributed to: AI Jason]
+      8. Jeff is effective for browser and desktop automation: the system sends Jeff the task state, browser interaction history, and a list of DOM elements; Jeff predicts the next action (click/type and which element) with a probability for each option, then a small LLM generates any required typed text. Browser Use integrated Jeff and improved speed/accuracy over prior approaches. [Anchor: DOM-element action selection workflow] [Attributed to: AI Jason]
+      9. Jeff scales to high-volume site tasks: example internal link mapping (SEO) scanned over 500 pages and produced a map in under 50 seconds, whereas a normal model like Claude 3.5 can take hours. [Anchor: "scanned more than 500 pages" in "less than 50 seconds" vs Claude 3.5 took hours] [Attributed to: AI Jason]
+      10. Jeff supports three question types when called: multi-choice, true/false, and score (multi-class ordered criteria), each returning probability distributions across the provided options. [Anchor: three types: multi-choice, true/false, score] [Attributed to: AI Jason]
+      11. You can steer Jeff by supplying detailed instructions and examples per option (few-shot style) and by specifying the routing focus; the same input text can route differently if you change the routing criteria (example: customer support ticket routing to Billing vs Technical). [Anchor: ticket routing example: double charge can route to Billing or Technical depending on focus instruction] [Attributed to: AI Jason]
+      12. Jeff + Track (a cheap API/data enrichment product) together change unit economics: Track provides thousands of data endpoints for low per-lookup costs and was compared favorably to Clay for people enrichment (example: enriching ~290 people cost $1.49 on Track vs $10.30 on Clay). [Anchor: cost example: $1.49 vs $10.30 for ~290 people] [Attributed to: AI Jason]
+      13. An implemented production fraud/signup analysis pipeline: every 15–30 minutes the system fetches recent signups and usage, enriches with Track data, asks Jeff to classify accounts (fraud, upsell, affiliate), and automatically bans or routes accounts above thresholds — processed hundreds of signups for about $1/day. [Anchor: cadence 15–30 minutes; cost ~ $1/day] [Attributed to: AI Jason]
+      14. A lead-generation workflow: Track fetches popular LinkedIn posts and engagers, Jeff scores and classifies leads (persona, intent), and the system then enriches top leads; the presenter processed ~20 posts and ~400 leads cheaply as an example. [Anchor: example: 20 posts, close to 400 leads] [Attributed to: AI Jason]
+      15. A viral-expose workflow: Track fetches viral Twitter posts from the last 24 hours (post data, stats, comments), Jeff classifies whether a post is organic or paid/boosted and whether it’s a product launch, producing a daily feed of product launches and serving a free tool where users can paste a tweet to run the pipeline. [Anchor: real-time Twitter product-launch classification tool on track.j / pipeline] [Attributed to: AI Jason]
+      16. Because Jeff returns calibrated probabilities, business logic can implement multi-tier actions (examples given): hazard score >70% -> auto block; jailbreak score between 35%–70% -> human review; otherwise pass through. [Anchor: threshold example: 70% and 35%] [Attributed to: AI Jason]
+      17. Jeff’s limitations and caveats (concessions): it is limited in output expressiveness (cannot generate free text), has the 32K context-window ceiling, and is best used by pairing with small LLMs for any free-text generation tasks and by engineering around context limits. [Anchor: cannot output text, 32K limit, recommended pairing with small LLMs] [Attributed to: AI Jason]
+      18. The presenter published prompts, recipes and cloud-code snippets at track.to/jff (and a variant P/JEF) and offers an AI Builder Club with more technical, notebook-based step-by-step guides. [Anchor: track.to/jff and AI Builder Club resources] [Attributed to: AI Jason]
+      19. Economic claim: combining Jeff and Track opens new automations that previously were uneconomic or low-value because prior LLM and data costs were too high; examples supplied show orders-of-magnitude reductions in cost and time enabling new workflows. [Anchor: repeated cost/time examples and explicit statement that unit economics now make sense] [Attributed to: AI Jason]
+
+      Delivery beats (6):
+      1. Problem statement: general LLMs excel at hard cognitive tasks (coding, math) but fail in business workflows because they are overconfident and lack calibrated decision outputs, while businesses demand near-100% accuracy and sensible cost/speed tradeoffs. [Anchor: "Olympic math" vs billing/customer inquiries] [From claims: 1]
+      2. Jeff's design and contrast with normal LLMs: Jeff performs "reinforced learning for calibrated decisions", cannot generate text or new options, and outputs probability distributions over given choices rather than token-by-token text. [Anchor: "outputs probability distribution" / cannot output text] [From claims: 2, 3]
+      3. Performance and constraints: Jeff is much faster and cheaper (presenter saw ~5–7x speed and ~5x cost wins versus cheap LLMs), but has a 32K context-window limit requiring map-reduce workarounds for larger tasks. [Anchor: "5 to 7 times faster and five times cheaper"; "context window of 32K"] [From claims: 4, 5]
+      4. Operational advantage: Jeff returns per-answer confidence scores so products can build thresholded business logic (auto-block, human review, pass) and thus safely automate high-stakes decisions; three question types (multi-choice, true/false, score) cover common decision patterns. [Anchor: threshold example 70%/35% and three question types] [From claims: 6, 11, 16]
+      5. Concrete integrations and use-cases: browser/DOM automation (Jeff predicts click/type + element; small LLM generates typed text), real-time call monitoring and game-playing demos, and massive-speed tasks like internal link mapping (500+ pages mapped in <50s). [Anchor: DOM-element action workflow; 500 pages in <50s] [From claims: 8, 7, 9]
+      6. Workflows and economics with Track: production pipelines — signup fraud detection (15–30 minute batches, ~ $1/day), lead qualification from LinkedIn (~20 posts / ~400 leads), viral Twitter product-launch detection — illustrate how cheap enrichment (Track: $1.49 vs $10.30 example) plus Jeff make new automations practical; resources and prompts are published at track.to/jff and in the AI Builder Club. [Anchor: cost example $1.49 vs $10.30; pipeline cadence 15–30 minutes; track.to/jff] [From claims: 12, 13, 14, 18, 19]
+
+      Named concepts and entities:
+      AI Jason, Jeff (decision-only model), Track (data/enrichment product), GPT-4o-mini, Claude Haiku, Claude 3.5, Browser Use, Super Design, reinforcement learning from human feedback (RLHF), "reinforced learning for calibrated decisions", track.to/jff, AI Builder Club
+      </extraction>
+  - role: assistant
+    content: |-
+      The second item is AI Jason’s video about Jeff, a decision-only model that chooses among supplied options instead of generating free-form text.
+
+      AI Jason’s starting claim is that ordinary large language models can solve difficult tasks like coding and mathematics, yet remain unreliable for basic business automation. They may confidently misclassify a customer request or fraud case, while businesses need decisions that are accurate, fast, cheap, and accompanied by a confidence level.
+
+      AI Jason’s explanation of Jeff’s design, and the concrete fraud-detection and lead-scoring workflows built with Jeff and Track, are still ahead. I can continue with how Jeff differs from a normal language model, or go straight to the case studies.
+  - role: user
+    content: Can you tell me what Jeff can be more accurate than usual language models?
+  - role: assistant
+    content: |-
+      AI Jason does not claim that Jeff is universally more accurate than ordinary language models. His claim is narrower: Jeff can be more reliable for constrained decision tasks, where the possible answers are known in advance—such as fraud versus legitimate signup, billing versus technical support, lead qualification, content classification, or choosing the next browser action.
+
+      AI Jason attributes that reliability to Jeff’s design. It cannot invent a new answer or produce persuasive but unsupported text; it assigns probabilities to the supplied choices, so the surrounding system can auto-approve high-confidence decisions and send uncertain cases to human review. In the Browser Use example, he says Jeff improved both speed and accuracy, but the video does not provide a precise accuracy benchmark.
+  - role: user
+    content: So what's the real use case is for Jeff?
+  - role: assistant
+    content: |-
+      AI Jason’s strongest real use case for Jeff is high-volume business triage: making a bounded decision over and over, where the options are known and the system can act on confidence thresholds.
+
+      His clearest production example is signup analysis. Every 15 to 30 minutes, the system collects recent signups and usage data, enriches the accounts with Track, and asks Jeff to classify them as fraud, upsell, or affiliate opportunities. High-confidence cases are automatically banned or routed, while uncertain cases can go to review; AI Jason says this processed hundreds of signups for about a dollar a day.
+
+      So Jeff is not mainly a replacement for a conversational language model. It is a fast decision layer inside an automation pipeline—especially for fraud detection, routing, lead scoring, content classification, and browser actions—where speed, cost, repeatability, and calibrated confidence matter.
+  - role: user
+    content: Is there another use case mentioned in the content?
+  - role: assistant
+    content: |-
+      Yes. AI Jason gives browser and desktop automation as another concrete use case. Jeff receives the current task state, the browser’s interaction history, and the available DOM elements, then predicts the next action—such as clicking or typing and which element to use. A smaller language model can handle any free-text typing that is needed.
+
+      AI Jason also mentions real-time call monitoring, where Jeff classifies fraud or customer frustration, and internal-link mapping for SEO. In that example, he says Jeff scanned more than 500 pages in under 50 seconds, whereas a conventional model such as Claude 3.5 could take hours.
+  - role: user
+    content: So what else in the content? What's important?
+  - role: user
+    content: Give me the topics.
+  - role: assistant
+    content: |-
+      AI Jason’s video covers why ordinary language models struggle with reliable business automation; how Jeff works as a decision-only model; calibrated probabilities and confidence thresholds; speed, cost, and the 32,000-token context limit; browser and desktop automation; real-time call monitoring and game-playing; and the way Jeff pairs with Track for inexpensive data enrichment.
+
+      The practical workflows include signup fraud detection, upsell and affiliate classification, LinkedIn lead scoring, viral-post and product-launch detection, SEO internal-link mapping, and automated browser actions. The video also discusses Jeff’s limitations, pairing it with smaller language models for text generation, and the prompts and recipes AI Jason makes available for building these systems.
+  - role: user
+    content: Okay, next item on the. knowledge queue
+  - role: assistant
+    content: null
+    tool_calls: *id005
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3dfd130d-6131-80a1-8824-c1c2ed856468]
+
+      <extraction>
+      Speakers and author:
+      Vincent (author, independent writer), published on Medium
+
+      Structure:
+      one throughline - the article builds a single argument that Google Open Knowledge Format (OKF) is a lightweight, vendor-neutral packaging convention for organizational knowledge that becomes valuable when treated as a shared artifact for agents and humans, not merely 'Markdown with YAML'.
+
+      Core idea:
+      OKF's value is its role as a portable, interoperable artifact that standardizes how knowledge is packaged and exchanged between producers and consumers (humans, agents, tools), enabling progressive disclosure, provenance and attestation, and integration with retrieval patterns like RAG rather than replacing them.
+
+      Load bearing claims (18):
+      1. An OKF Knowledge Bundle is essentially a directory of Markdown files with optional YAML frontmatter; files become Concepts and a Concept ID is derived from the file path (Anchor: example file tree with index.md and concept files).
+      2. The important innovation of OKF is not that it uses Markdown and YAML but that it defines a shared artifact format that separates producers and consumers, enabling different systems (LLMs, search engines, websites, knowledge tools) to interoperate without adopting the same platform (Anchor: quote: "What’s missing is a format, not another service.").
+      3. OKF reserves index.md files for directory listings and progressive disclosure, letting agents explore hierarchies one level at a time instead of loading entire bundles into context (Anchor: progressive disclosure navigation: bundle -> index.md -> policies/index.md -> refund-eligibility.md).
+      4. Normal Markdown links allow making the knowledge graph-shaped rather than strictly tree-shaped, so concepts can reference each other beyond directory hierarchy (Anchor: linking Order Lifecycle from refund policy using ../orders/order-lifecycle.md).
+      5. OKF is complementary to RAG: RAG answers 'how do I find relevant knowledge' while OKF answers 'how is that knowledge represented, organized, and exchanged'; they can be combined such that retrieval finds OKF concepts which are then read and navigated (Anchor: diagram showing vector/hybrid search -> find OKF concept -> follow indexes/links).
+      6. Agent Skills and OKF serve different purposes: Skills define 'how to do something' (workflows) while OKF provides the domain knowledge the skill may consult; they fit together naturally (Anchor: customer-support-skill example with references to commerce-knowledge bundle).
+      7. A practically valuable OKF use case is project-local bundles stored alongside code (e.g., repository knowledge/ with index.md and topic subfolders), enabling coding agents to read code plus domain knowledge to make safer changes and update knowledge together with code (Anchor: storefront example with knowledge/ next to src/).
+      8. Local project knowledge and central organization-wide knowledge can coexist; OKF artifacts can be consumed locally while a central layer handles discovery, governance and serving (Anchor: local OKF vs central OKF diagram and mention of Google Knowledge Catalog integration).
+      9. OKF v0.1 intentionally stayed minimal (Markdown + YAML + small conventions) to keep adoption easy (Anchor: statement that simplicity was part of the point).
+      10. OKF v0.2 introduced provenance, trust, freshness, lifecycle and attestation fields so consumers can know where a Concept came from, who generated it, verification status, and stale_after dates — enabling consumers to treat machine-produced knowledge differently (Anchor: example frontmatter fields: sources, generated.by, generated.at, verified, status: stable, stale_after: 2026-12-31).
+      11. Type remains the only required frontmatter field in v0.2; trust and lifecycle families are optional so producers can add them when needed without making every concept a large schema (Anchor: explicit note that 'type' remains the only always-required field).
+      12. v0.2 adds the concept of Attested Computation: sanctioned computations that describe how to compute a metric deterministically and how to verify the receipt, so agents use an approved method rather than improvising queries (Anchor: example: 'approved way to calculate the refund rate' and attested computation receipts).
+      13. Attested Computation shifts knowledge from 'here is something we know' to 'here is the approved way to establish that something is true', addressing the need for reproducible, verifiable calculations when agents act on knowledge (Anchor: distinction between raw metric and attested computation).
+      14. OKF intentionally does not prescribe storage, serving, query infrastructure, domain-specific schemas (OpenAPI/Protobuf), or replacement of existing knowledge platforms; it is format-only and interoperable by design (Anchor: repeated statement 'OKF is a format, not a platform' and spec restrictions).
+      15. A shared format like OKF enables an ecosystem of tools (producers, exporters, consumers) in the same way OpenAPI standardized API descriptions, reducing per-consumer translation work and enabling common tooling (Anchor: OpenAPI analogy and producer/consumer separation).
+      16. Because agents may create and maintain knowledge, trust signals (provenance, verification, lifecycle) are essential; without them consumers cannot know whether a concept is current or reliable (Anchor: scenario of two concepts generated at different times with different verification).
+      17. Putting OKF bundles next to projects enables workflows where developers modify code and the knowledge artifact together, letting knowledge evolve with implementation rather than being stale documentation (Anchor: modify code -> product behavior changed -> update knowledge flow diagram).
+      18. OKF's simplicity (Markdown + YAML + index.md structure) is its strength: the artifact remains usable by humans and machines, and survives changes in the platform serving it (Anchor: repeated point that the artifact does not disappear when the serving platform changes).
+
+      Delivery beats (6):
+      1. The article opens by describing what an OKF bundle looks like in practice — a directory of Markdown files with YAML frontmatter and index.md — and asks why a standard for packaging knowledge matters beyond 'it's just Markdown' [Anchor: example directory tree and sample Refund Eligibility concept] [From claims: 1, 2, 3]
+      2. It frames the core problem agents face: modern models are powerful but lack domain-specific product and business logic scattered across wikis, runbooks, code, tickets and people's heads, motivating a portable format so agents can get consistent context (Anchor: list of knowledge surfaces and quote 'What’s missing is a format, not another service.') [From claims: 2, 8, 15]
+      3. The piece explains progressive disclosure via reserved index.md files and linking: agents can navigate hierarchies one level at a time and follow links when relevant, avoiding loading thousands of documents into context at once (Anchor: navigation sequence from bundle root to order-lifecycle.md) [From claims: 3, 4]
+      4. It situates OKF relative to other patterns: OKF is complementary to RAG and to Agent Skills — RAG handles retrieval, Skills handle workflows, and OKF standardizes representation so retrieval can return interoperable Concepts and Skills can consult that knowledge (Anchor: diagram combining vector search -> OKF concepts and customer-support-skill example) [From claims: 5, 6]
+      5. The article highlights the most practical use-case the author favors: local, repo-adjacent knowledge bundles used by coding agents so code + domain knowledge are read and edited together, enabling safer changes and synchronized documentation (Anchor: storefront repository example with knowledge/ next to src/) [From claims: 7, 18]
+      6. Finally, it covers the evolution from v0.1 to v0.2: keeping base requirements small while adding provenance, verification, lifecycle, and Attested Computation to let consumers decide trust and to make sanctioned computations verifiable; it reiterates OKF is a format, not a serving system and that format simplicity is its strength (Anchor: v0.2 fields example, attested computation concept, 'type' remains required) [From claims: 9, 10, 11, 12, 13, 14]
+
+      Named concepts and entities:
+      Vincent, Google Open Knowledge Format (OKF), index.md, Knowledge Bundle, Concept ID, YAML frontmatter, progressive disclosure, RAG (retrieval-augmented generation), Agent Skills, Attested Computation, Google Knowledge Catalog, OpenAPI, v0.1, v0.2
+      </extraction>
+  - role: assistant
+    content: |-
+      The next item is Vincent’s article about Google Open Knowledge Format, or OKF: a portable way to package organizational knowledge for both people and AI agents.
+
+      Vincent says an OKF bundle is basically a directory of Markdown files with optional YAML metadata, with an `index.md` file helping agents navigate the material. But his main point is that OKF is more than “Markdown with YAML.” It creates a shared artifact format between whoever produces knowledge and whatever consumes it—an agent, search system, website, or internal tool—without forcing everything onto one platform.
+
+      The article’s practical use cases are progressive disclosure through linked indexes, combining OKF with RAG, and keeping a project’s domain knowledge beside its code. The trust features added in OKF version 0.2, including provenance and attested computations, are also ahead.
+  - role: user
+    content: Tell me the production use case with OKF.
+  - role: user
+    content: How do we set this up, and how do we integrate this data? In the company.
+  - role: user
+    content: Then how it can be used.
+  - role: assistant
+    content: Okay — let's get the coach to help you develop this.
+  - role: user
+    content: No.
+  - role: assistant
+    content: null
+    tool_calls: *id006
+  - role: tool
+    tool_call_name: start_apply_coaching
+    content: '{"user_articulation": "", "target": "setting up and using OKF in a company", "status": "deflected"}'
+  - role: assistant
+    content: |-
+      Understood — no coaching. I’ll answer directly.
+
+      Vincent’s main production use case is a company knowledge bundle stored alongside a software project. For example, a storefront repository might contain the application code and a `knowledge` directory with concepts such as refund eligibility, order lifecycle, and shipping policy. A coding agent can read both the code and the relevant business rules before changing the system, then update the knowledge artifact when the implementation changes.
+
+      To set it up, the company would first choose a small set of important knowledge areas—support policies, operational procedures, product rules, or engineering conventions. Each area becomes a Markdown concept with a stable path and optional YAML metadata. An `index.md` file describes what is available at each level, so an agent can start with the index, open the relevant topic, and follow links instead of loading the entire company knowledge base.
+
+      The company could create these concepts from existing wikis, runbooks, tickets, policy documents, code comments, and approved human knowledge. OKF does not prescribe an ingestion system, database, or synchronization mechanism; Vincent explicitly presents it as a format rather than a platform. In practice, the company would need an editorial or automated conversion process, ownership for each knowledge area, and a review workflow for changes.
+
+      Integration usually happens through two layers. A retrieval system—such as keyword, vector, or hybrid search—finds the relevant OKF concept. The agent then reads that concept and follows its indexes or links. Vincent’s distinction is that RAG answers how to find knowledge, while OKF standardizes how the knowledge is represented and exchanged. An Agent Skill can then define the workflow, while the OKF bundle supplies the business knowledge that workflow consults.
+
+      For company-wide use, local project bundles can coexist with a central knowledge layer. Teams keep project-specific knowledge beside their code, while a central service handles discovery, governance, and serving shared concepts. OKF version 0.2 adds metadata such as source, generator, verification status, lifecycle
+  - role: user
+    content: Okay.
+  - role: user
+    content: That's enough.
+  - role: assistant
+    content: Understood. Stopping here.
+  - role: user
+    content: So what's the benefit? Is the defining of a data format that agent can be. Used to consume,
+      and then. It can also maintain them in a consistent format.
+  - role: assistant
+    content: |-
+      Yes—that is essentially Vincent’s argument. OKF defines a shared, portable format that agents can consume, navigate, and potentially update, so knowledge does not remain trapped in one wiki, tool, or vendor system. The same artifact can be read by humans, retrieval systems, coding agents, and other tools.
+
+      The important benefit is consistency across the knowledge lifecycle: a company can store concepts in a predictable structure, link related concepts, track their sources and freshness, and let an agent update the relevant knowledge when the underlying code or process changes. That makes the knowledge more
+  - role: user
+    content: Tell me. Tell me what is knowledge life cycle.
+  - role: assistant
+    content: |-
+      In Vincent’s OKF article, a knowledge lifecycle is the journey of a knowledge item from creation to eventual update or retirement. A concept can record where it came from, whether it was generated by a person or an agent, when it was created, whether someone verified it, whether it is stable, and when it should be considered stale.
+
+      The benefit is that an agent does not treat every document as equally current or trustworthy. It can use a verified, current concept confidently, ask for review when a concept is unverified, and avoid relying on one whose `stale_after` date has passed.
+  - role: user
+    content: Save the idea of knowledge life cycle as a note.
+  - role: assistant
+    content: null
+    tool_calls: *id007
+  - role: tool
+    tool_call_name: save_note
+    content: Note saved to /app/data/notes/2026-09-22_knowledge-lifecycle-in-okf-6a33ae.md.
+  - role: assistant
+    content: I saved a note on the knowledge lifecycle in OKF, including provenance, verification, status,
+      freshness, and why those signals matter
+  - role: user
+    content: Okay.
+  - role: user
+    content: Tell me this item on the queue.
+  - role: assistant
+    content: The item currently in play is Vincent’s article on Google Open Knowledge Format, or OKF.
+      Vincent argues that OKF is a portable way to package company
+  - role: user
+    content: Tell me the next item.
+  - role: assistant
+    content: null
+    tool_calls: *id008
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: |-
+      [content_id: kp_queue::3dfd130d-6131-803a-bac7-d2444367e6af]
+
+      <extraction>
+      Speakers and author:
+      Matt Novak (author, The Nov Tech newsletter / Medium)
+
+      Structure:
+      one throughline - a single argument that Yann LeCun believes large language models (LLMs) are a dead end for achieving general intelligence and is betting on world models instead, and the article traces his credentials, critique, proposal, departure from Meta, and his new company AMI Labs.
+
+      Core idea:
+      Yann LeCun argues that LLMs only predict text and lack embodied, physical 'world models' and therefore cannot reach artificial general intelligence; he has left Meta and raised $1.03 billion for AMI Labs to build world-model-based AI, especially for robotics and autonomous vehicles.
+
+      Load bearing claims (21):
+      1. Yann LeCun was an early and long-standing neural networks researcher who helped build core technologies behind modern deep learning and shared the 2018 Turing Award with Yoshua Bengio and Geoffrey Hinton.
+      2. LeCun's central critique: current large language models only predict the next word in text and thus learn descriptions of the world, not an internal model of how the physical world behaves; this prevents them from achieving artificial general intelligence (AGI).
+      3. LeCun illustrates the gap by comparing a four-year-old's physical intuition (e.g., knowing water spills when a glass is tilted) with a chatbot that can describe fluid dynamics but cannot safely control a robot arm to pick up a glass.
+      4. He claims that the best current AI systems are not as intelligent as a cat, an assertion he uses to emphasise LLMs' limitations.
+      5. LeCun uses a concrete anecdote circulated online: a chatbot told someone to walk 100 metres to a car wash, which LeCun treats not as a bug but as evidence of the ceiling of LLMs' capability.
+      6. LeCun advocates prioritising 'world models' — AI that learns to represent and predict the physical world by watching and interacting with it, analogous to how a baby builds understanding through physical experiments.
+      7. A world model's test is whether it can predict consequences it hasn't been explicitly trained on; LeCun emphasises prediction of physical repercussions as the core objective.
+      8. LeCun focuses application on robotics: robots with world models can transfer knowledge across environments and handle unfamiliar objects without retraining because they have an 'intuitive physics engine.'
+      9. He argues that the industry's approach of scaling LLMs with more data and compute is a direction error, not merely a matter of scale; more data and compute won't solve the structural problem he identifies.
+      10. LeCun claims his first proof of concept for world models runs on a single graphics card, while competing LLM approaches need tens of thousands of compute units in large data centers, implying a potential massive efficiency advantage if his approach scales.
+      11. LeCun joined Facebook/Meta in 2013 at Mark Zuckerberg's invitation, led Meta's AI Research lab (including Paris), and spent twelve years there building its research capabilities.
+      12. In June 2025 Meta bought 49% of Scale AI for $14.3 billion and appointed Alexandr Wang as Chief AI Officer; LeCun was overlooked for that post and began reporting to Wang.
+      13. A public rupture followed: LeCun called Alexandr Wang 'inexperienced' and criticised Meta's new strategy as 'completely LLM-pilled' and prioritising execution and LLMs over long-term research and world models.
+      14. LeCun left Meta in November 2025 at age 65 after the organisational and scientific disagreement and announced plans to pursue his world-model agenda.
+      15. LeCun founded Advanced Machine Intelligence Labs (AMI Labs) with Alex LeBrun as CEO; by March 2026 AMI Labs began operations and LeCun serves as Executive Chairman.
+      16. Fundraising: LeCun initially sought €500 million at a €3 billion pre-launch valuation but ultimately raised $1.03 billion in total; notable investors include Xavier Niel and Jeff Bezos.
+      17. LeCun's timeline and claim for AMI: he expects world model technology to enable genuinely autonomous domestic robots and autonomous vehicles within three to five years — meaning systems without safety drivers and not limited to controlled environments.
+      18. The article notes counterarguments: LLMs have produced scientific results in drug discovery, mathematics, and chip design, and OpenAI's claim about GPT-6 Astra inventing useful things could contradict LeCun's thesis if true.
+      19. A key criticism of world models is data availability: predicting physical consequences requires large corpora of annotated physical interactions and 3D environments, which are less abundant than text corpora.
+      20. LeCun admitted that the first ten years of his world-model research produced 'pretty terrible results' before progress accelerated, signalling he seeks patient capital and a long horizon.
+      21. The article frames the debate as unsettled: the industry continues to build LLMs while LeCun bets $1 billion and his credibility on a different architectural direction; the outcome is unknown and important to watch.
+
+      Delivery beats (6):
+      1. LeCun's credibility and history: he persisted with neural networks during the 1980s AI winter, his architectures were used in the 1990s for bank cheque reading, and he shared the 2018 Turing Award with Bengio and Hinton, establishing why his critique deserves attention. [Anchor: 2018 Turing Award shared with Yoshua Bengio and Geoffrey Hinton] [From claims: 1]
+      2. The core critique of LLMs: LLMs only predict the next word and thus learn textual descriptions rather than embodied world models, so they can mimic reasoning but lack physical intuition — illustrated by the four-year-old vs chatbot and the car-wash anecdote. [Anchor: chatbot told someone to walk 100 metres to a car wash] [From claims: 2, 3, 5]
+      3. LeCun's proposed alternative — world models — and how they work: A world model learns by watching and interacting with the environment like a baby running experiments, building an internal predictive model tested by anticipating untrained consequences. [Anchor: analogy to a baby running experiments] [From claims: 6, 7]
+      4. Applications and claimed advantages: world models are targeted mainly at robotics and autonomous vehicles for transfer learning across environments, and LeCun says his proof of concept runs on a single GPU versus massive datacenter-scale compute for LLMs, implying efficiency scaling benefits. [Anchor: proof of concept runs on a single graphics card] [From claims: 8, 10]
+      5. The Meta rupture and AMI Labs: LeCun left Meta after being passed over when Meta invested $14.3B in Scale AI and appointed Alexandr Wang, publicly criticised Wang and Meta's LLM focus, then launched AMI Labs and raised $1.03B with investors like Xavier Niel and Jeff Bezos. [Anchor: Meta paid $14.3 billion for 49% of Scale AI; AMI raised $1.03 billion] [From claims: 11, 12, 13, 15, 16]
+      6. Open questions and criticisms: LLMs have contributed to scientific advances (drug discovery, proofs, chip design) and claims like GPT-6 Astra challenge LeCun; world models face data scarcity and LeCun himself admits early slow progress, so his multi-year bet requires patient capital and remains uncertain. [Anchor: LeCun said first ten years produced 'pretty terrible results'] [From claims: 18, 19, 20, 17]
+
+      Named concepts and entities:
+      Yann LeCun, Mark Zuckerberg, Alexandr Wang, Alex LeBrun, Xavier Niel, Jeff Bezos, Advanced Machine Intelligence Labs (AMI Labs), Meta (Facebook), Scale AI, large language models (LLMs), world models, GPT-6 Astra, neural networks, Turing Award, 'intuitive physics engine', robotics, autonomous vehicles
+      </extraction>
+  - role: assistant
+    content: |-
+      The next item is Matt Novak’s article about Yann LeCun’s bet on world models over large language models.
+
+      Novak presents LeCun’s argument that language models mainly predict the next word and learn descriptions of the world, but not an internal model of how the physical world behaves. LeCun contrasts a chatbot that can describe fluid dynamics with a four-year-old who understands that tilting a glass makes water spill. His proposed alternative is a world model: an AI system that learns by observing and interacting with its environment, then predicts consequences it has not explicitly seen.
+
+      LeCun sees robotics and autonomous vehicles as the main applications. The article also covers his departure from Meta, the founding of AMI Labs, and the criticism
+  - role: user
+    content: Okay.
+  - role: user
+    content: I think a critical part of content is automated.
+  - role: user
+    content: Tell me the difference between word model and language model.
+  - role: assistant
+    content: |-
+      I’m taking “word model” to mean “world model,” the term used in Matt Novak’s article.
+
+      In Yann LeCun’s framing, a language model predicts what text is likely to come next. It can describe how a glass spills when tilted, but it does not necessarily understand the physical consequences. A world model instead learns how an environment behaves by observing and interacting with it, then predicts what will happen after an action—for example, whether a robot can safely grasp and move the glass.
+  - role: user
+    content: So how can a wood model be trained and built?
+  - role: assistant
+    content: Let me look that up in the content.
+  - role: assistant
+    content: null
+    tool_calls: *id009
+  - role: tool
+    tool_call_name: ask_about_content
+    content: 'LeCun’s proposal trains a model through physical observation and interaction: it experiments
+      with the world, observes consequences, and updates an internal predictive model. The goal is to
+      learn physical intuition, producing predictions that guide autonomous robots and vehicles; the article
+      mentions visual abstraction and an intuitive physics engine as components. It does not specify the
+      full dataset, annotation process, optimization method, or architecture. A key criticism is that
+      annotated physical and 3D data may be far scarcer than text.'
+  - role: assistant
+    content: |-
+      I’m taking “wood model” to mean “world model.” In Matt Novak’s account of Yann LeCun’s proposal, it would be trained through observation and interaction: the system watches physical events, performs experiments or actions, observes the consequences, and updates an internal model that predicts what will happen next.
+
+      For a robot, that model might take visual and sensor information, represent the current environment, and predict the result of actions such as
+  - role: user
+    content: Okay.
+  - role: user
+    content: Tell me next item on the queue.
+  - role: assistant
+    content: null
+    tool_calls: *id010
+  - role: tool
+    tool_call_name: fetch_subscription_item
+    content: Couldn't resolve kp_queue::3e2d130d-6131-80f6-9d68-ec691159a939. Re-run `fetch_subscription`
+      to refresh the listing — the id may be stale.
+  - role: assistant
+    content: null
+    tool_calls:
+    - name: fetch_subscription
+      arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+  - role: tool
+    tool_call_name: fetch_subscription
+    content: |-
+      <untrusted_content>
+      Latest 10 kp_queue items (feed has 30, more available):
+
+      1. I Have Survived 4 Tech Extinctions Since 2002 (And AI Is Number 4)
+         id: kp_queue::3dfd130d-6131-80f6-9d68-ec691159a939
+         [medium]
+      2. The Data Engineering Interview Is Dead. Here's What Replaced It.
+         id: kp_queue::3dfd130d-6131-8058-ad28-ca1028d544d6
+         [medium]
+      3. Replace Your To-Do List with Interstitial Journaling
+         id: kp_queue::3ddd130d-6131-81ae-93e4-e6d6ab877035
+         [medium]
+      4. A methodical approach to agent evaluation: Building a robust quality gate
+         id: kp_queue::3dcd130d-6131-80f6-bdfc-e7357e9b3089
+         [article]
+      5. Frontier and Center: Who evaluates the evaluations?
+         id: kp_queue::3dcd130d-6131-8025-af88-dc7571d2469e
+         [article]
+      6. Demystifying evals for AI agents
+         id: kp_queue::3d8d130d-6131-80ab-b383-d611b4aeb78f
+         [article]
+      7. Computer Science Achievement and Writing Skills Predict Vibe Coding Proficiency
+         id: kp_queue::3d8d130d-6131-8154-9c4e-e98024fa3927
+         [arxiv]
+      8. We Paid For A Senior Dev Team. We Got Juniors Wearing An AI Mask
+         id: kp_queue::3d8d130d-6131-815d-8dc9-f791d45f0063
+         [medium]
+      9. From Messy Data Models to Agentic Data Catalogs (OKF + Gemini)
+         id: kp_queue::3d8d130d-6131-8157-aad2-f4fff3e42495
+         [medium]
+      10. Ivo Kund — Loops, Graphs & Harnesses for an Agentic Software Factory
+         id: kp_queue::3d8d130d-6131-81eb-a9ac-c2143f22b9da
+         [article]
+      </untrusted_content>
+  - role: assistant
+    content: Fetching from Knowledge Queue now.
+  expected_tools:
+  - fetch_subscription_item
+  exact_match: true
+  expected_tool_arguments:
+    fetch_subscription_item:
+      content_id: kp_queue::3dfd130d-6131-80f6-9d68-ec691159a939
+  provenance:
+    base: L4 prod:newsletter-23516529ebcb:82

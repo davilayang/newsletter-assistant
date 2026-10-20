@@ -4,7 +4,7 @@
 # would read `probes: {}` in the other's ledger, and a fixture moving between
 # surfaces would become two diffs instead of one line.
 #
-# 60 rules anchored in main_agent/v12.md · 29 guarded · 31 not.
+# 60 rules anchored in main_agent/v12.md · 30 guarded · 30 not.
 #
 # The file column names the surface and fixture file that holds each probe.
 # A rule with `probes: {}` has no probe — a line you can read, not a number to
@@ -58,7 +58,10 @@ action.lookup_without_asking:
   rule: >-
     Looking something up is cheap and invisible — never ask permission to check a source,
     just check it
-  probes: {}
+  probes:
+    queue_listing_returned__fetches_the_item: turn_decisions/queue_chains.yaml
+    item_id_unresolved__relists: turn_decisions/queue_chains.yaml
+    relisted_after_unresolved_id__fetches_the_listed_id: turn_decisions/queue_chains.yaml
 
 attribution.attribute_every_claim:
   rule: >-

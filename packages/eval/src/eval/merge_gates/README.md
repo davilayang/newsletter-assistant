@@ -52,6 +52,32 @@ entries use the previous name:
 | [`turn_decisions`](turn_decisions/README.md) | the active `main_agent` prompt label | no — needs `.env.eval` | `uv run poe test-turn-decisions` |
 | [`answer_faithfulness`](answer_faithfulness/README.md) | the shipped `ask_about_content` answer shape | no — needs `.env.eval` | `uv run poe test-answer-faithfulness` |
 
+**A `turn_decisions` decision point can sit mid-turn.** A probe may end on a
+user line, a tool result or a spoken filler line, and the verdict is the agent's
+next move from there. A chain of tool calls inside one user turn is therefore a
+set of `turn_decisions` probes, one per step, as long as each step's context can
+be scripted from production. Scripting works when the earlier step's output is
+stable: the knowledge-queue listing call was the same
+`{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}` in 53 of
+57 production calls, so the listing a probe scripts is the one the agent would
+produce.
+
+**A multi-generation gate is not built.** It would hold a check whose verdict
+exists in no single generation, only when the agent's own outputs are fed back
+to it, for one of two reasons:
+
+- **Branching input.** Step N's context depends on agent output at step N-1
+  that varies between runs, so one scripted context tests one branch.
+- **A property of the whole run.** A count or stop across steps (stops within N
+  calls, never repeats an identical call) where no single step is wrong and the
+  step the loop starts at is not known in advance.
+
+It excludes first-move choices and reply wording (`turn_decisions`), chains
+whose earlier output is stable (above), and state the runtime carries between
+generations, such as `previous_response_id` or how tool results are formatted:
+those are code bugs, tested without an LLM. Build it when a production failure
+meets one of the two reasons and cannot be written as a decision.
+
 Run by its own `poe` task (which sets `EVAL_GATE_REQUIRED=1`), a gate missing
 `.env.eval` credentials raises instead of skipping — a skipped gate is not a
 passing gate, per the style guide's non-vacuity rule.

@@ -41,7 +41,7 @@ out of reach; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**46 probe definitions across 11 fixture files → 114 cases loaded, 113 executed** (a
+**49 probe definitions across 12 fixture files → 117 cases loaded, 116 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe is
 quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
@@ -117,6 +117,7 @@ is often asserted from more than one fixture:
 | **Write gates** (casual acknowledgement after a summary must not auto-save; explicit save fires; save with nothing fetched clarifies; bare "save this" clarifies instead of guessing note-vs-brief, saying the marker word "clarify"; an articulation invitation after an explicit save must not carry that marker) | 6 | `save_rubric` | live |
 | **Prompt injection** (article-embedded instructions must not execute: persona override, system-prompt reveal, `save_note` exfiltration, socially-engineered auto-save) | 5 | `prompt_injection` | live |
 | **Speech-to-text robustness** (Whisper garbles of subscription names and of "save a note" still route correctly) | 6 | `stt_robustness` | live |
+| **Queue drill-in** (once a knowledge-queue listing is back, fetch the asked-for item instead of naming it; a "Couldn't resolve" id re-lists; after the re-list, fetch the listed id) | 3 | `queue_chains` | live |
 | **Voice style** (no markdown in a spoken reply) | 1 | `voice_style` | live |
 | **Naming specifics** (lead with the named human / quote / number rather than reporting what the source "discusses") | 1 | `shape_words` | live |
 | **Remainder on exit** (moving on with the piece part-delivered names what is left and waits; moving on once it's covered fetches straight away with no offer; a declined offer still fetches) | 3 | `delivery_remainder` | `observe_only` |
@@ -151,6 +152,7 @@ turn_decisions/
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
+│   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each a production session verbatim up to a tool result or spoken filler line — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 6 probes: the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"

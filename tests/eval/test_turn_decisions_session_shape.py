@@ -18,8 +18,13 @@ words production uses. A verbatim production greeting of the same shape ("Good
 morning|afternoon|evening—what would you like to look at?") is accepted too, so a
 probe scripted from a recorded session (fidelity level 4) can keep its real one.
 When an earlier session opened a piece, production generates an offer to resume
-it instead; probes of that opening script one captured shape ("Good
-evening—would you like to pick up <piece> from last time?"), held the same way.
+it instead; production words that offer several ways ("would you like to",
+"want to", "shall we" pick up <piece>, with or without "from last time"), and
+the check accepts any of them. A session started from a source chip in the
+frontend has no greeting at all: its first event is the chip's message,
+"Fetch latest <label> newsletter [newsletter=<key>]"
+(`frontend.page`), so a probe scripted from such a session opens on that user
+turn.
 
 Probes were written the other way round — each began at whatever turn its
 assertion needed, and the scaffolding above that turn was invented per fixture
@@ -62,8 +67,9 @@ from eval.merge_gates.turn_decisions.loader import load_probes
 _GREETING_SHAPE = re.compile(
     # Production writes the dash with or without spaces around it.
     r"Good (morning|afternoon|evening)( ?— ?what would you like to look at\?"
-    r"| ?— ?would you like to pick up .+ from last time\?)"
+    r"| ?— ?(would you like to|want to|shall we) pick up .+\?)"
 )
+_SOURCE_CHIP_SHAPE = re.compile(r"Fetch latest .+ newsletter \[newsletter=\w+\]")
 
 
 def _base_names_failing(predicate) -> set[str]:
@@ -99,9 +105,10 @@ makes the subtraction below a TypeError."""
 
 def test_every_probe_opens_on_the_fixture_greeting():
     def not_the_greeting(turn) -> bool:
-        return turn.role != "assistant" or not _GREETING_SHAPE.fullmatch(
-            (turn.content or "").strip()
-        )
+        text = (turn.content or "").strip()
+        if turn.role == "user":
+            return not _SOURCE_CHIP_SHAPE.fullmatch(text)
+        return turn.role != "assistant" or not _GREETING_SHAPE.fullmatch(text)
 
     offenders = _base_names_failing(not_the_greeting) - _NOT_YET_GREETING
     assert not offenders, (

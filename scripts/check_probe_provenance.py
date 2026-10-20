@@ -119,7 +119,11 @@ def compute_level(
     turns: list[Any], events: Events, calls: ToolCalls, seqs: list[int]
 ) -> tuple[int, str]:
     """Level of a case against one prod session; ``seqs`` are the prod user turns
-    the case's trailing user turns claim to be."""
+    the case's trailing user turns claim to be. A case ending on a tool result or
+    an assistant turn cites one seq instead: the event the agent produces next,
+    so every scripted turn is context and is compared against prod before it."""
+    if turns and turns[-1].role != "user":
+        return _context_level(_script_keys(turns), _prod_keys(events, calls, seqs[-1]))
     n = len(seqs)
     tail_start = len(turns)
     while tail_start > 0 and turns[tail_start - 1].role == "user":
@@ -134,8 +138,10 @@ def compute_level(
     ]
     if any(t.content != prod_user.get(s) for t, s in zip(tail, seqs)):
         return 1, f"ratio {min(ratios):.2f}"
-    prefix = _prod_keys(events, calls, min(seqs))
-    ours = _script_keys(context)
+    return _context_level(_script_keys(context), _prod_keys(events, calls, min(seqs)))
+
+
+def _context_level(ours: list[tuple], prefix: list[tuple]) -> tuple[int, str]:
     if ours == prefix:
         return 4, "verbatim"
     rest = iter(prefix)

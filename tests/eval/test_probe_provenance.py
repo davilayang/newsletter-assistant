@@ -75,6 +75,12 @@ def test_two_turn_tail_cites_both_seqs():
     assert level([GREETING, ASK, CALL, RESULT, SUMMARY, OKAY, Q], (6, 7)) == 4
 
 
+def test_case_ending_on_a_tool_result_cites_the_decision_point():
+    """Seq 5 is the event the agent produces next, so everything before it is
+    the scripted context and must match prod byte for byte."""
+    assert level([GREETING, ASK, CALL, RESULT], (5,)) == 4
+
+
 def _probe(description, provenance, variations=()):
     return Probe(
         name="p",
