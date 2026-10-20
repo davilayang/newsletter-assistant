@@ -39,12 +39,12 @@ Capacitor solves this with a native foreground service — no browser dependency
 │  ┌────────────────────────────────────────────┐  │
 │  │  Remote NiceGUI Frontend                   │  │
 │  │  (loaded via server.url)                   │  │
-│  │  Globals: lkDisconnect(), lkSetMuted(bool) │  │
+│  │  Globals: lkPause(), lkSetMuted(bool)      │  │
 │  └─────────┬──────────────────────────────▲───┘  │
 │            │                              │      │
 │  postMessage('start'|'stop')              │      │
 │            │                  evaluateJavascript(
-│            │                    "lkDisconnect()" |
+│            │                    "lkPause()" |
 │            │                    "lkSetMuted(true|false)")
 │            ▼                              │      │
 │  ┌────────────────────────────────────────┴───┐  │
@@ -80,7 +80,7 @@ The existing JS in `livekit_widget.py` calls `window.NativeAudio?.startSession()
 
 ### Reverse bridge (native → JS)
 
-`MainActivity` also exposes a static `requestSessionDisconnect()` that calls `webView.evaluateJavascript("lkDisconnect()", null)` against a `WeakReference<WebView>`. `AudioForegroundService` invokes it when Android signals permanent audio focus loss (phone call, another media app takes the surface), letting the existing `lkDisconnect()` global in `livekit_widget.py` tear the LiveKit session down — which in turn fires `_nativeAudio.stop()` → `stopService()` → service `onDestroy` → `abandonAudioFocus()`.
+`MainActivity` also exposes a static `requestSessionDisconnect()` that calls `webView.evaluateJavascript("lkPause()", null)` against a `WeakReference<WebView>`. `AudioForegroundService` invokes it when Android signals permanent audio focus loss (another media app takes the surface, e.g. a YouTube link), letting the `lkPause()` global in `livekit_widget.py` leave the LiveKit room without ending the session, so the page offers Resume until the room's 3-minute departure timeout. `lkPause()` in turn fires `_nativeAudio.stop()` → `stopService()` → service `onDestroy` → `abandonAudioFocus()`.
 
 Transient *duckable* losses (`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` — Maps nav prompts, alarms) call `MainActivity.requestSessionMute(true)`, which invokes the JS global `lkSetMuted(true)`. `lkSetMuted` iterates `_room.remoteParticipants` → `trackPublications` and calls `RemoteAudioTrack.setVolume(0)` on every subscribed audio track. The LiveKit room and mic publication stay open; only the agent's TTS playback is silenced. `AUDIOFOCUS_GAIN` calls `requestSessionMute(false)` → `setVolume(1)` to restore. Non-duckable transient losses (Assistant trigger) are still logged and ignored — the conservative split until a real case shows mute is wrong there.
 
@@ -220,6 +220,7 @@ npx cap run android
 | 17 | Google Maps nav prompt mid-utterance | Maps prompt plays cleanly; agent goes silent during the prompt and resumes when it ends. Logcat shows `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK — muting TTS` then `AUDIOFOCUS_GAIN — unmuting TTS` |
 | 18 | WhatsApp chirp mid-utterance | Brief chirp over slightly quieter agent voice; session continues |
 | 19 | Unplug headphones mid-utterance | **Known v2 gap** — TTS continues through phone speaker. Document; do not block on this |
+| 20 | Tap a YouTube link in content mid-session, return within 3 min | Notification disappears while away; page shows "Session paused · ends in m:ss"; Resume rejoins the same conversation with audio. Logcat shows `AUDIOFOCUS_LOSS` |
 
 ## Cleanup
 

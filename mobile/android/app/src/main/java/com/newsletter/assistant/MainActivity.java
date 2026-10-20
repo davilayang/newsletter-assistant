@@ -84,14 +84,14 @@ public class MainActivity extends BridgeActivity {
     /**
      * Called by AudioForegroundService when Android signals permanent audio
      * focus loss (phone call, another app permanently takes the audio
-     * surface). Invokes the existing JS global lkDisconnect() which already
-     * tears down the LiveKit session and stops this service via its own
-     * _nativeAudio.stop() call.
+     * surface). Invokes the JS global lkPause(), which leaves the LiveKit room
+     * without ending the session, so the page can offer Resume when the user
+     * comes back, and stops this service via its own _nativeAudio.stop() call.
      */
     static void requestSessionDisconnect() {
         WebView wv = activeWebViewRef != null ? activeWebViewRef.get() : null;
         if (wv == null) return;
-        wv.post(() -> wv.evaluateJavascript("lkDisconnect()", null));
+        wv.post(() -> wv.evaluateJavascript("lkPause()", null));
     }
 
     /**
@@ -210,7 +210,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         // Publish the WebView so AudioForegroundService can call back into JS
-        // (lkDisconnect) on permanent audio focus loss.
+        // (lkPause) on permanent audio focus loss.
         activeWebViewRef = new WeakReference<>(webView);
 
         // Step 1 — Register a WebMessageListener.

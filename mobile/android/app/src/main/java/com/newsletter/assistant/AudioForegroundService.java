@@ -142,9 +142,9 @@ public class AudioForegroundService extends Service {
     // Shared listener for both the API 26+ AudioFocusRequest path and the
     // legacy requestAudioFocus(listener, stream, gain) path.
     //
-    // LOSS (permanent — phone call, user opened YouTube): tear the session
-    // down by asking JS to call lkDisconnect(), which in turn calls
-    // _nativeAudio.stop() and triggers our own onDestroy.
+    // LOSS (permanent, e.g. the user opened YouTube): leave the room by asking JS to
+    // call lkPause(), which keeps the session resumable and calls
+    // _nativeAudio.stop(), triggering our own onDestroy.
     //
     // LOSS_TRANSIENT_CAN_DUCK (Maps nav prompt, alarms): mute the LiveKit
     // <audio> elements via lkSetMuted(true) so the interrupting app plays

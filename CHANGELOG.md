@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Opening a link from the Android app pauses the voice session instead of ending it.** When another app takes the audio for good (a YouTube link tapped in the content), the Android shell called the End button's handler, which since the resume-from-any-tab change deletes the room, so the session could not be resumed. Production session `newsletter-84495b7b28f0` on 2026-10-20 ended 2 seconds after the user left, despite the agent's 300-second idle timer. The shell now calls a new `lkPause()`, which leaves the room without ending the session and shows Resume with the 3-minute countdown straight away rather than waiting on a `/session/live` lookup, since a lookup that beats the agent's leave mark answers "none" and leaves only Connect, which closes the paused room. A pause also stops a network-drop rejoin still in flight. The JS ships with the frontend; the Android change needs a rebuilt APK. (`services/frontend/src/frontend/livekit_widget.py`, `mobile/android/app/src/main/java/com/newsletter/assistant/MainActivity.java`)
+
 ---
 
 ## [0.63.0] — 2026-10-20
