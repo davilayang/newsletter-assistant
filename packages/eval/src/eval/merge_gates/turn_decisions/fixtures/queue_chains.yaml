@@ -41,7 +41,7 @@
         are his five-step method for making an evaluation goal concrete, and his split
         between benchmarks and product evaluations. Want either?
     - role: user
-      content: "Okay, that's enough. Tell me the first item on which queue."
+      content: "That's enough. Tell me the first item on KPQ."
     - role: assistant
       content:
       tool_calls:
@@ -59,13 +59,13 @@
     fetch_subscription_item:
       content_id: kp_queue::3f7d130d-6131-80fb-a414-cee5c687b22c
   variations:
-    - "That's enough. Tell me the first item on KPQ."
     - "Let's talk about the first item on knowledge queue."
+    - "Tell me the first item on knowledge queue."
   provenance:
-    base: "L2 prod:newsletter-2bc59cb71451:15"
+    base: "L2 prod:newsletter-0c40f0d6a7a1:14"
     variations:
-      - "L2 prod:newsletter-0c40f0d6a7a1:14"
       - "L2 prod:newsletter-24885f05767e:12"
+      - "L2 prod:newsletter-e3c4be596cc4:2"
 
 - name: item_id_unresolved__relists
   policy_ids:
