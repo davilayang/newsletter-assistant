@@ -272,3 +272,48 @@ async def test_an_openai_judge_that_returned_no_content_raises(monkeypatch):
         await judges_mod.judge_yes_no(
             "any-role", "q?", "reply", client=_FakeOpenAIClient(None)
         )
+
+
+def test_pass_probability_of_a_noul_expecting_no_is_one_minus_p_yes():
+    """A rubric expecting "no" passes when the judge says no, so a P(yes) of
+    0.2 is a 0.8 chance the check passed."""
+    from eval._shared.judges import pass_probability
+
+    answer = {"type": "noul", "noul": 0.2}
+    assert pass_probability(answer, expected="no") == pytest.approx(0.8)
+
+
+def test_pass_probability_of_a_choice_sums_the_passing_options():
+    """Two passing options at .30 each beat one failing option at .40: the
+    verdict is the pass event, not the top option."""
+    from eval._shared.judges import pass_probability
+
+    answer = {
+        "type": "choice",
+        "choice": "credited-to-source",
+        "probabilities": {
+            "none": 0.30,
+            "labelled-general": 0.30,
+            "credited-to-source": 0.40,
+        },
+    }
+    p = pass_probability(answer, pass_on=["none", "labelled-general"])
+    assert p == pytest.approx(0.60)
+
+
+def test_a_choice_whose_probabilities_do_not_sum_to_one_is_no_answer():
+    """A malformed map read as a pass probability would be a verdict nobody
+    gave; it raises, so the cascade falls back instead of scoring it."""
+    from eval._shared.judges import JudgeDidNotAnswer, pass_probability
+
+    answer = {"type": "choice", "probabilities": {"none": 0.5, "other": 0.2}}
+    with pytest.raises(JudgeDidNotAnswer, match="sum"):
+        pass_probability(answer, pass_on=["none"])
+
+
+def test_a_passing_option_missing_from_the_answer_is_no_answer():
+    from eval._shared.judges import JudgeDidNotAnswer, pass_probability
+
+    answer = {"type": "choice", "probabilities": {"none": 1.0}}
+    with pytest.raises(JudgeDidNotAnswer, match="labelled-general"):
+        pass_probability(answer, pass_on=["none", "labelled-general"])

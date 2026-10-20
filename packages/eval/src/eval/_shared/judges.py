@@ -42,6 +42,28 @@ def _verdict(text: str, *, model: str, detail: str) -> bool:
     return _first_word_is_yes(text)
 
 
+def pass_probability(
+    answer: dict, *, expected: str | None = None, pass_on: list[str] | None = None
+) -> float:
+    """The chance a rubric passed, read from a Jev answer.
+
+    A choice passes on the summed mass of its passing options, never on the top
+    option alone, so a Noul and a choice are both read as one pass probability.
+    """
+    if answer["type"] == "choice":
+        probs = answer["probabilities"]
+        if abs(sum(probs.values()) - 1) > 0.02:
+            raise JudgeDidNotAnswer(
+                f"choice probabilities sum to {sum(probs.values())}"
+            )
+        missing = [o for o in pass_on or [] if o not in probs]
+        if missing:
+            raise JudgeDidNotAnswer(f"choice answer has no probability for {missing}")
+        return sum(probs[o] for o in pass_on or [])
+    p_yes = answer["noul"]
+    return p_yes if expected == "yes" else 1 - p_yes
+
+
 def _prompt(question: str, response_text: str, turns: str | None) -> str:
     context = (
         "Everything before the response (user and assistant turns, tool calls, "
