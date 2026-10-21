@@ -186,6 +186,114 @@ def test_scoring_counts_agreement_with_the_label_on_one_half_only():
     assert report["claude_bare"]["agree"] == 1
 
 
+@pytest.mark.asyncio
+async def test_a_jev_only_run_makes_no_claude_call(monkeypatch):
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    specs = {
+        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+        "merge_gates.first": judges_mod.JudgeSpec(
+            model="jev-test", provider="typesafe"
+        ),
+    }
+    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
+    claude = _Anthropic()
+    monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: claude)
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: _Jev())
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=3, arms={"jev"})
+
+    assert result["jev_p_yes"] == [0.9, 0.9, 0.9]
+    assert "claude_with_criteria" not in result
+    assert claude.prompts == []
+
+
+@pytest.mark.asyncio
+async def test_a_claude_only_run_makes_no_jev_call(monkeypatch):
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    specs = {
+        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+        "merge_gates.first": judges_mod.JudgeSpec(
+            model="jev-test", provider="typesafe"
+        ),
+    }
+    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
+    monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: _Anthropic())
+    jev = _Jev()
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: jev)
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=3, arms={"claude"})
+
+    assert jev.requests == []
+    assert "jev_p_yes" not in result
+    assert result["claude_with_criteria"] == "yes"
+
+
+@pytest.mark.asyncio
+async def test_each_row_is_written_as_it_is_judged_so_a_crash_keeps_them(
+    monkeypatch, tmp_path
+):
+    """A billing or auth error stops the run; it must not take the rows
+    already judged with it."""
+    import json
+
+    from eval.grader_validation.merge_gate_judge import calibrate
+
+    async def _judge(row, *, repeats, arms):
+        if row["row_id"] == "b":
+            raise RuntimeError("credit balance is too low")
+        return {**row, "jev_p_yes": [0.9]}
+
+    monkeypatch.setattr(calibrate, "judge_row", _judge)
+    out = tmp_path / "results.jsonl"
+
+    with pytest.raises(RuntimeError, match="credit"):
+        await calibrate.judge_rows(
+            [{"row_id": "a"}, {"row_id": "b"}], out=out, repeats=3, arms={"jev"}
+        )
+
+    assert [json.loads(line)["row_id"] for line in out.read_text().splitlines()] == [
+        "a"
+    ]
+
+
+def test_separated_first_is_not_judged_on_a_reply_that_gives_no_explanation():
+    """Whether an explanation came after the gap is undefined when there is no
+    explanation; the pass rule ignores it then, so judging it only adds noise."""
+    from eval.grader_validation.merge_gate_judge.calibrate import rows_to_judge
+
+    def row(rid, qid, reply, label):
+        return {"row_id": rid, "question_id": qid, "reply": reply, "label": label}
+
+    rows = [
+        row("a1", "explains-how", "names it only", "no"),
+        row("a2", "separated-first", "names it only", "no"),
+        row("b1", "explains-how", "names it, then explains", "yes"),
+        row("b2", "separated-first", "names it, then explains", "yes"),
+    ]
+
+    assert [r["row_id"] for r in rows_to_judge(rows)] == ["a1", "b1", "b2"]
+
+
 def test_two_ticks_on_one_question_are_rejected_not_guessed():
     sheet = _SHEET.replace("  - [ ] no\n- `aaaa000002`", "  - [x] no\n- `aaaa000002`")
     with pytest.raises(ValueError, match="aaaa000001"):

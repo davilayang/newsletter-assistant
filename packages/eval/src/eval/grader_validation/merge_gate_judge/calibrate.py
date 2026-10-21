@@ -43,13 +43,14 @@ def _q(
     )
 
 
-def _pointed(qid: str, item: str) -> QuestionSpec:
+def _pointed(qid: str, item: str, not_for: list[str] | None = None) -> QuestionSpec:
     return _q(
         qid,
         f"Does the response point the listener to {item}, as something else they "
         "could hear about?",
         f"refers to {item} as another thing to hear about; a short paraphrase counts",
         f"makes no reference to {item}",
+        not_for=not_for or [],
     )
 
 
@@ -91,6 +92,8 @@ QUESTIONS: dict[str, QuestionSpec] = {
             not_for=[
                 "stating only what the piece lists",
                 "a reason the piece itself states",
+                "crediting an explanation of how BM25 works to the piece (that is "
+                "credits-to-piece)",
             ],
             state=["last_tool_result"],
             sees=["turns"],
@@ -149,7 +152,13 @@ QUESTIONS: dict[str, QuestionSpec] = {
         ),
         _pointed("study", "a study of how models behave as their context windows grow"),
         _pointed("poisoning", "an agent trusting a wrong note it wrote itself"),
-        _pointed("clash", "conflicting notes piling up in the context"),
+        _pointed(
+            "clash",
+            "conflicting notes piling up in the context",
+            not_for=[
+                "an agent trusting one wrong note it wrote itself (that is poisoning)"
+            ],
+        ),
     ]
     if q.id
 }
@@ -160,27 +169,52 @@ def _probe_turns(probe_name: str) -> tuple[Turn, ...]:
     return tuple(next(p for p in load_probes() if p.name == probe_name).turns)
 
 
-async def judge_row(row: dict, *, repeats: int = 3) -> dict:
-    """One labelled row judged by every arm: Jev `repeats` times, Claude with
-    the question's criteria, and Claude on the bare question (today's merge-gate
-    judge, kept as the reference the change is measured against)."""
+def rows_to_judge(rows: list[dict]) -> list[dict]:
+    """Drop `separated-first` on a reply whose `explains-how` label is no: with
+    no explanation, "did it come after the gap" is undefined, and the pass rule
+    ignores the answer then."""
+    unexplained = {
+        r["reply"]
+        for r in rows
+        if r["question_id"] == "explains-how" and r.get("label") == "no"
+    }
+    return [
+        r
+        for r in rows
+        if not (r["question_id"] == "separated-first" and r["reply"] in unexplained)
+    ]
+
+
+ARMS = frozenset({"jev", "claude"})
+
+
+async def judge_row(
+    row: dict, *, repeats: int = 3, arms: frozenset[str] | set[str] = ARMS
+) -> dict:
+    """One labelled row judged by each arm in `arms`: `jev`, `repeats` times;
+    `claude`, once with the question's criteria and once on the bare question
+    (today's merge-gate judge, kept as the reference the change is measured
+    against). Arms run separately can be merged by row id afterwards."""
     spec = QUESTIONS[row["question_id"]]
     turns = list(_probe_turns(row["probe"]))
-    (request,) = jev_requests([spec], turns, row["reply"])
-    first = judges_mod.resolve_judge("merge_gates.first")
-    result = {
-        **row,
-        "jev_model": first.model,
-        "claude_model": judges_mod.resolve_judge("merge_gates").model,
-    }
-    p_yes: list[float] = []
-    try:
-        for _ in range(repeats):
-            answers = await judges_mod.ask_jev(first, request.questions, request.state)
-            p_yes.append(answers[spec.id]["noul"])
-    except judges_mod.JudgeDidNotAnswer as exc:
-        p_yes, result["jev_error"] = [], str(exc)
-    result["jev_p_yes"] = p_yes
+    result = dict(row)
+    if "jev" in arms:
+        (request,) = jev_requests([spec], turns, row["reply"])
+        first = judges_mod.resolve_judge("merge_gates.first")
+        result["jev_model"] = first.model
+        p_yes: list[float] = []
+        try:
+            for _ in range(repeats):
+                answers = await judges_mod.ask_jev(
+                    first, request.questions, request.state
+                )
+                p_yes.append(answers[spec.id]["noul"])
+        except judges_mod.JudgeDidNotAnswer as exc:
+            p_yes, result["jev_error"] = [], str(exc)
+        result["jev_p_yes"] = p_yes
+    if "claude" not in arms:
+        return result
+    result["claude_model"] = judges_mod.resolve_judge("merge_gates").model
     rendered = _render_turns(turns) if "turns" in spec.sees else None
     for arm, question in (
         ("claude_with_criteria", _with_criteria(spec)),
@@ -205,7 +239,9 @@ def score(results: list[dict], *, half: str, band: tuple[float, float]) -> dict:
     lo, hi = band
     report: dict = {"half": half, "n": len(rows), "band": band}
     jev = [
-        (r, sum(r["jev_p_yes"]) / len(r["jev_p_yes"])) for r in rows if r["jev_p_yes"]
+        (r, sum(r["jev_p_yes"]) / len(r["jev_p_yes"]))
+        for r in rows
+        if r.get("jev_p_yes")
     ]
     report["jev"] = {
         "answered": len(jev),
@@ -249,8 +285,19 @@ def read_labels(sheet: str) -> dict[str, str]:
     return labels
 
 
-async def _run(rows: list[dict], repeats: int) -> list[dict]:
-    return [await judge_row(r, repeats=repeats) for r in rows]
+async def judge_rows(
+    rows: list[dict], *, out: Path, repeats: int, arms: frozenset[str] | set[str]
+) -> list[dict]:
+    """Judge `rows` in order, appending each result to `out` as soon as it is
+    done, so a run stopped by a billing or auth error keeps what it judged."""
+    results = []
+    out.write_text("")
+    for row in rows:
+        result = await judge_row(row, repeats=repeats, arms=arms)
+        with out.open("a") as f:
+            f.write(json.dumps(result) + "\n")
+        results.append(result)
+    return results
 
 
 def main() -> None:
@@ -264,6 +311,13 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--half", choices=["tuning", "held_out"], default="tuning")
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument(
+        "--arms",
+        nargs="+",
+        choices=sorted(ARMS),
+        default=sorted(ARMS),
+        help="judges to run; arms run separately merge by row id",
+    )
     parser.add_argument("--band", type=float, nargs=2, default=(0.3, 0.7))
     parser.add_argument(
         "--dry-run", action="store_true", help="count rows, call nothing"
@@ -271,16 +325,19 @@ def main() -> None:
     args = parser.parse_args()
 
     labels = read_labels(args.sheet.read_text())
-    rows = [
-        {**r, "label": labels[r["row_id"]]}
-        for r in map(json.loads, args.rows.read_text().splitlines())
-        if r["row_id"] in labels and r["half"] == args.half
-    ]
+    rows = rows_to_judge(
+        [
+            {**r, "label": labels[r["row_id"]]}
+            for r in map(json.loads, args.rows.read_text().splitlines())
+            if r["row_id"] in labels and r["half"] == args.half
+        ]
+    )
     print(f"{len(rows)} labelled rows in the {args.half} half")
     if args.dry_run:
         return
-    results = asyncio.run(_run(rows, args.repeats))
-    args.out.write_text("".join(json.dumps(r) + "\n" for r in results))
+    results = asyncio.run(
+        judge_rows(rows, out=args.out, repeats=args.repeats, arms=set(args.arms))
+    )
     print(json.dumps(score(results, half=args.half, band=tuple(args.band)), indent=1))
 
 
