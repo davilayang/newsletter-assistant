@@ -192,7 +192,7 @@ async def _post_jev(spec: JudgeSpec, body: dict, *, client: Any = None) -> dict:
         ) from None
     if resp.status_code != 200:
         raise JudgeDidNotAnswer(
-            _redact_jev_key(f"{spec.model} HTTP {resp.status_code}: {resp.text[:300]}")
+            f"{spec.model} HTTP {resp.status_code}: {_redact_jev_key(resp.text)[:300]}"
         )
     payload = resp.json()
     usage = payload.get("usage") or {}

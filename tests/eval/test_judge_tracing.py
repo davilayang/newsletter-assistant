@@ -198,6 +198,24 @@ async def test_no_span_carries_a_key_the_provider_echoed_in_an_error(
     _assert_no_secret(spans, "jev-secret-do-not-trace")
 
 
+async def test_no_span_carries_part_of_a_key_cut_by_the_error_length_limit(
+    spans, judges, monkeypatch
+):
+    """The error body is shortened before it is stored; a key straddling the cut
+    must not survive as a prefix."""
+    monkeypatch.setenv("JEV_API_KEY", "jev-secret-do-not-trace")
+    judges.jev = _Jev(
+        status=401, error_text="x" * 285 + "Bearer jev-secret-do-not-trace"
+    )
+
+    await _run_response_assertions(
+        _probe({"id": "gap-named", "jev": True, "question": "Does it name the gap?"}),
+        "r",
+    )
+
+    _assert_no_secret(spans, "jev-secr")
+
+
 def _assert_no_secret(spans, secret: str) -> None:
     """Attributes, events and the status description: every place a span keeps
     text an exporter sends on."""

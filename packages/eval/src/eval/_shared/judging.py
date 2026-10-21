@@ -110,8 +110,8 @@ JudgeSpec = QuestionSpec
 
 
 def _judge_type(data: Any) -> str:
-    """An entry without `type` is a yes/no question, as every entry was before
-    `type` existed."""
+    """An entry without `type` is a yes/no question, so a plain question needs
+    no `type` key."""
     if isinstance(data, dict):
         return data.get("type", "noul")
     return getattr(data, "type", "noul")

@@ -200,9 +200,19 @@ async def judge_row(
         judge = judging.JUDGE_FACTORIES[first.provider](first, None)
         p_yes: list[float] = []
         for _ in range(repeats):
-            outcome = (await judge.decide_batch({0: spec}, view, row["reply"]))[0]
-            if outcome.error:
-                p_yes, result["jev_error"] = [], outcome.error
+            try:
+                outcome = (await judge.decide_batch({0: spec}, view, row["reply"])).get(
+                    0
+                )
+            except judges_mod.JudgeDidNotAnswer as exc:
+                p_yes, result["jev_error"] = [], str(exc)
+                break
+            if outcome is None or outcome.error or outcome.p_yes is None:
+                error = outcome.error if outcome else None
+                p_yes, result["jev_error"] = (
+                    [],
+                    error or f"{first.model} gave no answer",
+                )
                 break
             p_yes.append(outcome.p_yes)
         result["jev_p_yes"] = p_yes

@@ -130,3 +130,34 @@ async def test_calibration_uses_a_configured_first_judge_without_edits(fakeco):
     assert result["jev_p_yes"] == [0.99, 0.99]
     assert result["jev_model"] == "fakeco-1"
     assert all(j.band is None for j in fakeco)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["leaves the question out", "raises no-answer"])
+async def test_calibration_records_a_first_judge_that_gives_no_answer(
+    fakeco, monkeypatch, how
+):
+    """A batched judge may answer a subset or abstain by raising; the trial
+    records the row as unanswered instead of stopping."""
+    from eval._shared.judges import JudgeDidNotAnswer
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    async def no_answer(self, questions, turns, reply):
+        if how == "raises no-answer":
+            raise JudgeDidNotAnswer("fakeco is down")
+        return {}
+
+    monkeypatch.setattr(_FakeCoJudge, "decide_batch", no_answer)
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=2, arms={"jev"})
+
+    assert result["jev_p_yes"] == []
+    assert result["jev_error"]
