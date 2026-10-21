@@ -1,7 +1,10 @@
 # tests/eval/test_judging_swap.py
 # A new first judge, from a provider neither consumer knows, plugs into the
-# merge gate and the trial harness by registering one factory: no edit to the
-# runner or to calibrate. This is the acceptance for "swap in easy".
+# merge gate and the trial harness through configuration and two registrations:
+# the provider name in `core.judges.PROVIDERS` and one factory in
+# `JUDGE_FACTORIES`. No edit to the runner or to calibrate. This is the
+# acceptance for "swap in easy". The real resolvers run; only the loaded
+# models.yaml and the network are faked.
 
 import pytest
 
@@ -9,9 +12,22 @@ judging = pytest.importorskip("eval._shared.judging")
 if not hasattr(judging, "JUDGE_FACTORIES"):
     pytest.skip("judge factories not built yet (node N2)", allow_module_level=True)
 
+_MODELS = {
+    "primary": {"model": "subject-model"},
+    "sub_agent_primary": {"model": "subject-sub-model"},
+    "judges": {
+        "merge_gates": {
+            "model": "claude-test",
+            "provider": "anthropic",
+            "mode": "cascade",
+            "first": {"model": "fakeco-1", "provider": "fakeco", "band": [0.3, 0.7]},
+        }
+    },
+}
+
 
 class _FakeCoJudge:
-    """A batched judge from an imaginary provider: says yes to everything."""
+    """A batched judge from an imaginary provider: P(yes) 0.99 for everything."""
 
     def __init__(self, spec, band):
         self.spec = spec
@@ -20,12 +36,13 @@ class _FakeCoJudge:
 
     async def decide_batch(self, questions, turns, reply):
         self.calls += 1
+        decides = self.band is not None
         return {
             key: judging.Result(
                 key=key,
                 question_id=q.id,
-                decision=True,
-                decided_by="fakeco",
+                decision=True if decides else None,
+                decided_by="fakeco" if decides else None,
                 p_pass=0.99,
                 raw={"p_yes": 0.99},
             )
@@ -35,7 +52,15 @@ class _FakeCoJudge:
 
 @pytest.fixture
 def fakeco(monkeypatch):
+    import core.judges as core_judges
+
     from eval._shared import judges as judges_mod
+
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    monkeypatch.delenv("EVAL_JUDGE_MODE", raising=False)
+    monkeypatch.setattr(core_judges, "load_models", lambda: _MODELS)
+    monkeypatch.setattr(judges_mod, "load_models", lambda: _MODELS)
+    monkeypatch.setattr(core_judges, "PROVIDERS", core_judges.PROVIDERS | {"fakeco"})
 
     made: list[_FakeCoJudge] = []
 
@@ -44,17 +69,6 @@ def fakeco(monkeypatch):
         return made[-1]
 
     monkeypatch.setitem(judging.JUDGE_FACTORIES, "fakeco", factory)
-    monkeypatch.setattr(judges_mod, "PROVIDERS", judges_mod.PROVIDERS | {"fakeco"})
-    specs = {
-        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
-        "merge_gates.first": judges_mod.JudgeSpec(model="fakeco-1", provider="fakeco"),
-    }
-    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
-    monkeypatch.setattr(
-        judges_mod,
-        "resolve_cascade",
-        lambda role: judges_mod.Cascade(mode="cascade", band=(0.3, 0.7)),
-    )
 
     class _NoClaude:
         def __init__(self, *a, **kw):
@@ -71,10 +85,11 @@ def fakeco(monkeypatch):
 
 @pytest.mark.xfail(
     strict=True,
-    reason="node N3 routes the consumers through the factories; N3 acceptance runs this with --runxfail",
+    reason="node N3 routes the consumers through the factories; "
+    "N3 acceptance runs this with --runxfail",
 )
 @pytest.mark.asyncio
-async def test_the_gate_uses_a_registered_first_judge_without_edits(fakeco):
+async def test_the_gate_uses_a_configured_first_judge_without_edits(fakeco):
     from eval.merge_gates.turn_decisions.loader import Probe
     from eval.merge_gates.turn_decisions.runner import _run_response_assertions
 
@@ -92,14 +107,16 @@ async def test_the_gate_uses_a_registered_first_judge_without_edits(fakeco):
 
     (judge,) = fakeco
     assert judge.calls == 1
+    assert judge.spec.model == "fakeco-1"
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="node N3 routes the consumers through the factories; N3 acceptance runs this with --runxfail",
+    reason="node N3 routes the consumers through the factories; "
+    "N3 acceptance runs this with --runxfail",
 )
 @pytest.mark.asyncio
-async def test_calibration_uses_a_registered_first_judge_without_edits(fakeco):
+async def test_calibration_uses_a_configured_first_judge_without_edits(fakeco):
     from eval.grader_validation.merge_gate_judge.calibrate import judge_row
 
     row = {
@@ -115,3 +132,4 @@ async def test_calibration_uses_a_registered_first_judge_without_edits(fakeco):
 
     assert result["jev_p_yes"] == [0.99, 0.99]
     assert result["jev_model"] == "fakeco-1"
+    assert all(j.band is None for j in fakeco)

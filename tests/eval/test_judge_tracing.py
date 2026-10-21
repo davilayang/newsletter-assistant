@@ -209,11 +209,46 @@ async def test_no_span_carries_a_key_the_provider_echoed_in_an_error(
         "r",
     )
 
+    _assert_no_secret(spans, "jev-secret-do-not-trace")
+
+
+def _assert_no_secret(spans, secret: str) -> None:
+    """Attributes, events and the status description: every place a span keeps
+    text an exporter sends on."""
     for span in spans.get_finished_spans():
         for value in span.attributes.values():
-            assert "jev-secret-do-not-trace" not in str(value)
+            assert secret not in str(value)
         for event in span.events:
-            assert "jev-secret-do-not-trace" not in str(event.attributes)
+            assert secret not in str(event.attributes)
+        assert secret not in (span.status.description or "")
+
+
+@pytest.mark.xfail(
+    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
+)
+@pytest.mark.asyncio
+async def test_no_span_carries_a_key_carried_by_a_transport_error(
+    spans, judges, monkeypatch
+):
+    """A transport error's message can embed the request, header included."""
+    import httpx
+
+    monkeypatch.setenv("JEV_API_KEY", "jev-secret-do-not-trace")
+
+    class _Leaky:
+        async def post(self, *a, **kw):
+            raise httpx.ConnectError(
+                "connect failed for Authorization: Bearer jev-secret-do-not-trace"
+            )
+
+    judges.jev = _Leaky()
+
+    await _run_response_assertions(
+        _probe({"id": "gap-named", "jev": True, "question": "Does it name the gap?"}),
+        "r",
+    )
+
+    _assert_no_secret(spans, "jev-secret-do-not-trace")
 
 
 @pytest.mark.xfail(
@@ -238,3 +273,50 @@ async def test_a_question_no_judge_answered_still_leaves_a_verdict(spans, judges
     (verdict,) = _named(spans, "verdict")
     assert verdict.attributes["langfuse.observation.output"] == "undecided"
     assert "503" in verdict.attributes["langfuse.observation.metadata.error"]
+
+
+@pytest.mark.xfail(
+    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
+)
+@pytest.mark.asyncio
+async def test_an_openai_judge_call_is_a_generation_with_model_and_usage(
+    spans, monkeypatch
+):
+    """The other text-judge provider reports usage under different names."""
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: judges_mod.JudgeSpec(model="gpt-judge-test", provider="openai"),
+    )
+
+    class _Usage:
+        prompt_tokens = 90
+        completion_tokens = 2
+
+    class _Choice:
+        finish_reason = "stop"
+
+        class message:
+            content = "yes"
+
+    class _Resp:
+        choices = [_Choice()]
+        usage = _Usage()
+
+    class _Completions:
+        async def create(self, **kw):
+            return _Resp()
+
+    class _Client:
+        class chat:
+            completions = _Completions()
+
+    await judges_mod.judge_yes_no("merge_gates", "q?", "r", client=_Client())
+
+    (call,) = _named(spans, "judge")
+    assert call.attributes["langfuse.observation.type"] == "generation"
+    assert call.attributes["langfuse.observation.model.name"] == "gpt-judge-test"
+    usage = json.loads(call.attributes["langfuse.observation.usage_details"])
+    assert usage == {"input": 90, "output": 2}

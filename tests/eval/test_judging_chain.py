@@ -179,6 +179,135 @@ async def test_two_questions_without_ids_do_not_collide():
     assert [r.decision for r in results] == [True, False]
 
 
+class _Raising:
+    """A batched judge whose provider is down."""
+
+    async def decide_batch(self, questions, turns, reply):
+        raise RuntimeError("provider down")
+
+
+@pytest.mark.asyncio
+async def test_a_stage_that_raises_abstains_and_the_chain_carries_on():
+    """An outage in one stage leaves its questions to the next, with the reason."""
+    fallback = _Fallback({0: True})
+    chain = JudgeChain(batch=[_Raising()], fallback=fallback)
+
+    (result,) = await _all(chain, [_q("a")])
+
+    assert fallback.asked == [0]
+    assert result.decided_by == "fallback"
+    (earlier,) = result.earlier
+    assert earlier.decision is None
+    assert "provider down" in earlier.error
+
+
+@pytest.mark.asyncio
+async def test_no_later_stage_runs_once_nothing_is_pending():
+    second = _Batch({})
+    chain = JudgeChain(
+        batch=[_Batch({0: True, 1: False}), second], fallback=_Fallback({})
+    )
+
+    await _all(chain, [_q("a"), _q("b")])
+
+    assert second.given == []
+
+
+@pytest.mark.asyncio
+async def test_a_later_decision_keeps_the_earlier_attempts():
+    """Jev's probability and reason stay visible after Claude decides in the band."""
+
+    class _Unsure:
+        async def decide_batch(self, questions, turns, reply):
+            return {
+                k: Result(
+                    key=k,
+                    question_id=q.id,
+                    decision=None,
+                    decided_by=None,
+                    p_pass=0.55,
+                    raw={"p_yes": 0.55},
+                    error="inside the band",
+                )
+                for k, q in questions.items()
+            }
+
+    chain = JudgeChain(batch=[_Unsure()], fallback=_Fallback({0: True}))
+
+    (result,) = await _all(chain, [_q("a")])
+
+    assert result.decided_by == "fallback"
+    (earlier,) = result.earlier
+    assert earlier.p_pass == 0.55
+    assert earlier.error == "inside the band"
+
+
+def test_a_result_with_a_decider_but_no_decision_is_rejected():
+    with pytest.raises(ValueError):
+        Result(key=0, question_id=None, decision=None, decided_by="someone")
+    with pytest.raises(ValueError):
+        Result(key=0, question_id=None, decision=True, decided_by=None)
+
+
+class _JevClient:
+    def __init__(self):
+        self.requests: list[dict] = []
+
+    async def post(self, url, *, json, headers, timeout):
+        self.requests.append(json)
+        body = {
+            "answers": {q: {"type": "noul", "noul": 0.9} for q in json["questions"]}
+        }
+
+        class _Resp:
+            status_code = 200
+            text = ""
+
+            def json(self):
+                return body
+
+        return _Resp()
+
+
+@pytest.mark.asyncio
+async def test_jev_is_sent_only_the_questions_marked_for_it(monkeypatch):
+    from eval._shared import judges as judges_mod
+
+    client = _JevClient()
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: client)
+    jev = judging.JevJudge(
+        judges_mod.JudgeSpec(model="jev-test", provider="typesafe"), band=(0.3, 0.7)
+    )
+    questions = {
+        0: QuestionSpec.model_validate({"id": "a", "jev": True, "question": "A?"}),
+        1: QuestionSpec.model_validate({"id": "b", "question": "B?"}),
+    }
+
+    results = await jev.decide_batch(questions, _TURNS, "reply")
+
+    (request,) = client.requests
+    assert list(request["questions"]) == ["a"]
+    assert set(results) == {0}
+
+
+@pytest.mark.asyncio
+async def test_jev_refuses_two_questions_with_one_id(monkeypatch):
+    """Jev keys its answers by id; a shared id would let one answer stand for both."""
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: _JevClient())
+    jev = judging.JevJudge(
+        judges_mod.JudgeSpec(model="jev-test", provider="typesafe"), band=(0.3, 0.7)
+    )
+    questions = {
+        0: QuestionSpec.model_validate({"id": "a", "jev": True, "question": "A?"}),
+        1: QuestionSpec.model_validate({"id": "a", "jev": True, "question": "B?"}),
+    }
+
+    with pytest.raises(ValueError, match="a"):
+        await jev.decide_batch(questions, _TURNS, "reply")
+
+
 def _fake_specs(monkeypatch, mode: str, first_provider: str = "typesafe"):
     from eval._shared import judges as judges_mod
 
@@ -222,14 +351,17 @@ def test_build_chain_puts_the_declared_first_judge_ahead_in_cascade_mode(monkeyp
 
 def test_judging_imports_no_surface():
     """The shared judging layer must not depend on the surfaces that use it."""
+    # Every dotted part of every import, absolute or relative (`from ..x import y`
+    # gives module "x" at level 2) and including imported names, so a surface
+    # cannot come back in under a relative path or as `from .. import x`.
     tree = ast.parse(inspect.getsource(judging))
-    imported = {
-        node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-    } | {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Import)
-        for alias in node.names
-    }
-    surfaces = ("eval.merge_gates", "eval.grader_validation", "eval.session_scores")
-    assert not [m for m in imported if m.startswith(surfaces)], imported
+    parts: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            parts.update((node.module or "").split("."))
+            parts.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                parts.update(alias.name.split("."))
+    surfaces = {"merge_gates", "grader_validation", "session_scores"}
+    assert not parts & surfaces, sorted(parts & surfaces)

@@ -277,6 +277,43 @@ async def test_each_row_is_written_as_it_is_judged_so_a_crash_keeps_them(
 
 
 @pytest.mark.asyncio
+async def test_calibration_records_raw_answers_not_pass_decisions(monkeypatch):
+    """A human label is the raw yes/no. For a question expecting "no", a judge
+    saying "yes" fails the rubric, but the row must still record "yes" (and
+    Jev's raw P(yes)), or every expected-no question's agreement inverts."""
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge import calibrate
+
+    specs = {
+        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+        "merge_gates.first": judges_mod.JudgeSpec(
+            model="jev-test", provider="typesafe"
+        ),
+    }
+    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
+    monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: _Anthropic())
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: _Jev())
+    expects_no = calibrate.QUESTIONS["gap-named"].model_copy(
+        update={"id": "gap-named-expects-no", "expected": "no"}
+    )
+    monkeypatch.setitem(calibrate.QUESTIONS, "gap-named-expects-no", expects_no)
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named-expects-no",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await calibrate.judge_row(row, repeats=1)
+
+    assert result["claude_with_criteria"] == "yes"
+    assert result["claude_bare"] == "yes"
+    assert result["jev_p_yes"] == [0.9]
+
+
+@pytest.mark.asyncio
 async def test_a_jev_repeat_that_fails_after_a_success_discards_the_row_samples(
     monkeypatch,
 ):
