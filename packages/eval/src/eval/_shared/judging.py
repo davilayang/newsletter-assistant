@@ -2,7 +2,7 @@
 judge questions are validated against, the judges that answer them, and the
 chain that runs those judges in order."""
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
@@ -204,6 +204,69 @@ def _with_criteria(spec: QuestionSpec | ChoiceJudgeSpec) -> str:
     )
 
 
+@dataclass(frozen=True)
+class JevRequest:
+    """One Jev call: questions keyed by id, all judged against one `state`."""
+
+    state: dict[str, str]
+    questions: dict[str, dict]
+
+
+def render_turns(turns: Sequence[Any]) -> str:
+    """The scripted turns as plain text for the judge, tool results in full, so
+    a question can be answered against what the agent itself was given."""
+    lines = []
+    for turn in turns:
+        if turn.role == "tool":
+            lines.append(f"[{turn.tool_call_name} returned]\n{turn.content}")
+            continue
+        if turn.content:
+            lines.append(f"{turn.role}: {turn.content}")
+        for tc in getattr(turn, "tool_calls", None) or []:
+            lines.append(f"[assistant called {tc.name} with {tc.arguments}]")
+    return "\n\n".join(lines)
+
+
+def turns_view(turns: Sequence[Any]) -> TurnsView:
+    """The facts judges are shown, read off scripted turns (anything with
+    `role` and `content`)."""
+
+    def last(role: str) -> str | None:
+        return next((t.content or "" for t in reversed(turns) if t.role == role), None)
+
+    return TurnsView(
+        last_tool_result=last("tool"),
+        last_user_message=last("user"),
+        rendered=render_turns(turns),
+    )
+
+
+def jev_requests(
+    specs: Sequence[QuestionSpec | ChoiceJudgeSpec], turns: TurnsView, reply: str
+) -> list[JevRequest]:
+    """Group the Jev-eligible questions by the state they need, one request per
+    group, so no question is shown a field another question asked for. A
+    question needing a turn the conversation lacks raises `ValueError`."""
+    groups: dict[tuple[str, ...], dict[str, dict]] = {}
+    for spec in specs:
+        if not spec.jev or spec.id is None:
+            continue
+        groups.setdefault(tuple(sorted(spec.state)), {})[spec.id] = _jev_question(spec)
+    requests = []
+    for fields, questions in groups.items():
+        state = {"reply": reply}
+        for f in fields:
+            value = getattr(turns, f)
+            if value is None:
+                raise ValueError(
+                    f"a question needs state {f!r}, but the conversation has "
+                    "no such turn"
+                )
+            state[f] = value
+        requests.append(JevRequest(state=state, questions=questions))
+    return requests
+
+
 class JevJudge:
     """Batched judge over Jev: one request per group of questions sharing the
     same `state`. With `band=None` it decides nothing and keeps Jev's answer in
@@ -231,27 +294,14 @@ class JevJudge:
         dupes = sorted({i for i in ids if ids.count(i) > 1})
         if dupes:
             raise ValueError(f"Jev answers are keyed by id; duplicated: {dupes}")
-        groups: dict[tuple[str, ...], dict[int, QuestionSpec | ChoiceJudgeSpec]] = {}
-        for key, q in eligible.items():
-            groups.setdefault(tuple(sorted(q.state)), {})[key] = q
-        states = {}
-        for fields in groups:
-            state = {"reply": reply}
-            for f in fields:
-                value = getattr(turns, f)
-                if value is None:
-                    raise ValueError(
-                        f"a question needs state {f!r}, but the conversation has "
-                        "no such turn"
-                    )
-                state[f] = value
-            states[fields] = state
-
+        by_id = {q.id: k for k, q in eligible.items()}
         out: dict[int, Result] = {}
-        for fields, group in groups.items():
-            requested = {q.id: _jev_question(q) for q in group.values()}
+        for request in jev_requests(list(eligible.values()), turns, reply):
+            group = {by_id[qid]: eligible[by_id[qid]] for qid in request.questions}
             try:
-                answers = await judges_mod.ask_jev(self.spec, requested, states[fields])
+                answers = await judges_mod.ask_jev(
+                    self.spec, request.questions, request.state
+                )
             except judges_mod.JudgeDidNotAnswer as exc:
                 for key, q in group.items():
                     out[key] = self._undecided(key, q, error=str(exc))

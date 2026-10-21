@@ -16,13 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from eval._shared import judges as judges_mod
+from eval._shared import judging
 from eval.merge_gates.turn_decisions.loader import JudgeSpec as QuestionSpec
 from eval.merge_gates.turn_decisions.loader import Turn, load_probes
-from eval.merge_gates.turn_decisions.runner import (
-    _render_turns,
-    _with_criteria,
-    jev_requests,
-)
 
 
 def _q(
@@ -196,37 +192,33 @@ async def judge_row(
     (today's merge-gate judge, kept as the reference the change is measured
     against). Arms run separately can be merged by row id afterwards."""
     spec = QUESTIONS[row["question_id"]]
-    turns = list(_probe_turns(row["probe"]))
+    view = judging.turns_view(_probe_turns(row["probe"]))
     result = dict(row)
     if "jev" in arms:
-        (request,) = jev_requests([spec], turns, row["reply"])
         first = judges_mod.resolve_judge("merge_gates.first")
         result["jev_model"] = first.model
+        judge = judging.JUDGE_FACTORIES[first.provider](first, None)
         p_yes: list[float] = []
-        try:
-            for _ in range(repeats):
-                answers = await judges_mod.ask_jev(
-                    first, request.questions, request.state
-                )
-                p_yes.append(answers[spec.id]["noul"])
-        except judges_mod.JudgeDidNotAnswer as exc:
-            p_yes, result["jev_error"] = [], str(exc)
+        for _ in range(repeats):
+            outcome = (await judge.decide_batch({0: spec}, view, row["reply"]))[0]
+            if outcome.error:
+                p_yes, result["jev_error"] = [], outcome.error
+                break
+            p_yes.append(outcome.p_yes)
         result["jev_p_yes"] = p_yes
     if "claude" not in arms:
         return result
     result["claude_model"] = judges_mod.resolve_judge("merge_gates").model
-    rendered = _render_turns(turns) if "turns" in spec.sees else None
+    text_judge = judging.TextJudge(judges_mod.resolve_judge("merge_gates"))
     for arm, question in (
-        ("claude_with_criteria", _with_criteria(spec)),
-        ("claude_bare", spec.question),
+        ("claude_with_criteria", spec),
+        ("claude_bare", spec.model_copy(update={"criteria": None})),
     ):
-        try:
-            said_yes = await judges_mod.judge_yes_no(
-                "merge_gates", question, row["reply"], turns=rendered
-            )
-            result[arm] = "yes" if said_yes else "no"
-        except judges_mod.JudgeDidNotAnswer as exc:
-            result[arm], result[f"{arm}_error"] = None, str(exc)
+        outcome = await text_judge.decide(question, 0, view, row["reply"])
+        if outcome.error:
+            result[arm], result[f"{arm}_error"] = None, outcome.error
+        else:
+            result[arm] = outcome.raw
     return result
 
 
