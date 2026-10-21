@@ -18,6 +18,12 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 - **Tests pin the order in which an outcome's judge questions are decided**: Jev's batch runs up front, the fallback judge is asked one question at a time and stops at the first failure, a non-answer is not a failure in `any_of`, a malformed Jev answer stops the probe rather than falling back, and one failed Jev request falls back only its own questions. Three tests pin today's answer handling where it is wrong, so each fix in issue #642 flips one. (`tests/eval/test_turn_decisions_judge_semantics.py`, `tests/eval/test_judges.py`)
 - **Judge questions and the judging chain live in a shared module, `eval._shared.judging`, apart from any eval surface.** The question schema moved out of the turn_decisions loader, which re-exports the same classes. The module adds `JudgeChain` (batched judges in order, each seeing only what earlier ones left undecided, then a fallback asked one question at a time as results are read), `JevJudge`, `TextJudge`, `Result`, `TurnsView`, and `JUDGE_FACTORIES` with `build_chain(role)`. Nothing uses it yet; no behaviour changes. It imports no eval surface, directly or transitively, which `tests/eval/test_judging_chain.py` checks in a fresh process.
+- **The merge gate and the judge trial judge through the shared chain, so a new first judge is a provider name and one registered factory.** The runner reads `JudgeChain.results` and asserts as it goes, so the gate still stops at its first failing question; calibrate builds its first-judge arm from `JUDGE_FACTORIES` and its Claude arms from `TextJudge`. `tests/eval/test_judging_swap.py` plugs an unknown provider into both through configuration alone. One behaviour changes: a Jev question needing a turn the conversation lacks now raises `ValueError` before any request, instead of `StopIteration`.
+- **Judge calls trace as Langfuse generations with model and token usage** (Jev, Anthropic and OpenAI usage shapes), the chain emits one `verdict` span per result, including a question no judge answered, with the earlier judges' errors, and the fallback notices go to `logger.warning` instead of stdout.
+
+### Fixed
+
+- **The Jev API key no longer reaches a trace.** Error text is stripped of the key before it is stored on any span; before this, a Jev error body that echoed the key, or a transport error carrying it, was copied into span attributes. Reachable only in cascade mode, which is off by default.
 
 ---
 
