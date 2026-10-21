@@ -27,7 +27,9 @@ _MODELS = {
 
 
 class _FakeCoJudge:
-    """A batched judge from an imaginary provider: P(yes) 0.99 for everything."""
+    """A batched judge from an imaginary provider: P(yes) 0.99 for everything.
+    Its native answer is shaped nothing like Jev's, so a consumer reading
+    `raw` instead of the normalized `p_yes` fails here."""
 
     def __init__(self, spec, band):
         self.spec = spec
@@ -43,8 +45,10 @@ class _FakeCoJudge:
                 question_id=q.id,
                 decision=True if decides else None,
                 decided_by="fakeco" if decides else None,
+                attempted_by="fakeco",
                 p_pass=0.99,
-                raw={"p_yes": 0.99},
+                p_yes=0.99,
+                raw={"verdict": "affirmative", "confidence": 99},
             )
             for key, q in questions.items()
         }

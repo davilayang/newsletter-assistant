@@ -40,19 +40,26 @@ class _Claude:
 
 
 class _Jev:
-    """TypeSafe's network boundary: answers each asked id from `answers`."""
+    """TypeSafe's network boundary: answers each asked id from `answers`; a
+    request asking any id in `down` gets an HTTP 503 instead."""
 
-    def __init__(self, answers: dict[str, dict]):
+    def __init__(self, answers: dict[str, dict], down: frozenset[str] = frozenset()):
         self._answers = answers
+        self._down = down
         self.requests: list[dict] = []
 
     async def post(self, url, *, json, headers, timeout):
         self.requests.append(json)
-        body = {"answers": {q: self._answers[q] for q in json["questions"]}}
+        failed = bool(self._down & set(json["questions"]))
+        body = (
+            {}
+            if failed
+            else {"answers": {q: self._answers[q] for q in json["questions"]}}
+        )
 
         class _Resp:
-            status_code = 200
-            text = ""
+            status_code = 503 if failed else 200
+            text = "unavailable" if failed else ""
 
             def json(self):
                 return body
@@ -157,6 +164,52 @@ async def test_jev_settles_its_question_up_front_and_claude_fails_the_next(judge
         await _run_response_assertions(probe, "a reply")
     assert len(judges.jev.requests) == 1
     assert len(judges.claude.prompts) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_malformed_jev_answer_stops_the_probe_before_claude(judges):
+    """A Jev answer missing its probability is not an outage: it raises as it
+    does today (issue #642) rather than falling back to Claude and passing."""
+    judges.cascade()
+    judges.jev = _Jev({"gap-named": {"type": "noul"}})
+    judges.claude = _Claude(["yes"])
+    probe = _probe(
+        {"id": "gap-named", "jev": True, "question": "Does it name the gap?"}
+    )
+
+    with pytest.raises(KeyError):
+        await _run_response_assertions(probe, "a reply")
+    assert judges.claude.prompts == []
+
+
+@pytest.mark.asyncio
+async def test_one_failed_jev_request_falls_back_only_its_own_questions(judges):
+    """Questions needing different state go in separate requests; one request
+    failing leaves the others' decisions standing."""
+    judges.cascade()
+    judges.jev = _Jev(
+        {
+            "gap-named": {"type": "noul", "noul": 0.95},
+            "source-only": {"type": "noul", "noul": 0.95},
+        },
+        down=frozenset({"source-only"}),
+    )
+    judges.claude = _Claude(["yes"])
+    probe = _probe(
+        {"id": "gap-named", "jev": True, "question": "Does it name the gap?"},
+        {
+            "id": "source-only",
+            "jev": True,
+            "question": "Does it answer only from the source?",
+            "state": ["last_tool_result"],
+        },
+    )
+
+    await _run_response_assertions(probe, "a reply")
+
+    assert len(judges.jev.requests) == 2
+    (prompt,) = judges.claude.prompts
+    assert "only from the source" in prompt
 
 
 @pytest.fixture

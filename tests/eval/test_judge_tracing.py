@@ -185,9 +185,7 @@ async def test_no_span_carries_the_jev_api_key(spans, judges, monkeypatch):
         "r",
     )
 
-    for span in spans.get_finished_spans():
-        for value in span.attributes.values():
-            assert "jev-secret-do-not-trace" not in str(value)
+    _assert_no_secret(spans, "jev-secret-do-not-trace")
 
 
 @pytest.mark.xfail(

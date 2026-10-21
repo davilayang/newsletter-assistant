@@ -6,8 +6,12 @@
 
 import ast
 import inspect
+import subprocess
+import sys
 
 import pytest
+
+from eval._shared.judges import JudgeDidNotAnswer
 
 # Skips until node N2 builds the chain, so the suite collects before then (N1
 # creates the module with the schema only). N2's acceptance requires every test
@@ -44,6 +48,7 @@ class _Batch:
                 question_id=questions[key].id,
                 decision=self._decides[key],
                 decided_by=self._name if self._decides[key] is not None else None,
+                attempted_by=self._name,
                 error=None if self._decides[key] is not None else "abstained",
             )
             for key in questions
@@ -66,6 +71,7 @@ class _Fallback:
             question_id=question.id,
             decision=d,
             decided_by="fallback" if d is not None else None,
+            attempted_by="fallback",
             error=None if d is not None else "no answer",
         )
 
@@ -180,17 +186,22 @@ async def test_two_questions_without_ids_do_not_collide():
 
 
 class _Raising:
-    """A batched judge whose provider is down."""
+    """A batched judge that raises `exc` instead of answering."""
+
+    def __init__(self, exc: Exception):
+        self._exc = exc
 
     async def decide_batch(self, questions, turns, reply):
-        raise RuntimeError("provider down")
+        raise self._exc
 
 
 @pytest.mark.asyncio
-async def test_a_stage_that_raises_abstains_and_the_chain_carries_on():
+async def test_a_stage_that_gets_no_answer_abstains_and_the_chain_carries_on():
     """An outage in one stage leaves its questions to the next, with the reason."""
     fallback = _Fallback({0: True})
-    chain = JudgeChain(batch=[_Raising()], fallback=fallback)
+    chain = JudgeChain(
+        batch=[_Raising(JudgeDidNotAnswer("provider down"))], fallback=fallback
+    )
 
     (result,) = await _all(chain, [_q("a")])
 
@@ -199,6 +210,67 @@ async def test_a_stage_that_raises_abstains_and_the_chain_carries_on():
     (earlier,) = result.earlier
     assert earlier.decision is None
     assert "provider down" in earlier.error
+
+
+@pytest.mark.asyncio
+async def test_a_stage_raising_anything_else_stops_the_chain():
+    """Only a non-answer abstains. A malformed answer raises as it does today
+    (issue #642), so no later judge quietly decides in its place."""
+    fallback = _Fallback({0: True})
+    chain = JudgeChain(batch=[_Raising(KeyError("noul"))], fallback=fallback)
+
+    with pytest.raises(KeyError):
+        await _all(chain, [_q("a")])
+    assert fallback.asked == []
+
+
+class _Returns:
+    """A batched judge returning `out(questions)` as its answer."""
+
+    def __init__(self, out):
+        self._out = out
+
+    async def decide_batch(self, questions, turns, reply):
+        return self._out(questions)
+
+
+@pytest.mark.asyncio
+async def test_a_stage_answering_a_question_it_was_not_given_is_rejected():
+    foreign = _Returns(
+        lambda qs: {
+            9: Result(
+                key=9,
+                question_id=None,
+                decision=True,
+                decided_by="x",
+                attempted_by="x",
+            )
+        }
+    )
+    chain = JudgeChain(batch=[foreign], fallback=_Fallback({0: True}))
+
+    with pytest.raises(ValueError, match="9"):
+        await _all(chain, [_q("a")])
+
+
+@pytest.mark.asyncio
+async def test_a_stage_filing_a_result_under_another_key_is_rejected():
+    swapped = _Returns(
+        lambda qs: {
+            k: Result(
+                key=1 - k,
+                question_id=None,
+                decision=True,
+                decided_by="x",
+                attempted_by="x",
+            )
+            for k in qs
+        }
+    )
+    chain = JudgeChain(batch=[swapped], fallback=_Fallback({0: True, 1: True}))
+
+    with pytest.raises(ValueError):
+        await _all(chain, [_q("a"), _q("b")])
 
 
 @pytest.mark.asyncio
@@ -214,39 +286,59 @@ async def test_no_later_stage_runs_once_nothing_is_pending():
 
 
 @pytest.mark.asyncio
-async def test_a_later_decision_keeps_the_earlier_attempts():
-    """Jev's probability and reason stay visible after Claude decides in the band."""
+async def test_a_later_decision_keeps_every_earlier_attempt_in_order():
+    """Each undecided stage's answer stays visible, and says whose it was, after
+    a later judge decides."""
 
-    class _Unsure:
-        async def decide_batch(self, questions, turns, reply):
-            return {
+    def _unsure(name: str, p: float):
+        return _Returns(
+            lambda qs: {
                 k: Result(
                     key=k,
                     question_id=q.id,
                     decision=None,
                     decided_by=None,
-                    p_pass=0.55,
-                    raw={"p_yes": 0.55},
+                    attempted_by=name,
+                    p_pass=p,
+                    p_yes=p,
+                    raw={"native": name},
                     error="inside the band",
                 )
-                for k, q in questions.items()
+                for k, q in qs.items()
             }
+        )
 
-    chain = JudgeChain(batch=[_Unsure()], fallback=_Fallback({0: True}))
+    chain = JudgeChain(
+        batch=[_unsure("first", 0.55), _unsure("second", 0.45)],
+        fallback=_Fallback({0: True}),
+    )
 
     (result,) = await _all(chain, [_q("a")])
 
     assert result.decided_by == "fallback"
-    (earlier,) = result.earlier
-    assert earlier.p_pass == 0.55
-    assert earlier.error == "inside the band"
+    assert [
+        (e.attempted_by, e.p_pass, e.p_yes, e.raw, e.error) for e in result.earlier
+    ] == [
+        ("first", 0.55, 0.55, {"native": "first"}, "inside the band"),
+        ("second", 0.45, 0.45, {"native": "second"}, "inside the band"),
+    ]
 
 
 def test_a_result_with_a_decider_but_no_decision_is_rejected():
     with pytest.raises(ValueError):
-        Result(key=0, question_id=None, decision=None, decided_by="someone")
+        Result(
+            key=0,
+            question_id=None,
+            decision=None,
+            decided_by="someone",
+            attempted_by="someone",
+        )
     with pytest.raises(ValueError):
-        Result(key=0, question_id=None, decision=True, decided_by=None)
+        Result(
+            key=0, question_id=None, decision=True, decided_by=None, attempted_by="x"
+        )
+    with pytest.raises(ValueError):
+        Result(key=0, question_id=None, decision=True, decided_by="a", attempted_by="b")
 
 
 class _JevClient:
@@ -288,6 +380,27 @@ async def test_jev_is_sent_only_the_questions_marked_for_it(monkeypatch):
     (request,) = client.requests
     assert list(request["questions"]) == ["a"]
     assert set(results) == {0}
+
+
+@pytest.mark.asyncio
+async def test_jev_refuses_a_question_whose_state_is_absent(monkeypatch):
+    """A field is None when the conversation has no such turn ("" is present
+    and empty); Jev must not judge a question against context it lacks."""
+    from eval._shared import judges as judges_mod
+
+    client = _JevClient()
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: client)
+    jev = judging.JevJudge(
+        judges_mod.JudgeSpec(model="jev-test", provider="typesafe"), band=(0.3, 0.7)
+    )
+    question = QuestionSpec.model_validate(
+        {"id": "a", "jev": True, "question": "A?", "state": ["last_tool_result"]}
+    )
+    no_tool = TurnsView(last_tool_result=None, last_user_message="user", rendered="r")
+
+    with pytest.raises(ValueError, match="last_tool_result"):
+        await jev.decide_batch({0: question}, no_tool, "reply")
+    assert client.requests == []
 
 
 @pytest.mark.asyncio
@@ -363,5 +476,23 @@ def test_judging_imports_no_surface():
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 parts.update(alias.name.split("."))
-    surfaces = {"merge_gates", "grader_validation", "session_scores"}
+    surfaces = {"merge_gates", "grader_validation", "session_scores", "session_replays"}
     assert not parts & surfaces, sorted(parts & surfaces)
+
+
+def test_judging_pulls_in_no_surface_indirectly():
+    """Importing the judging layer loads no surface module beyond what the
+    `eval` package itself loads, so a helper that imports a surface is caught."""
+    code = (
+        "import sys, eval\n"
+        "before = set(sys.modules)\n"
+        "import eval._shared.judging\n"
+        "surfaces = {'merge_gates', 'grader_validation', 'session_scores',"
+        " 'session_replays'}\n"
+        "print(sorted(m for m in set(sys.modules) - before"
+        " if m.startswith('eval.') and m.split('.')[1] in surfaces))\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "[]", out.stdout
