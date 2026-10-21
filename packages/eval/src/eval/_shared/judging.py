@@ -2,6 +2,8 @@
 judge questions are validated against, the judges that answer them, and the
 chain that runs those judges in order."""
 
+import json
+
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
@@ -435,6 +437,36 @@ class TextJudge:
         return pick
 
 
+def _trace_verdict(question: QuestionSpec | ChoiceJudgeSpec, result: Result) -> None:
+    """A `verdict` span per result, so a cascade decision reads in one trace:
+    which judge settled it (none, when undecided), at what pass probability, and
+    why earlier judges did not."""
+    from opentelemetry import trace as otel_trace
+
+    attempts = (*result.earlier, result)
+    errors = [f"{a.attempted_by}: {a.error}" for a in attempts if a.error]
+    p_pass = next((a.p_pass for a in reversed(attempts) if a.p_pass is not None), None)
+    output = (
+        "undecided"
+        if result.decision is None
+        else ("pass" if result.decision else "fail")
+    )
+    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
+        "verdict"
+    ) as span:
+        span.set_attribute("langfuse.observation.input", question.question)
+        span.set_attribute("langfuse.observation.output", output)
+        meta = "langfuse.observation.metadata."
+        span.set_attribute(meta + "question_id", question.id or "")
+        span.set_attribute(meta + "decided_by", result.decided_by or "")
+        if p_pass is not None:
+            span.set_attribute(meta + "p_pass", p_pass)
+        if result.raw is not None:
+            span.set_attribute(meta + "raw", json.dumps(result.raw, default=str))
+        if errors:
+            span.set_attribute(meta + "error", "; ".join(errors))
+
+
 class JudgeChain:
     """Batched judges in order, each seeing only what earlier ones left
     undecided, then a per-question fallback asked lazily as results are read."""
@@ -489,7 +521,9 @@ class JudgeChain:
             result = decided.get(key)
             if result is None:
                 result = await self.fallback.decide(question, key, turns, reply)
-            yield replace(result, earlier=tuple(earlier[key]))
+            result = replace(result, earlier=tuple(earlier[key]))
+            _trace_verdict(question, result)
+            yield result
 
 
 JUDGE_FACTORIES: dict[str, Callable[[judges_mod.JudgeSpec, Any], Any]] = {

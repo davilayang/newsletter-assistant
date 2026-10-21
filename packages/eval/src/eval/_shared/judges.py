@@ -5,6 +5,7 @@ The registry itself lives in `core.judges` — `core` must never import from
 module adds only the eval-side yes/no helper and its provider dispatch.
 """
 
+import json
 import os
 
 from dataclasses import dataclass
@@ -120,6 +121,29 @@ def band_verdict(p_pass: float, *, band: tuple[float, float]) -> bool | None:
     return None
 
 
+def _mark_generation(span: Any, model: str) -> None:
+    """Make the span a Langfuse generation, so Langfuse can price it."""
+    span.set_attribute("langfuse.observation.type", "generation")
+    span.set_attribute("langfuse.observation.model.name", model)
+
+
+def _record_usage(input_tokens: Any, output_tokens: Any) -> None:
+    """Token usage on the current generation span; absent counts are zero."""
+    from opentelemetry import trace as otel_trace
+
+    otel_trace.get_current_span().set_attribute(
+        "langfuse.observation.usage_details",
+        json.dumps({"input": input_tokens or 0, "output": output_tokens or 0}),
+    )
+
+
+def _redact_jev_key(text: str) -> str:
+    """`text` with the Jev API key removed: an error body or transport error
+    can repeat the request's credential, and error text is kept on spans."""
+    key = os.getenv("JEV_API_KEY")
+    return text.replace(key, "[redacted]") if key else text
+
+
 _JEV_URL = "https://api.typesafe.ai/v1/systemone"
 
 
@@ -131,12 +155,13 @@ async def ask_jev(
 
     Traced as a `jev` span under the probe's trace, so a gate run shows what
     Jev was sent and what it answered beside the reply it judged."""
-    import json
-
     from opentelemetry import trace as otel_trace
 
     body = {"model": spec.model, "state": state, "questions": questions}
-    with otel_trace.get_tracer("newsletter-eval").start_as_current_span("jev") as span:
+    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
+        "jev", record_exception=False
+    ) as span:
+        _mark_generation(span, spec.model)
         span.set_attribute("langfuse.observation.input", json.dumps(body))
         span.set_attribute("langfuse.observation.metadata.model", spec.model)
         try:
@@ -162,12 +187,17 @@ async def _post_jev(spec: JudgeSpec, body: dict, *, client: Any = None) -> dict:
             timeout=30,
         )
     except httpx.HTTPError as exc:
-        raise JudgeDidNotAnswer(f"{spec.model} {type(exc).__name__}: {exc}") from exc
+        raise JudgeDidNotAnswer(
+            _redact_jev_key(f"{spec.model} {type(exc).__name__}: {exc}")
+        ) from None
     if resp.status_code != 200:
         raise JudgeDidNotAnswer(
-            f"{spec.model} HTTP {resp.status_code}: {resp.text[:300]}"
+            _redact_jev_key(f"{spec.model} HTTP {resp.status_code}: {resp.text[:300]}")
         )
-    answers = resp.json().get("answers") or {}
+    payload = resp.json()
+    usage = payload.get("usage") or {}
+    _record_usage(usage.get("input_tokens"), usage.get("output_tokens"))
+    answers = payload.get("answers") or {}
     missing = [qid for qid in questions if qid not in answers]
     if missing:
         raise JudgeDidNotAnswer(f"{spec.model} returned no answer for {missing}")
@@ -267,6 +297,7 @@ async def _ask(
     with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
         "judge"
     ) as span:
+        _mark_generation(span, spec.model)
         span.set_attribute("langfuse.observation.input", prompt)
         span.set_attribute("langfuse.observation.metadata.model", spec.model)
         if spec.provider == "anthropic":
@@ -298,6 +329,11 @@ async def _ask_openai(
         temperature=0,
         **model_quirk_kwargs(spec.model),
     )
+    usage = getattr(resp, "usage", None)
+    _record_usage(
+        getattr(usage, "prompt_tokens", None),
+        getattr(usage, "completion_tokens", None),
+    )
     choice = resp.choices[0]
     return (
         choice.message.content or "",
@@ -318,6 +354,10 @@ async def _ask_anthropic(
         max_tokens=1024,
         system=system,
         messages=[{"role": "user", "content": prompt}],
+    )
+    usage = getattr(resp, "usage", None)
+    _record_usage(
+        getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None)
     )
     # Three shapes to survive, all seen on claude-sonnet-5. A thinking block
     # means content[0] is not the text; a preamble block before the verdict one

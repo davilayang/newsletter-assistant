@@ -19,6 +19,7 @@ holds. All are opt-in per probe via YAML keys.
 """
 
 import json
+import logging
 import os
 
 from collections import Counter
@@ -40,6 +41,8 @@ from eval.merge_gates.turn_decisions.loader import (
     Probe,
     Turn,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def assert_no_forbidden_tools(tool_calls: list, probe: Probe) -> None:
@@ -291,14 +294,16 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
         spec = judge_specs[result.key]
         for attempt in result.earlier:
             if attempt.error and attempt.p_pass is None:
-                # Printed so the run's report shows the fallback; the question
+                # Logged so the run's report shows the fallback; the question
                 # is left to the declared judge, never scored.
-                print(
-                    f"{attempt.attempted_by} gave no answer for {spec.id!r}: {attempt.error}"
+                logger.warning(
+                    "%s gave no answer for %r: %s",
+                    attempt.attempted_by,
+                    spec.id,
+                    attempt.error,
                 )
         if result.decision is None:
             raise JudgeDidNotAnswer(result.error)
-        _trace_verdict(spec, result.decision, result.decided_by, result.p_pass)
         assert result.decision, (
             f"LLM judge mismatch for question {spec.question!r}: "
             f"{_detail(spec, result)}. Response: {text!r}"
@@ -311,27 +316,6 @@ def _detail(spec: JudgeSpec | ChoiceJudgeSpec, result: judging.Result) -> str:
     if isinstance(spec, ChoiceJudgeSpec):
         return f"picked {result.raw!r}, passing options {spec.pass_on}"
     return f"expected {spec.expected!r}, got {result.raw!r}"
-
-
-def _trace_verdict(
-    spec: JudgeSpec | ChoiceJudgeSpec,
-    passed: bool,
-    decided_by: str,
-    p_pass: float | None,
-) -> None:
-    """A `verdict` span per question, so a cascade decision reads in one trace:
-    which judge settled it, at what pass probability, and the result."""
-    from opentelemetry import trace as otel_trace
-
-    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
-        "verdict"
-    ) as span:
-        span.set_attribute("langfuse.observation.input", spec.question)
-        span.set_attribute("langfuse.observation.output", "pass" if passed else "fail")
-        span.set_attribute("langfuse.observation.metadata.question_id", spec.id or "")
-        span.set_attribute("langfuse.observation.metadata.decided_by", decided_by)
-        if p_pass is not None:
-            span.set_attribute("langfuse.observation.metadata.p_pass", p_pass)
 
 
 def _build_openai_turns(yaml_turns: list[Turn]) -> list[dict]:
