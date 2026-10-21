@@ -8,9 +8,7 @@
 
 import pytest
 
-judging = pytest.importorskip("eval._shared.judging")
-if not hasattr(judging, "JUDGE_FACTORIES"):
-    pytest.skip("judge factories not built yet (node N2)", allow_module_level=True)
+from eval._shared import judging
 
 _MODELS = {
     "primary": {"model": "subject-model"},
@@ -92,11 +90,6 @@ def fakeco(monkeypatch):
     return made
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="node N3 routes the consumers through the factories; "
-    "N3 acceptance runs this with --runxfail",
-)
 @pytest.mark.asyncio
 async def test_the_gate_uses_a_configured_first_judge_without_edits(fakeco):
     from eval.merge_gates.turn_decisions.loader import Probe
@@ -119,11 +112,6 @@ async def test_the_gate_uses_a_configured_first_judge_without_edits(fakeco):
     assert judge.spec.model == "fakeco-1"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="node N3 routes the consumers through the factories; "
-    "N3 acceptance runs this with --runxfail",
-)
 @pytest.mark.asyncio
 async def test_calibration_uses_a_configured_first_judge_without_edits(fakeco):
     from eval.grader_validation.merge_gate_judge.calibrate import judge_row
