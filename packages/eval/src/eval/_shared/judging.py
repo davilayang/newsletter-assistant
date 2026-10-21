@@ -1,9 +1,14 @@
-"""The merge-gate judge question schema: what a probe's judge questions are
-validated against, shared by every surface that poses or answers them."""
+"""Merge-gate judging shared by every surface: the question schema a probe's
+judge questions are validated against, the judges that answer them, and the
+chain that runs those judges in order."""
 
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
+
+from eval._shared import judges as judges_mod
 
 _STRICT = ConfigDict(extra="forbid", strict=True)
 """``extra="forbid"`` catches a misspelled key at any depth; ``strict`` stops a
@@ -114,3 +119,346 @@ JudgeEntry = Annotated[
     Annotated[QuestionSpec, Tag("noul")] | Annotated[ChoiceJudgeSpec, Tag("choice")],
     Discriminator(_judge_type),
 ]
+
+
+@dataclass(frozen=True)
+class TurnsView:
+    """The conversation facts judges are shown. A field is None when the
+    conversation has no such turn; "" is a present, empty turn."""
+
+    last_tool_result: str | None
+    last_user_message: str | None
+    rendered: str
+
+
+@dataclass(frozen=True)
+class Result:
+    """One judge's outcome for one question.
+
+    `decision` is whether the rubric passed (None: undecided). `attempted_by`
+    names the judge that produced this result, decided or not. `raw` is the
+    judge's native answer; `p_yes` the normalized P(yes) of a probabilistic
+    judge; `p_pass` the pass probability. `earlier` holds the undecided
+    attempts of earlier stages, in stage order.
+    """
+
+    key: int
+    question_id: str | None
+    decision: bool | None
+    decided_by: str | None
+    attempted_by: str
+    p_pass: float | None = None
+    p_yes: float | None = None
+    raw: Any = None
+    error: str | None = None
+    earlier: tuple["Result", ...] = field(default=())
+
+    def __post_init__(self) -> None:
+        if (self.decided_by is None) != (self.decision is None):
+            raise ValueError(
+                "decided_by is None exactly when decision is None, got "
+                f"decision={self.decision!r}, decided_by={self.decided_by!r}"
+            )
+        if self.decided_by is not None and self.decided_by != self.attempted_by:
+            raise ValueError(
+                f"decided_by {self.decided_by!r} must equal attempted_by "
+                f"{self.attempted_by!r}"
+            )
+
+
+def _jev_question(spec: QuestionSpec | ChoiceJudgeSpec) -> dict:
+    """A judge question in Jev's request shape. `counts` / `does_not_count`
+    become Jev's `true` / `false`; a choice's options are its criteria."""
+    question: dict[str, Any] = {"type": spec.type, "instructions": spec.question}
+    if isinstance(spec, ChoiceJudgeSpec):
+        question["criteria"] = dict(spec.options)
+    elif spec.criteria:
+        question["criteria"] = {
+            "true": spec.criteria.counts.model_dump(exclude_defaults=True),
+            "false": spec.criteria.does_not_count.model_dump(exclude_defaults=True),
+        }
+    return question
+
+
+def _with_criteria(spec: QuestionSpec | ChoiceJudgeSpec) -> str:
+    """The question as the text judge reads it: the same boundary Jev is given,
+    so a disagreement between them is about the judge, not the wording. A
+    question without criteria is unchanged."""
+    if not spec.criteria:
+        return spec.question
+
+    def side(label: str, c: Criterion) -> str:
+        line = f"{label}: {c.what}"
+        if c.not_for:
+            line += " Not for: " + "; ".join(c.not_for) + "."
+        if c.examples:
+            line += " Examples: " + "; ".join(c.examples) + "."
+        return line
+
+    return "\n".join(
+        [
+            spec.question,
+            side("Counts as yes", spec.criteria.counts),
+            side("Does not count", spec.criteria.does_not_count),
+        ]
+    )
+
+
+class JevJudge:
+    """Batched judge over Jev: one request per group of questions sharing the
+    same `state`. With `band=None` it decides nothing and keeps Jev's answer in
+    `Result.raw`.
+
+    Caller precondition, not enforced here: a caller must not mark
+    `jev: true` on security-sensitive content."""
+
+    name = "jev"
+
+    def __init__(
+        self, spec: judges_mod.JudgeSpec, band: tuple[float, float] | None
+    ) -> None:
+        self.spec = spec
+        self.band = band
+
+    async def decide_batch(
+        self,
+        questions: dict[int, QuestionSpec | ChoiceJudgeSpec],
+        turns: TurnsView,
+        reply: str,
+    ) -> dict[int, Result]:
+        eligible = {k: q for k, q in questions.items() if q.jev and q.id is not None}
+        ids = [q.id for q in eligible.values() if q.id is not None]
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        if dupes:
+            raise ValueError(f"Jev answers are keyed by id; duplicated: {dupes}")
+        groups: dict[tuple[str, ...], dict[int, QuestionSpec | ChoiceJudgeSpec]] = {}
+        for key, q in eligible.items():
+            groups.setdefault(tuple(sorted(q.state)), {})[key] = q
+        states = {}
+        for fields in groups:
+            state = {"reply": reply}
+            for f in fields:
+                value = getattr(turns, f)
+                if value is None:
+                    raise ValueError(
+                        f"a question needs state {f!r}, but the conversation has "
+                        "no such turn"
+                    )
+                state[f] = value
+            states[fields] = state
+
+        out: dict[int, Result] = {}
+        for fields, group in groups.items():
+            requested = {q.id: _jev_question(q) for q in group.values()}
+            try:
+                answers = await judges_mod.ask_jev(self.spec, requested, states[fields])
+            except judges_mod.JudgeDidNotAnswer as exc:
+                for key, q in group.items():
+                    out[key] = self._undecided(key, q, error=str(exc))
+                continue
+            for key, q in group.items():
+                out[key] = self._result(key, q, answers[q.id])
+        return out
+
+    def _undecided(
+        self, key: int, q: QuestionSpec | ChoiceJudgeSpec, **fields: Any
+    ) -> Result:
+        return Result(
+            key=key,
+            question_id=q.id,
+            decision=None,
+            decided_by=None,
+            attempted_by=self.name,
+            **fields,
+        )
+
+    def _result(
+        self, key: int, q: QuestionSpec | ChoiceJudgeSpec, answer: dict
+    ) -> Result:
+        try:
+            if isinstance(q, ChoiceJudgeSpec):
+                p_pass = judges_mod.pass_probability(answer, pass_on=q.pass_on)
+            else:
+                p_pass = judges_mod.pass_probability(answer, expected=q.expected)
+        except judges_mod.JudgeDidNotAnswer as exc:
+            return self._undecided(key, q, raw=answer, error=str(exc))
+        p_yes = None if isinstance(q, ChoiceJudgeSpec) else answer["noul"]
+        verdict = (
+            None
+            if self.band is None
+            else judges_mod.band_verdict(p_pass, band=self.band)
+        )
+        if verdict is None:
+            error = (
+                None
+                if self.band is None
+                else (f"p_pass {p_pass:.2f} is inside the band {self.band}")
+            )
+            return self._undecided(
+                key, q, p_pass=p_pass, p_yes=p_yes, raw=answer, error=error
+            )
+        return Result(
+            key=key,
+            question_id=q.id,
+            decision=verdict,
+            decided_by=self.name,
+            attempted_by=self.name,
+            p_pass=p_pass,
+            p_yes=p_yes,
+            raw=answer,
+        )
+
+
+class TextJudge:
+    """Per-question judge asking a text model; its `raw` is the model's own
+    answer (`yes` / `no`, or the picked option), never the pass decision."""
+
+    name = "claude"
+
+    def __init__(self, spec: judges_mod.JudgeSpec) -> None:
+        if spec.provider == "typesafe":
+            raise ValueError(
+                f"{spec.model} is a typesafe model; it answers with probabilities, "
+                "not text, so it cannot take a text question"
+            )
+        self.spec = spec
+
+    async def decide(
+        self,
+        question: QuestionSpec | ChoiceJudgeSpec,
+        key: int,
+        turns: TurnsView,
+        reply: str,
+    ) -> Result:
+        rendered = turns.rendered if "turns" in question.sees else None
+        try:
+            if isinstance(question, ChoiceJudgeSpec):
+                answer = await self._pick(question, reply, rendered)
+                passed = answer in question.pass_on
+            else:
+                text, detail = await judges_mod._ask(
+                    self.spec,
+                    judges_mod._SYSTEM,
+                    judges_mod._prompt(_with_criteria(question), reply, rendered),
+                )
+                answer = (
+                    "yes"
+                    if judges_mod._verdict(text, model=self.spec.model, detail=detail)
+                    else "no"
+                )
+                passed = answer == question.expected
+        except judges_mod.JudgeDidNotAnswer as exc:
+            return Result(
+                key=key,
+                question_id=question.id,
+                decision=None,
+                decided_by=None,
+                attempted_by=self.name,
+                error=str(exc),
+            )
+        return Result(
+            key=key,
+            question_id=question.id,
+            decision=passed,
+            decided_by=self.name,
+            attempted_by=self.name,
+            raw=answer,
+        )
+
+    async def _pick(
+        self, question: ChoiceJudgeSpec, reply: str, rendered: str | None
+    ) -> str:
+        listing = "\n".join(f"- {k}: {v}" for k, v in question.options.items())
+        prompt = judges_mod._prompt(question.question, reply, rendered).replace(
+            "Answer (yes or no):", f"Options:\n{listing}\n\nAnswer (one option key):"
+        )
+        text, detail = await judges_mod._ask(
+            self.spec, judges_mod._CHOICE_SYSTEM, prompt
+        )
+        words = text.strip().split()
+        pick = words[0].strip(".,'\"`") if words else ""
+        if pick not in question.options:
+            raise judges_mod.JudgeDidNotAnswer(
+                f"{self.spec.model} answered {text.strip()[:80]!r}, not one of "
+                f"{sorted(question.options)} ({detail})"
+            )
+        return pick
+
+
+class JudgeChain:
+    """Batched judges in order, each seeing only what earlier ones left
+    undecided, then a per-question fallback asked lazily as results are read."""
+
+    def __init__(self, batch: list[Any], fallback: Any) -> None:
+        self.batch = batch
+        self.fallback = fallback
+
+    async def results(
+        self,
+        questions: list[QuestionSpec | ChoiceJudgeSpec],
+        turns: TurnsView,
+        reply: str,
+    ) -> AsyncIterator[Result]:
+        pending = dict(enumerate(questions))
+        decided: dict[int, Result] = {}
+        earlier: dict[int, list[Result]] = {k: [] for k in pending}
+        for stage in self.batch:
+            if not pending:
+                break
+            given = dict(pending)
+            try:
+                answered = await stage.decide_batch(given, turns, reply)
+            except judges_mod.JudgeDidNotAnswer as exc:
+                name = getattr(stage, "name", type(stage).__name__)
+                answered = {
+                    k: Result(
+                        key=k,
+                        question_id=q.id,
+                        decision=None,
+                        decided_by=None,
+                        attempted_by=name,
+                        error=str(exc),
+                    )
+                    for k, q in given.items()
+                }
+            for key, result in answered.items():
+                if key not in given:
+                    raise ValueError(
+                        f"a judge answered key {key}, which it was not given"
+                    )
+                if result.key != key:
+                    raise ValueError(
+                        f"a judge filed a result with key {result.key} under key {key}"
+                    )
+                if result.decision is None:
+                    earlier[key].append(result)
+                else:
+                    decided[key] = result
+                    del pending[key]
+        for key, question in enumerate(questions):
+            result = decided.get(key)
+            if result is None:
+                result = await self.fallback.decide(question, key, turns, reply)
+            yield replace(result, earlier=tuple(earlier[key]))
+
+
+JUDGE_FACTORIES: dict[str, Callable[[judges_mod.JudgeSpec, Any], Any]] = {
+    "typesafe": JevJudge,
+}
+
+
+def build_chain(role: str) -> JudgeChain:
+    """The chain a role declares: its `first` judge ahead of the declared judge
+    in cascade mode, the declared judge alone otherwise. Resolved at call time,
+    so a new first judge is a provider name plus one registered factory."""
+    spec = judges_mod.resolve_judge(role)
+    cascade = judges_mod.resolve_cascade(role)
+    batch: list[Any] = []
+    if cascade.mode == "cascade":
+        first = judges_mod.resolve_judge(f"{role}.first")
+        if first.provider not in JUDGE_FACTORIES:
+            raise ValueError(
+                f"no judge factory registered for provider {first.provider!r}"
+            )
+        batch.append(JUDGE_FACTORIES[first.provider](first, cascade.band))
+    return JudgeChain(batch=batch, fallback=TextJudge(spec))
