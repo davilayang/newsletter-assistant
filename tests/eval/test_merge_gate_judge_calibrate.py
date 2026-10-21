@@ -276,6 +276,59 @@ async def test_each_row_is_written_as_it_is_judged_so_a_crash_keeps_them(
     ]
 
 
+@pytest.mark.asyncio
+async def test_a_jev_repeat_that_fails_after_a_success_discards_the_row_samples(
+    monkeypatch,
+):
+    """Partial samples would make one row's P(yes) a mean over fewer runs than
+    its neighbours'; the row records the error and no samples instead."""
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    specs = {
+        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+        "merge_gates.first": judges_mod.JudgeSpec(
+            model="jev-test", provider="typesafe"
+        ),
+    }
+    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
+
+    class _ThenDown:
+        def __init__(self):
+            self.calls = 0
+
+        async def post(self, url, *, json, headers, timeout):
+            self.calls += 1
+            ok = self.calls == 1
+            answers = {q: {"type": "noul", "noul": 0.9} for q in json["questions"]}
+
+            class _Resp:
+                status_code = 200 if ok else 503
+                text = "" if ok else "unavailable"
+
+                def json(self):
+                    return {"answers": answers}
+
+            return _Resp()
+
+    jev = _ThenDown()
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: jev)
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=2, arms={"jev"})
+
+    assert jev.calls == 2
+    assert result["jev_p_yes"] == []
+    assert "503" in result["jev_error"]
+
+
 def test_separated_first_is_not_judged_on_a_reply_that_gives_no_explanation():
     """Whether an explanation came after the gap is undefined when there is no
     explanation; the pass rule ignores it then, so judging it only adds noise."""

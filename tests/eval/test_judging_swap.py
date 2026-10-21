@@ -1,0 +1,117 @@
+# tests/eval/test_judging_swap.py
+# A new first judge, from a provider neither consumer knows, plugs into the
+# merge gate and the trial harness by registering one factory: no edit to the
+# runner or to calibrate. This is the acceptance for "swap in easy".
+
+import pytest
+
+judging = pytest.importorskip("eval._shared.judging")
+if not hasattr(judging, "JUDGE_FACTORIES"):
+    pytest.skip("judge factories not built yet (node N2)", allow_module_level=True)
+
+
+class _FakeCoJudge:
+    """A batched judge from an imaginary provider: says yes to everything."""
+
+    def __init__(self, spec, band):
+        self.spec = spec
+        self.band = band
+        self.calls = 0
+
+    async def decide_batch(self, questions, turns, reply):
+        self.calls += 1
+        return {
+            key: judging.Result(
+                key=key,
+                question_id=q.id,
+                decision=True,
+                decided_by="fakeco",
+                p_pass=0.99,
+                raw={"p_yes": 0.99},
+            )
+            for key, q in questions.items()
+        }
+
+
+@pytest.fixture
+def fakeco(monkeypatch):
+    from eval._shared import judges as judges_mod
+
+    made: list[_FakeCoJudge] = []
+
+    def factory(spec, band):
+        made.append(_FakeCoJudge(spec, band))
+        return made[-1]
+
+    monkeypatch.setitem(judging.JUDGE_FACTORIES, "fakeco", factory)
+    monkeypatch.setattr(judges_mod, "PROVIDERS", judges_mod.PROVIDERS | {"fakeco"})
+    specs = {
+        "merge_gates": judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+        "merge_gates.first": judges_mod.JudgeSpec(model="fakeco-1", provider="fakeco"),
+    }
+    monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_cascade",
+        lambda role: judges_mod.Cascade(mode="cascade", band=(0.3, 0.7)),
+    )
+
+    class _NoClaude:
+        def __init__(self, *a, **kw):
+            self.messages = self
+
+        async def create(self, **kw):
+            raise AssertionError(
+                "Claude must not be called when the first judge decides"
+            )
+
+    monkeypatch.setattr("anthropic.AsyncAnthropic", _NoClaude)
+    return made
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="node N3 routes the consumers through the factories; N3 acceptance runs this with --runxfail",
+)
+@pytest.mark.asyncio
+async def test_the_gate_uses_a_registered_first_judge_without_edits(fakeco):
+    from eval.merge_gates.turn_decisions.loader import Probe
+    from eval.merge_gates.turn_decisions.runner import _run_response_assertions
+
+    probe = Probe.model_validate(
+        {
+            "name": "swap_probe",
+            "turns": [{"role": "user", "content": "how does BM25 work?"}],
+            "response_llm_judge": [
+                {"id": "gap-named", "jev": True, "question": "Does it name the gap?"}
+            ],
+        }
+    )
+
+    await _run_response_assertions(probe, "a reply")
+
+    (judge,) = fakeco
+    assert judge.calls == 1
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="node N3 routes the consumers through the factories; N3 acceptance runs this with --runxfail",
+)
+@pytest.mark.asyncio
+async def test_calibration_uses_a_registered_first_judge_without_edits(fakeco):
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=2, arms={"jev"})
+
+    assert result["jev_p_yes"] == [0.99, 0.99]
+    assert result["jev_model"] == "fakeco-1"

@@ -56,12 +56,16 @@ class _Claude:
 
 
 class _Jev:
-    def __init__(self, status: int = 200, answers: dict | None = None):
+    def __init__(
+        self, status: int = 200, answers: dict | None = None, error_text: str = ""
+    ):
         self._status = status
         self._answers = answers or {}
+        self._error_text = error_text or "unavailable"
 
     async def post(self, url, *, json, headers, timeout):
         status = self._status
+        error_text = self._error_text
         body = {
             "answers": {
                 q: self._answers[q] for q in json["questions"] if q in self._answers
@@ -71,7 +75,7 @@ class _Jev:
 
         class _Resp:
             status_code = status
-            text = "unavailable" if status != 200 else ""
+            text = error_text if status != 200 else ""
 
             def json(self):
                 return body
@@ -184,3 +188,53 @@ async def test_no_span_carries_the_jev_api_key(spans, judges, monkeypatch):
     for span in spans.get_finished_spans():
         for value in span.attributes.values():
             assert "jev-secret-do-not-trace" not in str(value)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
+)
+@pytest.mark.asyncio
+async def test_no_span_carries_a_key_the_provider_echoed_in_an_error(
+    spans, judges, monkeypatch
+):
+    """An error body can repeat the request's credential; the error text a span
+    keeps must have it removed."""
+    monkeypatch.setenv("JEV_API_KEY", "jev-secret-do-not-trace")
+    judges.jev = _Jev(
+        status=401, error_text="invalid token: Bearer jev-secret-do-not-trace"
+    )
+
+    await _run_response_assertions(
+        _probe({"id": "gap-named", "jev": True, "question": "Does it name the gap?"}),
+        "r",
+    )
+
+    for span in spans.get_finished_spans():
+        for value in span.attributes.values():
+            assert "jev-secret-do-not-trace" not in str(value)
+        for event in span.events:
+            assert "jev-secret-do-not-trace" not in str(event.attributes)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
+)
+@pytest.mark.asyncio
+async def test_a_question_no_judge_answered_still_leaves_a_verdict(spans, judges):
+    """The probe ends as no answer, and the trace says which judges failed."""
+    from eval._shared.judges import JudgeDidNotAnswer
+
+    judges.jev = _Jev(status=503)
+    judges.claude = _Claude(answer="")
+
+    with pytest.raises(JudgeDidNotAnswer):
+        await _run_response_assertions(
+            _probe(
+                {"id": "gap-named", "jev": True, "question": "Does it name the gap?"}
+            ),
+            "r",
+        )
+
+    (verdict,) = _named(spans, "verdict")
+    assert verdict.attributes["langfuse.observation.output"] == "undecided"
+    assert "503" in verdict.attributes["langfuse.observation.metadata.error"]

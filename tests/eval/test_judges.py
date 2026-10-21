@@ -564,3 +564,35 @@ def test_band_settles_confident_answers_and_leaves_the_rest_undecided(p_pass, ve
     from eval._shared.judges import band_verdict
 
     assert band_verdict(p_pass, band=(0.3, 0.7)) is verdict
+
+
+# Characterization: today's answer handling, wrong as it is (issue #642). Pinned
+# so the judge refactor cannot change it silently; each fix flips its test.
+
+
+@pytest.mark.asyncio
+async def test_currently_a_non_answer_is_read_as_no(monkeypatch):
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="declared-by-this-test", provider="openai"),
+    )
+    said_yes = await judges_mod.judge_yes_no(
+        "any-role", "q?", "reply", client=_FakeOpenAIClient("I cannot judge this")
+    )
+    assert said_yes is False
+
+
+def test_currently_a_malformed_jev_answer_escapes_as_key_error():
+    from eval._shared.judges import pass_probability
+
+    with pytest.raises(KeyError):
+        pass_probability({"type": "noul"}, expected="yes")
+
+
+def test_currently_an_out_of_range_probability_is_used_as_is():
+    from eval._shared.judges import pass_probability
+
+    assert pass_probability({"type": "noul", "noul": 1.4}, expected="yes") == 1.4
