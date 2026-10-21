@@ -17,6 +17,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 ### Changed
 
 - **Tests pin the order in which an outcome's judge questions are decided**: Jev's batch runs up front, the fallback judge is asked one question at a time and stops at the first failure, a non-answer is not a failure in `any_of`, a malformed Jev answer stops the probe rather than falling back, and one failed Jev request falls back only its own questions. Three tests pin today's answer handling where it is wrong, so each fix in issue #642 flips one. (`tests/eval/test_turn_decisions_judge_semantics.py`, `tests/eval/test_judges.py`)
+- **Judge questions and the judging chain live in a shared module, `eval._shared.judging`, apart from any eval surface.** The question schema moved out of the turn_decisions loader, which re-exports the same classes. The module adds `JudgeChain` (batched judges in order, each seeing only what earlier ones left undecided, then a fallback asked one question at a time as results are read), `JevJudge`, `TextJudge`, `Result`, `TurnsView`, and `JUDGE_FACTORIES` with `build_chain(role)`. Nothing uses it yet; no behaviour changes. It imports no eval surface, directly or transitively, which `tests/eval/test_judging_chain.py` checks in a fresh process.
 
 ---
 
