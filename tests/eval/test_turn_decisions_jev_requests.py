@@ -2,8 +2,8 @@
 # How one outcome's Jev-eligible judge questions become Jev requests: which
 # state each request carries and how each question is written for Jev.
 
+from eval._shared.judging import jev_requests, turns_view
 from eval.merge_gates.turn_decisions.loader import Probe
-from eval.merge_gates.turn_decisions.runner import jev_requests
 
 _SOURCE = "The source does not explain BM25."
 
@@ -40,7 +40,9 @@ def test_questions_needing_different_state_go_in_separate_requests():
             "state": ["last_tool_result"],
         },
     )
-    requests = jev_requests(probe.response_llm_judge, probe.turns, "the reply")
+    requests = jev_requests(
+        probe.response_llm_judge, turns_view(probe.turns), "the reply"
+    )
 
     by_ids = {tuple(sorted(r.questions)): r.state for r in requests}
     assert len(requests) == 2
@@ -70,7 +72,7 @@ def test_criteria_reach_jev_as_its_true_and_false_and_options_as_choices():
             "pass_on": ["none"],
         },
     )
-    (request,) = jev_requests(probe.response_llm_judge, probe.turns, "r")
+    (request,) = jev_requests(probe.response_llm_judge, turns_view(probe.turns), "r")
 
     assert request.questions["next-step"]["criteria"] == {
         "true": {"what": "an offer"},

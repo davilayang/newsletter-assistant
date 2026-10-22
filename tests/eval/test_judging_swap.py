@@ -8,9 +8,7 @@
 
 import pytest
 
-judging = pytest.importorskip("eval._shared.judging")
-if not hasattr(judging, "JUDGE_FACTORIES"):
-    pytest.skip("judge factories not built yet (node N2)", allow_module_level=True)
+from eval._shared import judging
 
 _MODELS = {
     "primary": {"model": "subject-model"},
@@ -92,11 +90,6 @@ def fakeco(monkeypatch):
     return made
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="node N3 routes the consumers through the factories; "
-    "N3 acceptance runs this with --runxfail",
-)
 @pytest.mark.asyncio
 async def test_the_gate_uses_a_configured_first_judge_without_edits(fakeco):
     from eval.merge_gates.turn_decisions.loader import Probe
@@ -119,11 +112,6 @@ async def test_the_gate_uses_a_configured_first_judge_without_edits(fakeco):
     assert judge.spec.model == "fakeco-1"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="node N3 routes the consumers through the factories; "
-    "N3 acceptance runs this with --runxfail",
-)
 @pytest.mark.asyncio
 async def test_calibration_uses_a_configured_first_judge_without_edits(fakeco):
     from eval.grader_validation.merge_gate_judge.calibrate import judge_row
@@ -142,3 +130,34 @@ async def test_calibration_uses_a_configured_first_judge_without_edits(fakeco):
     assert result["jev_p_yes"] == [0.99, 0.99]
     assert result["jev_model"] == "fakeco-1"
     assert all(j.band is None for j in fakeco)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["leaves the question out", "raises no-answer"])
+async def test_calibration_records_a_first_judge_that_gives_no_answer(
+    fakeco, monkeypatch, how
+):
+    """A batched judge may answer a subset or abstain by raising; the trial
+    records the row as unanswered instead of stopping."""
+    from eval._shared.judges import JudgeDidNotAnswer
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    async def no_answer(self, questions, turns, reply):
+        if how == "raises no-answer":
+            raise JudgeDidNotAnswer("fakeco is down")
+        return {}
+
+    monkeypatch.setattr(_FakeCoJudge, "decide_batch", no_answer)
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=2, arms={"jev"})
+
+    assert result["jev_p_yes"] == []
+    assert result["jev_error"]

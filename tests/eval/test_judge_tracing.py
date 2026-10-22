@@ -125,9 +125,6 @@ def _named(exported, name: str) -> list:
     return [s for s in exported.get_finished_spans() if s.name == name]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
-)
 @pytest.mark.asyncio
 async def test_a_claude_judge_call_is_a_generation_with_model_and_usage(spans, judges):
     await _run_response_assertions(_probe({"question": "Does it name the gap?"}), "r")
@@ -139,9 +136,6 @@ async def test_a_claude_judge_call_is_a_generation_with_model_and_usage(spans, j
     assert usage == {"input": 120, "output": 1}
 
 
-@pytest.mark.xfail(
-    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
-)
 @pytest.mark.asyncio
 async def test_a_jev_call_is_a_generation_with_model_and_usage(spans, judges):
     judges.jev = _Jev(answers={"gap-named": {"type": "noul", "noul": 0.95}})
@@ -158,9 +152,6 @@ async def test_a_jev_call_is_a_generation_with_model_and_usage(spans, judges):
     assert usage == {"input": 800, "output": 0}
 
 
-@pytest.mark.xfail(
-    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
-)
 @pytest.mark.asyncio
 async def test_a_verdict_names_why_the_first_judge_did_not_decide(spans, judges):
     judges.jev = _Jev(status=503)
@@ -188,9 +179,6 @@ async def test_no_span_carries_the_jev_api_key(spans, judges, monkeypatch):
     _assert_no_secret(spans, "jev-secret-do-not-trace")
 
 
-@pytest.mark.xfail(
-    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
-)
 @pytest.mark.asyncio
 async def test_no_span_carries_a_key_the_provider_echoed_in_an_error(
     spans, judges, monkeypatch
@@ -210,6 +198,24 @@ async def test_no_span_carries_a_key_the_provider_echoed_in_an_error(
     _assert_no_secret(spans, "jev-secret-do-not-trace")
 
 
+async def test_no_span_carries_part_of_a_key_cut_by_the_error_length_limit(
+    spans, judges, monkeypatch
+):
+    """The error body is shortened before it is stored; a key straddling the cut
+    must not survive as a prefix."""
+    monkeypatch.setenv("JEV_API_KEY", "jev-secret-do-not-trace")
+    judges.jev = _Jev(
+        status=401, error_text="x" * 285 + "Bearer jev-secret-do-not-trace"
+    )
+
+    await _run_response_assertions(
+        _probe({"id": "gap-named", "jev": True, "question": "Does it name the gap?"}),
+        "r",
+    )
+
+    _assert_no_secret(spans, "jev-secr")
+
+
 def _assert_no_secret(spans, secret: str) -> None:
     """Attributes, events and the status description: every place a span keeps
     text an exporter sends on."""
@@ -221,9 +227,6 @@ def _assert_no_secret(spans, secret: str) -> None:
         assert secret not in (span.status.description or "")
 
 
-@pytest.mark.xfail(
-    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
-)
 @pytest.mark.asyncio
 async def test_no_span_carries_a_key_carried_by_a_transport_error(
     spans, judges, monkeypatch
@@ -249,9 +252,6 @@ async def test_no_span_carries_a_key_carried_by_a_transport_error(
     _assert_no_secret(spans, "jev-secret-do-not-trace")
 
 
-@pytest.mark.xfail(
-    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
-)
 @pytest.mark.asyncio
 async def test_a_question_no_judge_answered_still_leaves_a_verdict(spans, judges):
     """The probe ends as no answer, and the trace says which judges failed."""
@@ -273,9 +273,6 @@ async def test_a_question_no_judge_answered_still_leaves_a_verdict(spans, judges
     assert "503" in verdict.attributes["langfuse.observation.metadata.error"]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="node N4 builds this; N4 acceptance runs it with --runxfail"
-)
 @pytest.mark.asyncio
 async def test_an_openai_judge_call_is_a_generation_with_model_and_usage(
     spans, monkeypatch

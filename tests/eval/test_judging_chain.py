@@ -11,18 +11,9 @@ import sys
 
 import pytest
 
+from eval._shared import judging
 from eval._shared.judges import JudgeDidNotAnswer
-
-# Skips until node N2 builds the chain, so the suite collects before then (N1
-# creates the module with the schema only). N2's acceptance requires every test
-# here to pass, so a skip is never green.
-judging = pytest.importorskip("eval._shared.judging")
-if not hasattr(judging, "JudgeChain"):
-    pytest.skip("JudgeChain not built yet (node N2)", allow_module_level=True)
-JudgeChain = judging.JudgeChain
-QuestionSpec = judging.QuestionSpec
-Result = judging.Result
-TurnsView = judging.TurnsView
+from eval._shared.judging import JudgeChain, QuestionSpec, Result, TurnsView
 
 _TURNS = TurnsView(last_tool_result="source", last_user_message="user", rendered="r")
 
