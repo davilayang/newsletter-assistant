@@ -1,9 +1,13 @@
 """Judge registry — one declared judge per eval category, with an
 independence guard so a judge can never be the model it is grading."""
 
+import json
+
 import pytest
 
 from eval._shared.judges import JudgeSpec, resolve_judge
+
+from ._judge_reply import structured
 
 
 def test_resolve_judge_returns_the_model_declared_for_the_role(monkeypatch):
@@ -49,7 +53,7 @@ class _FakeOpenAIClient:
         self.seen_model = model
 
         class _M:
-            content = self._answer
+            content = structured(self._answer)
 
         class _C:
             message = _M()
@@ -87,11 +91,11 @@ class _FakeAnthropicClient:
         self.seen_model: str | None = None
         self.messages = self
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.seen_model = model
 
         class _Block:
-            text = self._answer
+            text = structured(self._answer)
 
         class _R:
             content = [_Block()]
@@ -116,7 +120,7 @@ class _FakeThinkingAnthropicClient(_FakeAnthropicClient):
     """A reasoning judge emits a thinking block before its answer. Picking
     content[0] blindly raises AttributeError — observed live on claude-sonnet-5."""
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.seen_model = model
 
         class _Thinking:
@@ -125,7 +129,7 @@ class _FakeThinkingAnthropicClient(_FakeAnthropicClient):
 
         class _Text:
             type = "text"
-            text = self._answer
+            text = structured(self._answer)
 
         class _R:
             content = [_Thinking(), _Text()]
@@ -212,6 +216,9 @@ class _FakeJevClient:
     def __init__(self, status_code: int = 200, body: dict | None = None):
         self._response = _FakeJevResponse(status_code, body or {})
         self.posted: list[dict] = []
+
+    async def aclose(self):
+        pass
 
     async def post(self, url, *, json, headers, timeout):
         self.posted.append({"url": url, "json": json, "headers": headers})
@@ -308,7 +315,7 @@ async def test_a_text_judge_call_is_traced_with_its_prompt_and_answer(monkeypatc
     [span] = exported.get_finished_spans()
     assert span.name == "judge"
     assert "Did it name the gap?" in span.attributes["langfuse.observation.input"]
-    assert span.attributes["langfuse.observation.output"] == "yes"
+    assert json.loads(span.attributes["langfuse.observation.output"])["answer"] == "yes"
     assert span.attributes["langfuse.observation.metadata.model"] == "judge-under-test"
 
 
@@ -391,7 +398,7 @@ def test_malformed_declaration_names_the_role(monkeypatch):
 class _FakePreambleAnthropicClient(_FakeAnthropicClient):
     """Some judges emit a preamble text block before the verdict block."""
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.seen_model = model
 
         class _Pre:
@@ -402,7 +409,7 @@ class _FakePreambleAnthropicClient(_FakeAnthropicClient):
 
         class _Ans:
             type = "text"
-            text = self._answer
+            text = structured(self._answer)
 
         class _R:
             content = [_Pre(), _Ans()]
@@ -426,7 +433,7 @@ class _FakeTruncatedAnthropicClient(_FakeAnthropicClient):
     """The whole token budget goes on the thinking block, so the reply carries
     no text block at all — measured on claude-sonnet-5, 2026-09-13."""
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.seen_model = model
 
         class _Thinking:
@@ -532,7 +539,7 @@ def test_band_settles_confident_answers_and_leaves_the_rest_undecided(p_pass, ve
 
 
 @pytest.mark.asyncio
-async def test_currently_a_non_answer_is_read_as_no(monkeypatch):
+async def test_a_non_answer_is_no_answer_not_a_no(monkeypatch):
     from eval._shared import judges as judges_mod
 
     monkeypatch.setattr(
@@ -540,10 +547,10 @@ async def test_currently_a_non_answer_is_read_as_no(monkeypatch):
         "resolve_judge",
         lambda role: JudgeSpec(model="declared-by-this-test", provider="openai"),
     )
-    said_yes = await judges_mod.judge_yes_no(
-        "any-role", "q?", "reply", client=_FakeOpenAIClient("I cannot judge this")
-    )
-    assert said_yes is False
+    with pytest.raises(judges_mod.JudgeDidNotAnswer):
+        await judges_mod.judge_yes_no(
+            "any-role", "q?", "reply", client=_FakeOpenAIClient("I cannot judge this")
+        )
 
 
 def test_currently_a_malformed_jev_answer_escapes_as_key_error():
@@ -682,3 +689,109 @@ def test_a_cascade_of_more_than_two_judges_is_refused(monkeypatch):
 
     with pytest.raises(ValueError, match="two judges"):
         judges_mod.resolve_cascade("merge_gates")
+
+
+class _StructuredAnthropic:
+    """Records the request and answers with the JSON a structured-output call
+    returns, after a thinking block."""
+
+    def __init__(self, payload: str):
+        self._payload = payload
+        self.kwargs: dict = {}
+        self.messages = self
+
+    async def create(self, **kwargs):
+        self.kwargs = kwargs
+
+        class _Thinking:
+            type = "thinking"
+
+        class _Text:
+            type = "text"
+            text = self._payload
+
+        class _R:
+            content = [_Thinking(), _Text()]
+            stop_reason = "end_turn"
+
+        return _R()
+
+
+@pytest.mark.asyncio
+async def test_the_text_judge_answers_through_a_schema_with_reasoning_first(
+    monkeypatch,
+):
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="claude-test", provider="anthropic"),
+    )
+    client = _StructuredAnthropic(
+        '{"reasoning": "It names Karpathy.", "answer": "yes"}'
+    )
+
+    got = await judges_mod.judge_yes_no(
+        "r", "names a person?", "Karpathy", client=client
+    )
+
+    assert got is True
+    schema = client.kwargs["output_config"]["format"]["schema"]
+    assert list(schema["properties"]) == ["reasoning", "answer"]
+    assert schema["properties"]["answer"]["enum"] == ["yes", "no"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload",
+    ["yes", '{"reasoning": "unsure", "answer": "maybe"}', '{"reasoning": "x"}'],
+    ids=["plain text", "answer outside the enum", "no answer field"],
+)
+async def test_a_reply_that_is_not_a_structured_answer_is_no_answer(
+    monkeypatch, payload
+):
+    """Never a guessed verdict: "I cannot judge" used to read as "no"."""
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="claude-test", provider="anthropic"),
+    )
+
+    with pytest.raises(judges_mod.JudgeDidNotAnswer):
+        await judges_mod.judge_yes_no(
+            "r", "q?", "reply", client=_StructuredAnthropic(payload)
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_jev_client_the_call_opens_is_closed_after_it(monkeypatch):
+    """A client the call creates is the call's to close; an injected one is not."""
+    from eval._shared import judges as judges_mod
+
+    class _Client:
+        closed = False
+
+        async def post(self, url, *, json, headers, timeout):
+            class _Resp:
+                status_code = 200
+
+                def json(self):
+                    return {"answers": {"q": {"type": "noul", "noul": 0.9}}}
+
+            return _Resp()
+
+        async def aclose(self):
+            _Client.closed = True
+
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: _Client())
+
+    await judges_mod.ask_jev(
+        JudgeSpec(model="jev-test", provider="typesafe"),
+        {"q": {"type": "noul", "instructions": "?"}},
+        {"reply": "r"},
+    )
+
+    assert _Client.closed
