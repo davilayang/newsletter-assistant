@@ -20,7 +20,7 @@ for the closed 5-role vocabulary, four of which a category owns.
 
 | Category | Role | When | What | Reference |
 |---|---|---|---|---|
-| `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md) |
+| `eval.grader_validation` | grader-validation | Offline, on demand | Checks a judge/jury against hand labels before it's trusted to score at scale — `verifier` (the `ask_about_content` grounding-verifier lexical check) and `statement_faithfulness` (statement-level fabrication/overstatement gold, `calibrate.py` runs the production Sonnet-5 judge over the 100-statement gold and reports κ / leak-recall) and `merge_gate_judge` (`calibrate.py` scores Jev, Claude with criteria and Claude bare against human labels over the `turn_decisions` probes' judge questions) | [`src/eval/grader_validation/verifier/README.md`](src/eval/grader_validation/verifier/README.md), [`src/eval/grader_validation/statement_faithfulness/README.md`](src/eval/grader_validation/statement_faithfulness/README.md); `merge_gate_judge` has no README, see its `calibrate.py` docstring |
 | `eval.merge_gates`       | regression-floor | CI / pre-merge | One shipped subject scored against a committed baseline, no candidate arms — `turn_decisions` (tool selection + response text), `answer_faithfulness` (the shipped `ask_about_content` answer shape) | [`src/eval/merge_gates/README.md`](src/eval/merge_gates/README.md) |
 | `eval.session_replays`   | forensics | On demand, forensic | Re-run **recorded production sessions** through prompt / policy / intent / tool-binding variants. Source: real `sessions.db` rows. Output: side-by-side rendering, no pass/fail | [`src/eval/session_replays/README.md`](src/eval/session_replays/README.md) |
 | `eval.session_scores`    | monitor | After every voice session | Mostly deterministic, code-based scorers over transcript + tool timeline, posted to Langfuse; two LLM-judged scores (`answer_verification.py` + `spoken_faithfulness.py`, both Sonnet-5) run off the sync path on daemon threads | [`src/eval/session_scores/README.md`](src/eval/session_scores/README.md) |
@@ -149,6 +149,7 @@ packages/eval/
 │   ├── _shared/                       ← cross-category substrate (not a surface)
 │   │   ├── common.py                  ← load_source, load_golden
 │   │   ├── eval_client.py             ← build_eval_client (LLM-judge / model-mode SDK calls)
+│   │   ├── judges.py, judging.py      ← merge-gate judge providers, question schema, JudgeChain (Jev, Claude)
 │   │   ├── prod_chat_ctx.py           ← build_chat_ctx — fixture turns → LiveKit ChatContext
 │   │   ├── prod_llm.py                ← build_llm, run_turn — drives production's LLM object
 │   │   └── run_context.py             ← make_run_id, run_block, probe_trace — run id + per-probe Langfuse tracing
@@ -157,6 +158,8 @@ packages/eval/
 │   │   │   ├── fixtures/screen_gold.jsonl
 │   │   │   └── harvest.py, label_io.py, schema.py, calibrate.py, README.md
 │   │   ├── hand_verdicts.jsonl        ← shared calibration corpus
+│   │   ├── merge_gate_judge/          ← Jev vs Claude vs human labels
+│   │   │   └── calibrate.py
 │   │   └── verifier/                  ← grounding lexical-check baseline
 │   │       ├── fixtures/verifier_golden.yaml
 │   │       └── schema.py, runner.py, lexical_baseline.py, README.md
