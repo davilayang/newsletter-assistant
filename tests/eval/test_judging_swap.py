@@ -17,10 +17,15 @@ _MODELS = {
     "sub_agent_primary": {"model": "subject-sub-model"},
     "judges": {
         "merge_gates": {
-            "model": "claude-test",
-            "provider": "anthropic",
             "mode": "cascade",
-            "first": {"model": "fakeco-1", "provider": "fakeco", "band": [0.3, 0.7]},
+            "judges": [
+                {
+                    "model": "fakeco-1",
+                    "provider": "fakeco",
+                    "thresholds": {"pass": 0.7, "fail": 0.3},
+                },
+                {"model": "claude-test", "provider": "anthropic"},
+            ],
         }
     },
 }
