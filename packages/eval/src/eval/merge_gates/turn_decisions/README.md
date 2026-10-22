@@ -190,8 +190,10 @@ the whole module otherwise — so plain `uv run poe test` never collects probes.
 **not** choose either model in play: the model answering the probe turn comes
 from `config/models.yaml`, and the **judge** used by `response_llm_judge`
 rubric checks comes from the `judges.merge_gates` role in that same file, an
-ordered `judges` list with a `mode`. `mode: single` (the default) asks the last
-judge alone, a text model (`openai` or `anthropic`). `mode: cascade` first asks
+ordered `judges` list with a `mode`. `mode: single` (used when `mode` is absent) asks
+the last judge alone, a text model (`openai` or `anthropic`). The shipped config sets
+`mode: cascade`; without `JEV_API_KEY` each Jev request gets no answer and the last
+judge decides, with a warning. `mode: cascade` first asks
 Jev (provider `typesafe`, needs `JEV_API_KEY`) every question marked `jev: true`:
 Jev decides a question at or above its `thresholds.pass` (P(pass)) or at or below
 `thresholds.fail`, and the rest go on to the last judge. `EVAL_JUDGE_MODE`

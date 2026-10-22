@@ -292,7 +292,7 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
       AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
 
 config/                   # Runtime config files (not gitignored)
-  models.yaml             # STT backend + LLM primary/fallback chain + TTS voice config + the `judges:` block (which model grades each eval surface; `judges.merge_gates` is an ordered `judges` list with `mode: single | cascade`, where cascade sends `jev: true` questions to TypeSafe's Jev first and decides at or above `thresholds.pass` / at or below `thresholds.fail`, and the last judge, Claude, decides the rest; single (default) uses the last judge only — see core/judges.py); a backend declaring
+  models.yaml             # STT backend + LLM primary/fallback chain + TTS voice config + the `judges:` block (which model grades each eval surface; `judges.merge_gates` is an ordered `judges` list with `mode: single | cascade`, where cascade sends `jev: true` questions to TypeSafe's Jev first and decides at or above `thresholds.pass` / at or below `thresholds.fail`, and the last judge, Claude, decides the rest; single uses the last judge only; the shipped config sets cascade — see core/judges.py); a backend declaring
                           #   `reasoning_effort` (low/medium/high) uses the OpenAI Responses API — the only
                           #   surface where a reasoning model can call tools, and where `temperature` is rejected;
                           #   backends without the key stay on Chat Completions (the Ollama fallback); coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted

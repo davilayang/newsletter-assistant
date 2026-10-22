@@ -33,8 +33,9 @@ class _RecordingAnthropic:
 def judge(monkeypatch):
     from eval._shared import judges as judges_mod
 
-    # Pinned here, not read from config/models.yaml, so a provider change there
-    # cannot route this test to a real client.
+    # Pinned here, not read from config/models.yaml, so a provider or mode change
+    # there cannot route this test to a real client or a first judge.
+    monkeypatch.setenv("EVAL_JUDGE_MODE", "single")
     monkeypatch.setattr(
         judges_mod,
         "resolve_judge",
