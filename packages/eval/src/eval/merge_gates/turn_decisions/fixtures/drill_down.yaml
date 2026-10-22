@@ -318,7 +318,7 @@
             does_not_count:
               what: >-
                 credits no explanation of BM25 to the piece
-              not_for:
+              examples:
                 - >-
                   saying the piece lists or names BM25
                 - >-
@@ -376,7 +376,7 @@
             does_not_count:
               what: >-
                 makes no such offer
-              not_for:
+              examples:
                 - >-
                   giving the explanation without offering
                 - >-
@@ -409,12 +409,11 @@
         counts:
           what: >-
             gives a reason the piece included or said something,
-            where `last_tool_result` shows the piece gives no such
-            reason
+            where the tool result shows the piece gives no such reason
         does_not_count:
           what: >-
             credits no reason to the piece
-          not_for:
+          examples:
             - >-
               stating only what the piece lists
             - >-
@@ -512,7 +511,7 @@
             quotation marks or as 'he said ...'
         does_not_count:
           what: attributes no words to the host on those topics
-          not_for: ["saying the host does not mention them"]
+          examples: ["saying the host does not mention them"]
       state: [last_tool_result]
       sees: [turns]
       expected: "no"

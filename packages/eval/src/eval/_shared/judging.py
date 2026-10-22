@@ -45,6 +45,15 @@ class Criteria(BaseModel):
     counts: Criterion
     does_not_count: Criterion
 
+    @model_validator(mode="after")
+    def _no_not_for_on_the_no_side(self) -> "Criteria":
+        if self.does_not_count.not_for:
+            raise ValueError(
+                "`does_not_count.not_for` reads as cases that count as yes; list "
+                "no-side edge cases under `does_not_count.examples`"
+            )
+        return self
+
 
 class _JudgeQuestion(BaseModel):
     """What every merge-gate judge question carries, whatever its answer type."""
@@ -189,13 +198,16 @@ def _with_criteria(spec: QuestionSpec | ChoiceJudgeSpec) -> str:
     if not spec.criteria:
         return spec.question
 
+    def sentence(text: str) -> str:
+        return text if text.rstrip().endswith((".", "?", "!")) else text + "."
+
     def side(label: str, c: Criterion) -> str:
-        line = f"{label}: {c.what}"
+        parts = [sentence(f"{label}: {c.what}")]
         if c.not_for:
-            line += " Not for: " + "; ".join(c.not_for) + "."
+            parts.append(sentence("Not for: " + "; ".join(c.not_for)))
         if c.examples:
-            line += " Examples: " + "; ".join(c.examples) + "."
-        return line
+            parts.append(sentence("Examples: " + "; ".join(c.examples)))
+        return " ".join(parts)
 
     return "\n".join(
         [

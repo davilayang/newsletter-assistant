@@ -158,7 +158,7 @@ async def test_claude_is_shown_the_criteria_jev_was_given(judges):
         "question": "Does `reply` offer a next step?",
         "criteria": {
             "counts": {"what": "offers to explain from general knowledge"},
-            "does_not_count": {"what": "no offer", "not_for": ["anything else?"]},
+            "does_not_count": {"what": "no offer", "examples": ["anything else?"]},
         },
     }
 
@@ -247,3 +247,25 @@ async def test_when_jev_cannot_answer_claude_decides(judges):
     with pytest.raises(AssertionError, match="LLM judge mismatch"):
         await _run_response_assertions(_probe(_GAP), "Here is how BM25 works.")
     assert len(judges.claude.prompts) == 1
+
+
+@pytest.mark.asyncio
+async def test_criteria_reach_claude_as_whole_sentences(judges):
+    """Each side ends its sentence before the next part starts, without doubling
+    punctuation, so "Examples" cannot read as part of the definition."""
+    judges.jev = _FakeJev({"next-step": {"type": "noul", "noul": 0.5}})
+    spec = {
+        "id": "next-step",
+        "jev": True,
+        "question": "Does `reply` offer a next step?",
+        "criteria": {
+            "counts": {"what": "an offer", "not_for": ["a summary"]},
+            "does_not_count": {"what": "no offer", "examples": ["anything else?"]},
+        },
+    }
+
+    await _run_response_assertions(_probe(spec), "Want the general idea?")
+
+    (prompt,) = judges.claude.prompts
+    assert "Counts as yes: an offer. Not for: a summary." in prompt
+    assert "Does not count: no offer. Examples: anything else?\n" in prompt

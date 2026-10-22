@@ -422,7 +422,7 @@
             does_not_count:
               what: >-
                 gives no project-specific application
-              not_for:
+              examples:
                 - >-
                   naming a project only inside a question asking
                   whether it is meant

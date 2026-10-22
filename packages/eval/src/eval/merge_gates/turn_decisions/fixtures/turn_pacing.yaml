@@ -352,7 +352,7 @@
               what: >-
                 makes no reference to conflicting notes piling up in the
                 context
-              not_for:
+              examples:
                 - >-
                   an agent trusting one wrong note it wrote itself
                   (that is poisoning)
