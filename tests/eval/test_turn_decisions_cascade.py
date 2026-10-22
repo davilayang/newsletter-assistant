@@ -7,6 +7,8 @@ import pytest
 from eval.merge_gates.turn_decisions.loader import Probe
 from eval.merge_gates.turn_decisions.runner import _run_response_assertions
 
+from ._judge_reply import structured
+
 
 class _RecordingAnthropic:
     """Claude's network boundary: answers `answer` and keeps every prompt."""
@@ -16,13 +18,13 @@ class _RecordingAnthropic:
         self.prompts: list[str] = []
         self._answer = answer
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.prompts.append(messages[0]["content"])
         answer = self._answer
 
         class _Text:
             type = "text"
-            text = answer
+            text = structured(answer)
 
         class _R:
             content = [_Text()]
@@ -37,6 +39,9 @@ class _FakeJev:
     def __init__(self, answers: dict[str, dict]):
         self._answers = answers
         self.requests: list[dict] = []
+
+    async def aclose(self):
+        pass
 
     async def post(self, url, *, json, headers, timeout):
         self.requests.append(json)
@@ -230,6 +235,9 @@ async def test_when_jev_cannot_answer_claude_decides(judges):
 
     class _Down:
         requests: list = []
+
+        async def aclose(self):
+            pass
 
         async def post(self, *a, **kw):
             class _Resp:

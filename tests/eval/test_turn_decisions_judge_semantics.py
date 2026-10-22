@@ -13,6 +13,8 @@ from eval.merge_gates.turn_decisions.runner import (
     _run_turn_decisions_single,
 )
 
+from ._judge_reply import structured
+
 
 class _Claude:
     """Claude's network boundary: answers from `answers` in call order."""
@@ -22,9 +24,9 @@ class _Claude:
         self._answers = list(answers)
         self.prompts: list[str] = []
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.prompts.append(messages[0]["content"])
-        text = self._answers.pop(0)
+        text = structured(self._answers.pop(0))
 
         class _Text:
             type = "text"
@@ -47,6 +49,9 @@ class _Jev:
         self._answers = answers
         self._down = down
         self.requests: list[dict] = []
+
+    async def aclose(self):
+        pass
 
     async def post(self, url, *, json, headers, timeout):
         self.requests.append(json)

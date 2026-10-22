@@ -7,6 +7,8 @@ import pytest
 from eval.merge_gates.turn_decisions.loader import Probe
 from eval.merge_gates.turn_decisions.runner import _run_response_assertions
 
+from ._judge_reply import structured
+
 
 class _RecordingAnthropic:
     """Network boundary for the judge: answers "no" and keeps every prompt."""
@@ -15,12 +17,12 @@ class _RecordingAnthropic:
         self.messages = self
         self.prompts: list[str] = []
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.prompts.append(messages[0]["content"])
 
         class _Text:
             type = "text"
-            text = "no"
+            text = structured("no")
 
         class _R:
             content = [_Text()]

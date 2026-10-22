@@ -336,6 +336,9 @@ class _JevClient:
     def __init__(self):
         self.requests: list[dict] = []
 
+    async def aclose(self):
+        pass
+
     async def post(self, url, *, json, headers, timeout):
         self.requests.append(json)
         body = {

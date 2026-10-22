@@ -68,24 +68,23 @@ class JudgeDidNotAnswer(RuntimeError):
 
 
 _SYSTEM = (
-    "You are an evaluator. Given a model response and a yes/no question "
-    "about it, answer with exactly one word: 'yes' or 'no'. No punctuation, "
-    "no explanation."
+    "You are an evaluator. Given a model response and a yes/no question about "
+    "it, give your reasoning in one or two sentences, then answer yes or no."
 )
 
 
-def _first_word_is_yes(text: str) -> bool:
-    """The judge is instructed to answer with exactly one word. Read that word
-    rather than scanning the whole reply, so surrounding prose cannot flip it."""
-    words = text.strip().lower().replace(".", " ").replace(",", " ").split()
-    return bool(words) and words[0].startswith("y")
-
-
-def _verdict(text: str, *, model: str, detail: str) -> bool:
-    """The judge's one-word answer, or a refusal to invent one."""
-    if not text.strip():
-        raise JudgeDidNotAnswer(f"{model} returned no verdict ({detail})")
-    return _first_word_is_yes(text)
+def _answer_schema(answers: tuple[str, ...]) -> dict:
+    """Reasoning before the answer, so the judge reasons before it decides; the
+    answer is an enum, so it is one of `answers` or no answer at all."""
+    return {
+        "type": "object",
+        "properties": {
+            "reasoning": {"type": "string"},
+            "answer": {"type": "string", "enum": list(answers)},
+        },
+        "required": ["reasoning", "answer"],
+        "additionalProperties": False,
+    }
 
 
 def pass_probability(
@@ -177,7 +176,8 @@ async def _post_jev(spec: JudgeSpec, body: dict, *, client: Any = None) -> dict:
     import httpx
 
     questions = body["questions"]
-    if client is None:
+    owned = client is None
+    if owned:
         client = httpx.AsyncClient()
     try:
         resp = await client.post(
@@ -190,6 +190,9 @@ async def _post_jev(spec: JudgeSpec, body: dict, *, client: Any = None) -> dict:
         raise JudgeDidNotAnswer(
             _redact_jev_key(f"{spec.model} {type(exc).__name__}: {exc}")
         ) from None
+    finally:
+        if owned:
+            await client.aclose()
     if resp.status_code != 200:
         raise JudgeDidNotAnswer(
             f"{spec.model} HTTP {resp.status_code}: {_redact_jev_key(resp.text)[:300]}"
@@ -234,16 +237,20 @@ async def judge_yes_no(
     `client` is the network seam — injected in tests, built here otherwise.
     """
     spec = _text_judge(role)
-    text, detail = await _ask(
-        spec, _SYSTEM, _prompt(question, response_text, turns), client=client
+    answer, _ = await _ask(
+        spec,
+        _SYSTEM,
+        _prompt(question, response_text, turns),
+        ("yes", "no"),
+        client=client,
     )
-    return _verdict(text, model=spec.model, detail=detail)
+    return answer == "yes"
 
 
 _CHOICE_SYSTEM = (
     "You are an evaluator. Given a model response, a question about it and a "
-    "list of options, answer with exactly one option key from the list. No "
-    "punctuation, no explanation."
+    "list of options, give your reasoning in one or two sentences, then answer "
+    "with one option key from the list."
 )
 
 
@@ -264,15 +271,8 @@ async def judge_choice(
     prompt = _prompt(question, response_text, turns).replace(
         "Answer (yes or no):", f"Options:\n{listing}\n\nAnswer (one option key):"
     )
-    text, detail = await _ask(spec, _CHOICE_SYSTEM, prompt, client=client)
-    words = text.strip().split()
-    pick = words[0].strip(".,'\"`") if words else ""
-    if pick not in options:
-        raise JudgeDidNotAnswer(
-            f"{spec.model} answered {text.strip()[:80]!r}, not one of "
-            f"{sorted(options)} ({detail})"
-        )
-    return pick
+    answer, _ = await _ask(spec, _CHOICE_SYSTEM, prompt, tuple(options), client=client)
+    return answer
 
 
 def _text_judge(role: str) -> JudgeSpec:
@@ -286,14 +286,21 @@ def _text_judge(role: str) -> JudgeSpec:
 
 
 async def _ask(
-    spec: JudgeSpec, system: str, prompt: str, *, client: Any = None
+    spec: JudgeSpec,
+    system: str,
+    prompt: str,
+    answers: tuple[str, ...],
+    *,
+    client: Any = None,
 ) -> tuple[str, str]:
-    """The judge's raw answer text, and a diagnostic for when it is empty.
+    """The judge's answer, one of `answers`, and its reasoning. A reply that is
+    not that JSON raises JudgeDidNotAnswer: never a guessed answer.
 
     Traced as a `judge` span under the probe's trace, with the exact prompt the
-    judge saw and the text it returned."""
+    judge saw and the JSON it returned."""
     from opentelemetry import trace as otel_trace
 
+    schema = _answer_schema(answers)
     with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
         "judge"
     ) as span:
@@ -301,15 +308,36 @@ async def _ask(
         span.set_attribute("langfuse.observation.input", prompt)
         span.set_attribute("langfuse.observation.metadata.model", spec.model)
         if spec.provider == "anthropic":
-            text, detail = await _ask_anthropic(spec, system, prompt, client=client)
+            text, detail = await _ask_anthropic(
+                spec, system, prompt, schema, client=client
+            )
         else:
-            text, detail = await _ask_openai(spec, system, prompt, client=client)
+            text, detail = await _ask_openai(
+                spec, system, prompt, schema, client=client
+            )
         span.set_attribute("langfuse.observation.output", text)
-        return text, detail
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+        if (
+            not isinstance(data, dict)
+            or set(data) != set(schema["required"])
+            or not isinstance(data["reasoning"], str)
+        ):
+            raise JudgeDidNotAnswer(
+                f"{spec.model} returned no structured verdict ({detail})"
+            )
+        answer, reasoning = data["answer"], data["reasoning"]
+        if answer not in answers:
+            raise JudgeDidNotAnswer(
+                f"{spec.model} answered {answer!r}, not one of {sorted(answers)}"
+            )
+        return answer, reasoning
 
 
 async def _ask_openai(
-    spec: JudgeSpec, system: str, prompt: str, *, client: Any = None
+    spec: JudgeSpec, system: str, prompt: str, schema: dict, *, client: Any = None
 ) -> tuple[str, str]:
     from core.llm.params import model_quirk_kwargs
 
@@ -327,6 +355,10 @@ async def _ask_openai(
             {"role": "user", "content": prompt},
         ],
         temperature=0,
+        response_format={
+            "type": "json_schema",
+            "json_schema": {"name": "verdict", "strict": True, "schema": schema},
+        },
         **model_quirk_kwargs(spec.model),
     )
     usage = getattr(resp, "usage", None)
@@ -342,7 +374,7 @@ async def _ask_openai(
 
 
 async def _ask_anthropic(
-    spec: JudgeSpec, system: str, prompt: str, *, client: Any = None
+    spec: JudgeSpec, system: str, prompt: str, schema: dict, *, client: Any = None
 ) -> tuple[str, str]:
     if client is None:
         from anthropic import AsyncAnthropic
@@ -351,19 +383,17 @@ async def _ask_anthropic(
         client = AsyncAnthropic(api_key=settings.anthropic_api_key or "")
     resp = await client.messages.create(
         model=spec.model,
-        max_tokens=1024,
+        max_tokens=4096,
         system=system,
         messages=[{"role": "user", "content": prompt}],
+        output_config={"format": {"type": "json_schema", "schema": schema}},
     )
     usage = getattr(resp, "usage", None)
     _record_usage(
         getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None)
     )
-    # Three shapes to survive, all seen on claude-sonnet-5. A thinking block
-    # means content[0] is not the text; a preamble block before the verdict one
-    # means a substring scan for "yes" would invert the answer — so take the
-    # LAST text block and read its first word. And the whole max_tokens budget
-    # can go on thinking, leaving no text block at all (it did at max_tokens=8).
+    # A thinking block can come before the JSON text block, and the whole
+    # max_tokens budget can go on thinking, leaving no text block at all.
     blocks = [b.text for b in resp.content if getattr(b, "text", None)]
     return (
         blocks[-1] if blocks else "",

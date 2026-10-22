@@ -6,6 +6,8 @@ import pytest
 
 from eval.grader_validation.merge_gate_judge.calibrate import read_labels
 
+from ._judge_reply import structured
+
 _SHEET = """\
 # Jev trial: gold label sheet
 
@@ -33,12 +35,12 @@ class _Anthropic:
         self.messages = self
         self.prompts: list[str] = []
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         self.prompts.append(messages[0]["content"])
 
         class _Text:
             type = "text"
-            text = "yes"
+            text = structured("yes")
 
         class _R:
             content = [_Text()]
@@ -52,6 +54,9 @@ class _Jev:
 
     def __init__(self):
         self.requests: list[dict] = []
+
+    async def aclose(self):
+        pass
 
     async def post(self, url, *, json, headers, timeout):
         self.requests.append(json)
@@ -123,6 +128,9 @@ async def test_an_arm_that_cannot_answer_is_recorded_and_the_others_still_run(
     monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: _Anthropic())
 
     class _Down:
+        async def aclose(self):
+            pass
+
         async def post(self, *a, **kw):
             class _Resp:
                 status_code = 503
@@ -333,6 +341,9 @@ async def test_a_jev_repeat_that_fails_after_a_success_discards_the_row_samples(
     class _ThenDown:
         def __init__(self):
             self.calls = 0
+
+        async def aclose(self):
+            pass
 
         async def post(self, url, *, json, headers, timeout):
             self.calls += 1

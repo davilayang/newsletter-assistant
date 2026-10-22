@@ -150,7 +150,8 @@ class Result:
     names the judge that produced this result, decided or not. `raw` is the
     judge's native answer; `p_yes` the normalized P(yes) of a probabilistic
     judge; `p_pass` the pass probability. `earlier` holds the undecided
-    attempts of earlier stages, in stage order.
+    attempts of earlier stages, in stage order. `reasoning` is a text judge's
+    stated reason for its answer.
     """
 
     key: int
@@ -161,6 +162,7 @@ class Result:
     p_pass: float | None = None
     p_yes: float | None = None
     raw: Any = None
+    reasoning: str | None = None
     error: str | None = None
     earlier: tuple["Result", ...] = field(default=())
 
@@ -397,18 +399,14 @@ class TextJudge:
         rendered = turns.rendered if "turns" in question.sees else None
         try:
             if isinstance(question, ChoiceJudgeSpec):
-                answer = await self._pick(question, reply, rendered)
+                answer, reasoning = await self._pick(question, reply, rendered)
                 passed = answer in question.pass_on
             else:
-                text, detail = await judges_mod._ask(
+                answer, reasoning = await judges_mod._ask(
                     self.spec,
                     judges_mod._SYSTEM,
                     judges_mod._prompt(_with_criteria(question), reply, rendered),
-                )
-                answer = (
-                    "yes"
-                    if judges_mod._verdict(text, model=self.spec.model, detail=detail)
-                    else "no"
+                    ("yes", "no"),
                 )
                 passed = answer == question.expected
         except judges_mod.JudgeDidNotAnswer as exc:
@@ -427,26 +425,19 @@ class TextJudge:
             decided_by=self.name,
             attempted_by=self.name,
             raw=answer,
+            reasoning=reasoning,
         )
 
     async def _pick(
         self, question: ChoiceJudgeSpec, reply: str, rendered: str | None
-    ) -> str:
+    ) -> tuple[str, str]:
         listing = "\n".join(f"- {k}: {v}" for k, v in question.options.items())
         prompt = judges_mod._prompt(question.question, reply, rendered).replace(
             "Answer (yes or no):", f"Options:\n{listing}\n\nAnswer (one option key):"
         )
-        text, detail = await judges_mod._ask(
-            self.spec, judges_mod._CHOICE_SYSTEM, prompt
+        return await judges_mod._ask(
+            self.spec, judges_mod._CHOICE_SYSTEM, prompt, tuple(question.options)
         )
-        words = text.strip().split()
-        pick = words[0].strip(".,'\"`") if words else ""
-        if pick not in question.options:
-            raise judges_mod.JudgeDidNotAnswer(
-                f"{self.spec.model} answered {text.strip()[:80]!r}, not one of "
-                f"{sorted(question.options)} ({detail})"
-            )
-        return pick
 
 
 def _trace_verdict(question: QuestionSpec | ChoiceJudgeSpec, result: Result) -> None:
@@ -475,6 +466,8 @@ def _trace_verdict(question: QuestionSpec | ChoiceJudgeSpec, result: Result) -> 
             span.set_attribute(meta + "p_pass", p_pass)
         if result.raw is not None:
             span.set_attribute(meta + "raw", json.dumps(result.raw, default=str))
+        if result.reasoning:
+            span.set_attribute(meta + "reasoning", result.reasoning)
         if errors:
             span.set_attribute(meta + "error", "; ".join(errors))
 

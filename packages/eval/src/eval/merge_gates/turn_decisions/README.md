@@ -202,7 +202,8 @@ against the model it grades — `core.judges.resolve_judge` refuses when the two
 are the same model, because a model favours its own output. `EVAL_JUDGE_MODEL`
 overrides the declared (last) judge for ad-hoc runs, and the guard applies to it too.
 Each judge call is traced to Langfuse as a generation under the probe's trace, with
-one `verdict` span per question recording which judge decided it.
+one `verdict` span per question recording which judge decided it and, for a text
+judge, the reasoning it gave before answering.
 
 Probes drive the agent's own LLM object, built from `config/models.yaml`
 by `agent.model_factory` — so the model, API surface (Chat Completions or

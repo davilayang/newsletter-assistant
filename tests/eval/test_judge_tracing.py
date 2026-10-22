@@ -11,6 +11,8 @@ import pytest
 from eval.merge_gates.turn_decisions.loader import Probe
 from eval.merge_gates.turn_decisions.runner import _run_response_assertions
 
+from ._judge_reply import structured
+
 
 @pytest.fixture
 def spans(monkeypatch):
@@ -36,12 +38,12 @@ class _Claude:
         self.messages = self
         self._answer = answer
 
-    async def create(self, *, model, max_tokens, system, messages):
+    async def create(self, *, model, max_tokens, system, messages, **_):
         answer = self._answer
 
         class _Text:
             type = "text"
-            text = answer
+            text = structured(answer)
 
         class _Usage:
             input_tokens = 120
@@ -62,6 +64,9 @@ class _Jev:
         self._status = status
         self._answers = answers or {}
         self._error_text = error_text or "unavailable"
+
+    async def aclose(self):
+        pass
 
     async def post(self, url, *, json, headers, timeout):
         status = self._status
@@ -237,6 +242,9 @@ async def test_no_span_carries_a_key_carried_by_a_transport_error(
     monkeypatch.setenv("JEV_API_KEY", "jev-secret-do-not-trace")
 
     class _Leaky:
+        async def aclose(self):
+            pass
+
         async def post(self, *a, **kw):
             raise httpx.ConnectError(
                 "connect failed for Authorization: Bearer jev-secret-do-not-trace"
@@ -294,7 +302,7 @@ async def test_an_openai_judge_call_is_a_generation_with_model_and_usage(
         finish_reason = "stop"
 
         class message:
-            content = "yes"
+            content = structured("yes")
 
     class _Resp:
         choices = [_Choice()]
@@ -315,3 +323,48 @@ async def test_an_openai_judge_call_is_a_generation_with_model_and_usage(
     assert call.attributes["langfuse.observation.model.name"] == "gpt-judge-test"
     usage = json.loads(call.attributes["langfuse.observation.usage_details"])
     assert usage == {"input": 90, "output": 2}
+
+
+class _StructuredClaude:
+    def __init__(self, payload: str):
+        self.messages = self
+        self._payload = payload
+
+    async def create(self, **kwargs):
+        payload = self._payload
+
+        class _Text:
+            type = "text"
+            text = payload
+
+        class _Usage:
+            input_tokens = 120
+            output_tokens = 30
+
+        class _R:
+            content = [_Text()]
+            stop_reason = "end_turn"
+            usage = _Usage()
+
+        return _R()
+
+
+@pytest.mark.asyncio
+async def test_a_text_judges_reasoning_is_kept_on_its_verdict(spans, judges):
+    """Each answer is recoverable later: the verdict span keeps the judge's
+    reasoning beside its answer."""
+    judges.claude = _StructuredClaude(
+        '{"reasoning": "The reply says the source does not explain BM25.", '
+        '"answer": "yes"}'
+    )
+
+    await _run_response_assertions(
+        _probe({"question": "Does it name the gap?", "expected": "yes"}), "r"
+    )
+
+    (verdict,) = _named(spans, "verdict")
+    meta = "langfuse.observation.metadata."
+    assert verdict.attributes[meta + "raw"] == '"yes"'
+    assert verdict.attributes[meta + "reasoning"] == (
+        "The reply says the source does not explain BM25."
+    )
