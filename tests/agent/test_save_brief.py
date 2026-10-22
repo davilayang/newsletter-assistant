@@ -192,3 +192,27 @@ def test_save_brief_tool_unverified_keeps_save_no_body_mutation(
     assert row.content_ids == ["does-not-exist"]
     assert row.session_id == "s1"
     assert row.body == body
+
+
+def test_save_brief_tool_confirms_with_the_title_not_the_file_path(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The confirmation is what the agent may speak, so it names the brief by
+    title; the file path is internal and is never spoken."""
+    import core.briefs as briefs_module
+
+    monkeypatch.setattr(briefs_module, "BRIEFS_DIR", tmp_path)
+
+    from agent.tools import save_brief
+
+    result = asyncio.run(
+        save_brief(
+            None,
+            title="When to delegate retrieval to the wiki layer",
+            question="Should repeated entity queries go through the wiki?",
+            body="Start with the wiki synthesis design notes.",
+            content_ids=["medium:abc123"],
+        )
+    )
+
+    assert result == 'Saved brief: "When to delegate retrieval to the wiki layer".'

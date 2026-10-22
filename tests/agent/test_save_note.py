@@ -250,3 +250,32 @@ def test_save_note_tool_preserves_entity_order(tmp_path: Path, monkeypatch) -> N
         "context compression",
         "SmartCrusher",
     ]
+
+
+def test_save_note_tool_confirms_with_the_title_not_the_file_path(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The confirmation is what the agent may speak, so it names the note by
+    title; the file path is internal and is never spoken."""
+    import asyncio
+
+    import core.notes as notes_module
+    import knowledge.store as store
+
+    from agent import tracing
+    from agent.tools import save_note
+
+    monkeypatch.setattr(notes_module, "NOTES_DIR", tmp_path)
+    monkeypatch.setattr(tracing, "_session_id", "s1", raising=False)
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "empty.db")
+
+    result = asyncio.run(
+        save_note(
+            None,
+            note_text="A note body.",
+            article_title="Ending AI Slop",
+            content_ids=["does-not-exist"],
+        )
+    )
+
+    assert result == 'Saved note: "Ending AI Slop".'
