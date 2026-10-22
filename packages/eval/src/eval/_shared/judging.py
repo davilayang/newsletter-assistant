@@ -448,9 +448,9 @@ JUDGE_FACTORIES: dict[str, Callable[[judges_mod.JudgeSpec, Any], Any]] = {
 
 
 def build_chain(role: str) -> JudgeChain:
-    """The chain a role declares: its `first` judge ahead of the declared judge
-    in cascade mode, the declared judge alone otherwise. Resolved at call time,
-    so a new first judge is a provider name plus one registered factory."""
+    """The role's judges list: in cascade mode the first judge ahead of the
+    last, otherwise the last alone. Resolved at call time, so a new first judge
+    is a provider name plus one registered factory."""
     spec = judges_mod.resolve_judge(role)
     cascade = judges_mod.resolve_cascade(role)
     batch: list[Any] = []
