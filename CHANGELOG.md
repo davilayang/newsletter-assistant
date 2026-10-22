@@ -7,10 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.64.2] — 2026-10-22
+
 ### Changed
 
-- **`save_note` and `save_brief` confirm with the saved title instead of a file path.** The tool result now reads `Saved note: "<title>".` / `Saved brief: "<title>".`, which the agent may speak; the path was internal and never speakable. No instruction to announce the save is added. (`services/agent/src/agent/tools/knowledge.py`)
-- **The post-save naming probe is removed, and the relisted-queue probe asks to open the item.** `post_save_turn__names_what_was_saved` required the turn after a save to name the note; no prompt rule asks for that, the user can see saves in the UI, and on main_agent v12 the agent answered the user's "done" with "All set." (red 3 of 3). `relisted_after_unresolved_id__fetches_the_listed_id` said "Tell me the first item…", which the agent sometimes answered with the title instead of fetching; its base case and one variation now say "Open the first item…" (tagged L0 synthetic), and it was 9 of 9 green over 3 runs. (#665)
+- **`save_note` and `save_brief` confirm with the saved title, not a file path** (`Saved note: "<title>".`), giving the agent something speakable. (`services/agent/src/agent/tools/knowledge.py`)
+- **Merge gate: the post-save naming probe is removed, and the relisted-queue probe asks to open the item.** No prompt rule asked the agent to name a save; "Tell me the first item…" became "Open the first item…" (9/9 green).
 
 ---
 
