@@ -51,6 +51,7 @@ class _FakeOpenAIClient:
 
     async def create(self, *, model, messages, **kw):
         self.seen_model = model
+        self.kwargs = kw
 
         class _M:
             content = structured(self._answer)
@@ -739,19 +740,80 @@ async def test_the_text_judge_answers_through_a_schema_with_reasoning_first(
     assert got is True
     schema = client.kwargs["output_config"]["format"]["schema"]
     assert list(schema["properties"]) == ["reasoning", "answer"]
-    assert schema["properties"]["answer"]["enum"] == ["yes", "no"]
+    assert schema == {
+        "type": "object",
+        "properties": {
+            "reasoning": {"type": "string"},
+            "answer": {"type": "string", "enum": ["yes", "no"]},
+        },
+        "required": ["reasoning", "answer"],
+        "additionalProperties": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_an_openai_judge_is_asked_for_the_strict_schema(monkeypatch):
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="gpt-test", provider="openai"),
+    )
+    client = _FakeOpenAIClient("yes")
+
+    await judges_mod.judge_yes_no("r", "q?", "reply", client=client)
+
+    fmt = client.kwargs["response_format"]
+    assert fmt["type"] == "json_schema"
+    assert fmt["json_schema"]["strict"] is True
+    assert fmt["json_schema"]["schema"] == judges_mod._answer_schema(("yes", "no"))
+
+
+@pytest.mark.asyncio
+async def test_a_choice_judge_is_offered_exactly_the_option_keys(monkeypatch):
+    from eval._shared import judges as judges_mod
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: JudgeSpec(model="claude-test", provider="anthropic"),
+    )
+    client = _StructuredAnthropic('{"reasoning": "r", "answer": "cites"}')
+
+    got = await judges_mod.judge_choice(
+        "r", "q?", {"cites": "names it", "silent": "does not"}, "reply", client=client
+    )
+
+    assert got == "cites"
+    schema = client.kwargs["output_config"]["format"]["schema"]
+    assert schema["properties"]["answer"]["enum"] == ["cites", "silent"]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "payload",
-    ["yes", '{"reasoning": "unsure", "answer": "maybe"}', '{"reasoning": "x"}'],
-    ids=["plain text", "answer outside the enum", "no answer field"],
+    [
+        "yes",
+        '{"reasoning": "unsure", "answer": "maybe"}',
+        '{"reasoning": "x"}',
+        '{"answer": "yes"}',
+        '{"reasoning": null, "answer": "yes"}',
+        '{"reasoning": "x", "answer": "yes", "extra": 1}',
+    ],
+    ids=[
+        "plain text",
+        "answer outside the enum",
+        "no answer field",
+        "no reasoning field",
+        "reasoning not a string",
+        "a property outside the schema",
+    ],
 )
 async def test_a_reply_that_is_not_a_structured_answer_is_no_answer(
     monkeypatch, payload
 ):
-    """Never a guessed verdict: "I cannot judge" used to read as "no"."""
+    """Only the full schema object is an answer; anything else is no answer, never a guessed verdict."""
     from eval._shared import judges as judges_mod
 
     monkeypatch.setattr(

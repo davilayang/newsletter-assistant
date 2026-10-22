@@ -318,11 +318,17 @@ async def _ask(
         span.set_attribute("langfuse.observation.output", text)
         try:
             data = json.loads(text)
-            answer, reasoning = data["answer"], str(data.get("reasoning", ""))
-        except (ValueError, TypeError, KeyError):
+        except ValueError:
+            data = None
+        if (
+            not isinstance(data, dict)
+            or set(data) != set(schema["required"])
+            or not isinstance(data["reasoning"], str)
+        ):
             raise JudgeDidNotAnswer(
                 f"{spec.model} returned no structured verdict ({detail})"
-            ) from None
+            )
+        answer, reasoning = data["answer"], data["reasoning"]
         if answer not in answers:
             raise JudgeDidNotAnswer(
                 f"{spec.model} answered {answer!r}, not one of {sorted(answers)}"
