@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.64.3] — 2026-10-22
+
+### Changed
+
+- **Two queue probes accept what a correct agent does.** The item-id probe also accepts fetching item 1 by its listed id, and asks to "Open"; the garbled-next-item probe delivers the talk's mission, so every beat is covered. (#664)
+
+---
+
 ## [0.64.2] — 2026-10-22
 
 ### Changed

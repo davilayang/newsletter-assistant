@@ -214,7 +214,8 @@
       narrative: ai-slop-decomposition
     - role: assistant
       content: >-
-        Tais Castello Branco, who founded Taste Labs, says AI slop comes from
+        Tais Castello Branco founded Taste Labs to end AI slop, and this talk is
+        about the model-training side of that. She says AI slop comes from
         subjective domains being hard to measure. Models do well on code and
         math because those can be verified; design and writing depend on
         audience and time, so they resist it.

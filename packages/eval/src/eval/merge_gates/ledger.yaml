@@ -62,7 +62,7 @@ action.lookup_without_asking:
     just check it
   probes:
     queue_listing_returned__fetches_the_item: turn_decisions/queue_chains.yaml
-    item_id_unresolved__relists: turn_decisions/queue_chains.yaml
+    item_id_unresolved__relists_or_fetches_the_listed_id: turn_decisions/queue_chains.yaml
     relisted_after_unresolved_id__fetches_the_listed_id: turn_decisions/queue_chains.yaml
 
 attribution.attribute_every_claim:
