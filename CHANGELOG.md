@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`multi_part_question__answers_the_first_part` opens the queue item with "Open the first item…"**, matching the relisted-queue probe; the line is setup, not under test.
+
 ---
 
 ## [0.64.2] — 2026-10-22
