@@ -153,7 +153,7 @@ async def save_note(
         logger.error("save_note: failed — %s", exc)
         raise ToolError(f"Failed to save note: {exc}") from exc
     logger.info("save_note: saved to %s", path)
-    return f"Note saved to {path}."
+    return f'Saved note: "{article_title}".'
 
 
 @function_tool()
@@ -224,7 +224,7 @@ async def save_brief(
         logger.error("save_brief: failed — %s", exc)
         raise ToolError(f"Failed to save brief: {exc}") from exc
     logger.info("save_brief: saved to %s", row.path)
-    return f"Brief saved to {row.path}."
+    return f'Saved brief: "{title}".'
 
 
 # The wiki block is wrapped in this bracket so the main agent treats every
