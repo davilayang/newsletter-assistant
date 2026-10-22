@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Two queue probes accept what a correct agent does.** `item_id_unresolved__relists_or_fetches_the_listed_id` (renamed) accepts fetching item 1 by its listed id as well as re-listing, since the listing is still in context, and asks to "Open the first item…"; `garbled_next_item_mid_discussion__calls_fetch_subscription_item` delivers the talk's mission in its first turn, so every beat is covered and fetching the next item is the only right move. (#664)
+
 ---
 
 ## [0.64.2] — 2026-10-22
