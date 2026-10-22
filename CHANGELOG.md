@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.64.4] — 2026-10-22
+
 ### Changed
 
-- **The merge-gate text judges (Claude, OpenAI) answer through structured output, with their reasoning.** Each reply is JSON `{reasoning, answer}` with the answer an enum (`yes`/`no`, or a choice's option keys); a reply that is not that JSON is no answer, never a guess (the first-word read used to turn "I cannot judge" into "no"). The reasoning is kept on the `judge` and `verdict` spans in Langfuse. Jev HTTP clients the call opens are now closed. (`packages/eval/src/eval/_shared/judges.py`, `judging.py`)
+- **The merge-gate text judges (Claude, OpenAI) answer through structured output, with their reasoning.** A reply must be exactly `{reasoning, answer}`, the answer an enum (`yes`/`no`, or a choice's option keys); anything else is no answer, never a guess (the first-word read used to turn "I cannot judge" into "no"). Reasoning is kept on the `judge` and `verdict` Langfuse spans, and Jev HTTP clients the call opens are now closed. Re-scored on 81 held-out rows: Claude with criteria 80/81 (unchanged), bare 80/81 (was 79/81), 0 of 162 calls returned no answer. (`packages/eval/src/eval/_shared/judges.py`, `judging.py`)
 
 ---
 
