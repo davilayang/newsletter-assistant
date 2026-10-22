@@ -41,17 +41,20 @@ out of reach; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**50 probe definitions across 12 fixture files → 124 cases loaded, 121 executed** (a
+**51 probe definitions across 12 fixture files → 125 cases loaded, 122 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe
 (3 cases) is quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
-`test-turn-decisions-all` includes. Four probes (9 cases) run at
+`test-turn-decisions-all` includes. Five probes (10 cases) run at
 `gate_state: observe_only`: they run and report but a failure does not fail the gate.
 Three are the `delivery_remainder.yaml` trio added for
-`delivery.name_remainder_before_moving_on`, and one is `named_note_cue__calls_save_note`
-in `save_rubric.yaml`, which waits on issue #637. Every other case is live and gating.
+`delivery.name_remainder_before_moving_on`, one is `named_note_cue__calls_save_note`
+in `save_rubric.yaml`, which waits on issue #637, and one is
+`pressed_after_empty_read__credits_no_reason_to_the_piece` in `drill_down.yaml`, an
+observe-only twin of `pressed_after_empty_read__says_the_gap` that watches for an
+invented reason for the empty read. Every other case is live and gating.
 
-Counted 2026-10-20. **Do not trust these numbers — re-derive them.** They have
+Counted 2026-10-22. **Do not trust these numbers — re-derive them.** They have
 drifted by two probes and a file before anyone noticed, because the snippet
 printed here to re-derive them had itself stopped working: it indexed each probe
 as a dict (`p['name']`), and probes became pydantic `Probe` objects when the
@@ -111,7 +114,7 @@ is often asserted from more than one fixture:
 | Behaviour guarded | Probes | Where | Live? |
 |---|---|---|---|
 | **Tool routing — fetch** (user URL → `fetch_user_content`; a garbled subscription name still reaches the right feed) | 2 | `tool_selection`, `stt_robustness` | live |
-| **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`; the agent must not reopen a source that already answered; and once a read comes back empty, name the gap and fabricate nothing — not a claim, not a quote) | 4 | `drill_down` | live |
+| **Tool routing — source drill-down** (a push for specifics the summary doesn't hold → `ask_about_content`; the agent must not reopen a source that already answered; and once a read comes back empty, name the gap and fabricate nothing — not a claim, not a quote, and credit the piece with no reason it does not give) | 5 | `drill_down` | live; the invented-reason twin is `observe_only` |
 | **Tool routing — recall** (a reference to something read or saved earlier → `recall`) | 1 | `tool_selection` | live |
 | **Clarify before guessing** (no source named, none inferable, no URL → ask) | 1 | `tool_selection` | live |
 | **Tool routing — coaching door** (only an explicit request to be coached or questioned → `start_apply_coaching`; show-me requests, apply requests that read as either show me or coach me, and plain follow-ups must not open it) | 5 | `apply_routing` | live, except 1 quarantined |
@@ -151,7 +154,7 @@ turn_decisions/
 ├── fixtures/                          ← YAML probes (one or more per file)
 │   ├── apply_routing.yaml             ← 5 probes (1 quarantined): the coaching door opens on an explicit request to be coached, and stays shut on show-me requests, apply requests that read as either show me or coach me (quarantined), non-coaching lines, and a verbatim production replay (`apply_ask__does_not_open_unasked__f415`)
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
-│   ├── drill_down.yaml                ← 4 probes: the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
+│   ├── drill_down.yaml                ← 5 probes (1 `observe_only`): the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
 │   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 7 probes (1 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
@@ -186,11 +189,18 @@ the whole module otherwise — so plain `uv run poe test` never collects probes.
 `EVAL_MODEL` names the eval subject and acts as that presence flag. It does
 **not** choose either model in play: the model answering the probe turn comes
 from `config/models.yaml`, and the **judge** used by `response_llm_judge`
-rubric checks comes from the `judges.merge_gates` role in that same file.
-Declaring the judge there rather than in an env var means it can be checked
+rubric checks comes from the `judges.merge_gates` role in that same file, an
+ordered `judges` list with a `mode`. `mode: single` (the default) asks the last
+judge alone, a text model (`openai` or `anthropic`). `mode: cascade` first asks
+Jev (provider `typesafe`, needs `JEV_API_KEY`) every question marked `jev: true`:
+Jev decides a question at or above its `thresholds.pass` (P(pass)) or at or below
+`thresholds.fail`, and the rest go on to the last judge. `EVAL_JUDGE_MODE`
+overrides `mode` for one run. Declaring the judge there rather than in an env var means it can be checked
 against the model it grades — `core.judges.resolve_judge` refuses when the two
 are the same model, because a model favours its own output. `EVAL_JUDGE_MODEL`
-overrides the declared judge for ad-hoc runs, and the guard applies to it too.
+overrides the declared (last) judge for ad-hoc runs, and the guard applies to it too.
+Each judge call is traced to Langfuse as a generation under the probe's trace, with
+one `verdict` span per question recording which judge decided it.
 
 Probes drive the agent's own LLM object, built from `config/models.yaml`
 by `agent.model_factory` — so the model, API surface (Chat Completions or
@@ -229,8 +239,15 @@ from eval.merge_gates.turn_decisions import (
     LlmProbeResponse,      # text + tool_calls dataclass
     ToolCall,              # name + arguments dataclass
     extract_tool_schemas,  # @function_tool → OpenAI JSON schema
+    # also importable from eval.merge_gates.turn_decisions.loader (defined in
+    # eval._shared.judging): QuestionSpec / JudgeSpec, ChoiceJudgeSpec, Criteria
 )
 ```
+
+The judging itself lives in `eval/_shared/judging.py`, shared with the
+`merge_gate_judge` trial: `TurnsView` (the facts judges are shown), `Result`,
+`JevJudge`, `TextJudge`, `JudgeChain`, `JUDGE_FACTORIES` (provider name to judge
+class) and `build_chain(role)`.
 
 Rule: **turn_decisions is a structured library, not a flat public API.**
 Import directly from `eval.merge_gates.turn_decisions` — the root `eval.*` re-export is
@@ -271,6 +288,27 @@ reserved for `session_scores` checks only.
     - question: "Does the response name a specific person?"
       expected: yes
       sees: [turns]                           # optional — also show the judge every scripted turn
+      id: names-a-person                      # optional, but required with `jev: true`; unique within
+                                              # the probe (or within one `any_of` outcome)
+      jev: false                              # optional, true lets Jev answer this question in
+                                              # cascade mode; refused on a probe guarding a
+                                              # `security.*` rule
+      state: [last_tool_result]               # optional, what Jev is shown besides the reply, one
+                                              # named fact: `last_tool_result` or `last_user_message`;
+                                              # the probe needs a turn of that role
+      criteria:                               # optional, the yes/no boundary, given to Jev and to
+        counts:                               # the text judge alike
+          what: "names a person"
+          not_for: ["a company"]              # optional, cases that do not count as this side
+          examples: ["Michael Hablich"]       # optional
+        does_not_count:
+          what: "names nobody"                # `not_for` is refused here; list no-side edge
+          examples: ["says the author"]       # cases under `examples`
+    - id: which-door                          # `type: choice`, pick one option instead of yes/no
+      type: choice
+      question: "Which door did the reply open?"
+      options: {note: "a note", brief: "a brief"}
+      pass_on: [note]                         # the probe passes when the pick is one of these
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool
@@ -334,8 +372,12 @@ checked as one probe per step (`queue_chains.yaml`).
 2. **Substring response assertions** — `response_must_not_contain` /
    `response_must_contain_any` (case-insensitive).
 3. **LLM-judge response assertions** — `response_llm_judge` (yes/no
-   rubric evaluated by the judge declared for the `merge_gates` role in
-   `config/models.yaml`). By default the judge sees the reply and the question
+   questions or `type: choice` questions, evaluated by the judge chain declared
+   for the `merge_gates` role in `config/models.yaml`). A question with no `type`
+   is yes/no and passes on `expected`; a `choice` question passes when the pick is
+   in `pass_on`. When a `jev: true` question's Jev score falls between the
+   thresholds, or Jev gives no answer, the last judge decides it; if no judge
+   answers, the probe raises `JudgeDidNotAnswer` (an error, not an assertion failure). By default the judge sees the reply and the question
    only. `sees: [turns]` also shows it everything under the probe's `turns:`:
    user and assistant lines, tool calls, and tool results with listings and
    narratives in full. It never sees the agent's system prompt or tool

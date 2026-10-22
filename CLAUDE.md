@@ -114,7 +114,7 @@ uv run <command>     # Run a command in the project virtualenv
 |---|---|---|
 | `newsletter-core` | `packages/core` | Shared primitives (config, Gmail client, notes) |
 | `newsletter-knowledge` | `packages/knowledge` | Scraping, parsing, stores (SQLite, ChromaDB) |
-| `newsletter-eval` | `packages/eval` | Eval harness — 4 workflow categories: `session_scores` runtime scorers, `merge_gates` (`turn_decisions`, `answer_faithfulness`) pre-merge regression floors, `grader_validation` (`verifier`, `statement_faithfulness`) grader-vs-human calibration, `session_replays` session forensics |
+| `newsletter-eval` | `packages/eval` | Eval harness — 4 workflow categories: `session_scores` runtime scorers, `merge_gates` (`turn_decisions`, `answer_faithfulness`) pre-merge regression floors, `grader_validation` (`verifier`, `statement_faithfulness`, `merge_gate_judge`) grader-vs-human calibration, `session_replays` session forensics |
 | `newsletter-mcp` | `packages/mcp` | MCP server exposing corpus + voice memory to Claude Code |
 | `newsletter-agent` | `services/agent` | LiveKit voice agent |
 | `newsletter-frontend` | `services/frontend` | NiceGUI web UI |
@@ -138,7 +138,7 @@ uv run pytest tests/path/to/test_foo.py -v
 
 ## Evaluation
 
-See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the four current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `merge_gates` (pre-merge regression floors — `turn_decisions` declarative LLM-direct probes, `answer_faithfulness`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `statement_faithfulness`), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions.
+See [`packages/eval/README.md`](packages/eval/README.md) for the cross-category index — the four current workflow categories: `session_scores` (runtime scorers, posted to Langfuse), `merge_gates` (pre-merge regression floors — `turn_decisions` declarative LLM-direct probes, `answer_faithfulness`), `grader_validation` (grader-vs-human calibration — `verifier` offline baseline harness for the grounding-verifier lexical check (`ask_about_content` is observe-only, so nothing live gates on it), `statement_faithfulness`, `merge_gate_judge` scoring Jev and Claude against human labels on the merge gate's judge questions), `session_replays` (session forensics) — each have their own per-category README. Use [`packages/eval/src/eval/session_replays/README.md`](packages/eval/src/eval/session_replays/README.md) when iterating on prompts / policy / intent against recorded production sessions.
 
 Quick start:
 ```bash
@@ -151,7 +151,7 @@ uv run poe ledger                                 # Regenerate packages/eval/src
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
 
-**Requires:** `.env.eval` with `EVAL_API_KEY` (see `.env.eval.example`) — used by the LLM-judge path. The model, API surface and reasoning effort the probes run against come from `config/models.yaml`, the same file production reads, so a backend change moves the evals with it. `.env.eval` also accepts `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`, and `LANGFUSE_TRACING_ENVIRONMENT` to trace every gate-run task (`test-turn-decisions`, `-all`, `-one`) to Langfuse (one session per run, one trace per probe, a `gate_pass` score on each) — optional, and a missing key just leaves the run untraced rather than failing it.
+**Requires:** `.env.eval` with `EVAL_API_KEY` (see `.env.eval.example`) — used by the LLM-judge path. The model, API surface and reasoning effort the probes run against come from `config/models.yaml`, the same file production reads, so a backend change moves the evals with it. `.env.eval` also accepts `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`, and `LANGFUSE_TRACING_ENVIRONMENT` to trace every gate-run task (`test-turn-decisions`, `-all`, `-one`) to Langfuse (one session per run, one trace per probe, a `gate_pass` score on each) — optional, and a missing key just leaves the run untraced rather than failing it. `JEV_API_KEY` (TypeSafe) is needed only when `judges.merge_gates.mode` (or `EVAL_JUDGE_MODE`) is `cascade`, and for the `merge_gate_judge` calibration.
 
 **Long-term result storage.** Headline eval / benchmark / calibration results (a κ, a recall/precision, a decision number that picked an arm or cleared a gate) are recorded to the Notion **"Knowledge OS — Eval Runs"** database (data-source `38fd130d-6131-8064-bc5a-000b445a05ff`) for cross-session, cross-repo history — one row per `(Benchmark, Metric, Value)` with `N`, `Model`, `Code rev`, `Run date`, and self-contained `Notes` (numbers a fresh reader can interpret without the run). `results/*.json` is gitignored scratch, not the record of record. Surface the candidate rows and confirm before writing — same surface-then-confirm rule as the Decisions DB.
 
@@ -217,7 +217,7 @@ packages/
     prompts/              # Versioned prompt families + shared composer/assembly primitives — main_agent/, session_summary/, articulation/, ask_about_content/ subdirs (each holds <label>.md files; loader: `get_prompt(family, label)` returns the model-facing body, `prompt_path(family, label)` the backing file for readers needing the raw text with its `<!-- policy_id: ... -->` anchors; both resolve `label="current"` to that family's active Settings label); composers.py (Topic Card / Profile Card / Response Policy compose_*_message + select_response_policy); assembly.py (build_session_prefix, compose_per_turn_messages, compose_policy_injection, compose_per_turn_block_canonical, assemble_full_context — the eval-side assembly; its per-turn card arguments are experimental inputs, not production behaviour); see packages/core/src/core/prompts/README.md
     llm/                  # Single-turn LLM calls outside main ChatContext — call() + call_structured(schema=); chain factories + telemetry injection points (langchain-shaped)
     config_loaders.py     # Cached YAML loaders — subscriptions, models, quick_replies, speech_replacements
-    judges.py             # Judge registry — resolve_judge(role) reads the `judges:` block of config/models.yaml (roles: merge_gates, grader_validation, session_scores) and REFUSES when a judge resolves to the same model as `primary` (a model favours its own output). Lives in core, not eval, because core.verification's runtime scorers need it and core must never import eval; EVAL_JUDGE_MODEL overrides for ad-hoc runs and the guard still applies
+    judges.py             # Judge registry — resolve_judge(role) reads the `judges:` block of config/models.yaml (roles: merge_gates, grader_validation, session_scores; providers: openai, anthropic, typesafe). A role may be an ordered `judges` list: it resolves to its last judge, `role.first` to its first, and the last must be a text judge (openai/anthropic) with no `thresholds` while every earlier one needs `thresholds` with 0 <= fail < pass <= 1. It REFUSES when any listed judge resolves to the same model as `primary` or `sub_agent_primary` (a model favours its own output). Lives in core, not eval, because core.verification's runtime scorers need it and core must never import eval; EVAL_JUDGE_MODEL overrides for ad-hoc runs (a list's last judge only) and the guard still applies
     relations.py          # Relation taxonomy loader (reads config/relations.yaml)
 
   knowledge/src/knowledge/  # Scraping, parsing, stores — see packages/knowledge/README.md for the full layout
@@ -238,8 +238,10 @@ packages/
     grader_validation/    # Grader-vs-human calibration before a judge is trusted to score at scale
       verifier/           #   Offline baseline harness for the ask_about_content grounding-verifier lexical check
       statement_faithfulness/ #  Statement-level fabrication/overstatement gold for ask_about_content
+      merge_gate_judge/   #   calibrate.py scores Jev and Claude against human labels on the merge gate's judge questions (needs JEV_API_KEY)
     session_replays/      # Forensic re-run of recorded production sessions through prompt / policy / intent / tool-binding variants
     _shared/              # Cross-category substrate (not an eval surface) — common.py, eval_client.py,
+                          #   judging.py (judge question schema + JudgeChain, JevJudge, TextJudge, JUDGE_FACTORIES, build_chain(role), the judging chain the merge gates and the merge_gate_judge calibration share),
                           #   prod_chat_ctx.py + prod_llm.py (fixture turns → the LiveKit ChatContext
                           #   production sends, streamed through the LLM built from config/models.yaml,
                           #   so evals exercise production's API surface/transport/kwargs rather than a
@@ -290,7 +292,7 @@ mobile/                   # Capacitor Android wrapper (see mobile/README.md)
       AudioForegroundService.java  # Foreground service — notification + wake lock for background audio
 
 config/                   # Runtime config files (not gitignored)
-  models.yaml             # STT backend + LLM primary/fallback chain + TTS voice config + the `judges:` block (which model grades each eval surface — see core/judges.py); a backend declaring
+  models.yaml             # STT backend + LLM primary/fallback chain + TTS voice config + the `judges:` block (which model grades each eval surface; `judges.merge_gates` is an ordered `judges` list with `mode: single | cascade`, where cascade sends `jev: true` questions to TypeSafe's Jev first and decides at or above `thresholds.pass` / at or below `thresholds.fail`, and the last judge, Claude, decides the rest; single (default) uses the last judge only — see core/judges.py); a backend declaring
                           #   `reasoning_effort` (low/medium/high) uses the OpenAI Responses API — the only
                           #   surface where a reasoning model can call tools, and where `temperature` is rejected;
                           #   backends without the key stay on Chat Completions (the Ollama fallback); coach_voice overrides the TTS voice for the apply-coaching AgentTask (audible mode-shift marker), falling back to the main tts/tts_fallback voices when a key is omitted
