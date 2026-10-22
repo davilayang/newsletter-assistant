@@ -7,9 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.64.1] — 2026-10-22
+
 ### Changed
 
-- **The merge gate judges in cascade mode: Jev answers each `jev: true` question first, and Claude decides the rest.** Before turning it on, the full `poe test-turn-decisions-all` ran once in each mode on the same code: no red came from judging in either; in cascade Jev decided 11 questions, all outside the 0.3 / 0.7 thresholds and each matching the single-mode verdict on the same probe. Without `JEV_API_KEY` the gate falls back to Claude alone. (`config/models.yaml` `judges.merge_gates.mode`)
+- **The merge gate judges in cascade mode: Jev answers each `jev: true` question first, and Claude decides the rest.** On the same code, the full `-all` suite in each mode showed no red from judging; in cascade Jev decided 11 questions, all outside 0.3 / 0.7 and matching single mode's verdicts. Set `JEV_API_KEY` in `.env.eval`; without it Claude judges alone. (`config/models.yaml` `judges.merge_gates.mode`)
 
 ---
 
