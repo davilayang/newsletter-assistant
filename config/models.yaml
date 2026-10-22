@@ -105,7 +105,7 @@ judges:
   merge_gates:
     # single: last judge only. cascade: in order; each judge gets what earlier
     # ones left undecided. Overrides: EVAL_JUDGE_MODE, EVAL_JUDGE_MODEL (last only).
-    mode: single
+    mode: cascade
     judges:
       # Decides `jev: true` questions at or above `pass` / at or below `fail`;
       # in between goes to the next judge. Set by the merge_gate_judge trial.
