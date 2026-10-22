@@ -28,9 +28,8 @@ __all__ = [
 
 @dataclass(frozen=True)
 class Cascade:
-    """How a role's questions are judged: by its declared judge alone
-    (`claude`), or by its `first` judge with the band left to the declared one
-    (`cascade`)."""
+    """`single`: the last judge alone. `cascade`: the first judge, with its
+    band (fail, pass) left to the last."""
 
     mode: str
     band: tuple[float, float] | None = None
@@ -39,14 +38,25 @@ class Cascade:
 def resolve_cascade(role: str) -> Cascade:
     """`EVAL_JUDGE_MODE` overrides the role's declared `mode` for one run."""
     node = (load_models().get("judges") or {}).get(role) or {}
-    band = (node.get("first") or {}).get("band")
-    mode = os.getenv("EVAL_JUDGE_MODE") or node.get("mode", "claude")
-    if mode == "cascade" and not band:
+    listed = node.get("judges") or []
+    thresholds = (listed[0] if len(listed) > 1 else {}).get("thresholds")
+    mode = os.getenv("EVAL_JUDGE_MODE") or node.get("mode", "single")
+    if mode not in ("single", "cascade"):
         raise ValueError(
-            f"judge role {role!r} asks for a cascade, but `first.band` is unset; "
-            "the band is set from labelled replies and approved before a cascade runs"
+            f"judge role {role!r} has mode {mode!r}; expected single or cascade"
         )
-    return Cascade(mode=mode, band=(band[0], band[1]) if band else None)
+    if mode == "cascade" and len(listed) > 2:
+        raise ValueError(
+            f"judge role {role!r} lists {len(listed)} judges; a cascade runs at "
+            "most two judges: one that hands questions on, then the last"
+        )
+    if mode == "cascade" and not thresholds:
+        raise ValueError(
+            f"judge role {role!r} asks for a cascade, but its first judge has no "
+            "`thresholds`"
+        )
+    band = (thresholds["fail"], thresholds["pass"]) if thresholds else None
+    return Cascade(mode=mode, band=band)
 
 
 class JudgeDidNotAnswer(RuntimeError):

@@ -179,30 +179,6 @@ def test_unknown_provider_is_rejected_not_assumed(monkeypatch):
         resolve_judge("merge_gates")
 
 
-def test_a_cascade_first_judge_resolves_as_a_typesafe_judge(monkeypatch):
-    """The cascade's first judge is declared under the role and resolved like
-    any judge, so the independence guard covers it by code."""
-    import core.judges as judges
-
-    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
-    monkeypatch.setattr(
-        judges,
-        "load_models",
-        lambda: {
-            "primary": {"model": "x"},
-            "judges": {
-                "merge_gates": {
-                    "model": "claude-sonnet-5",
-                    "provider": "anthropic",
-                    "first": {"model": "jev-1.14.0", "provider": "typesafe"},
-                }
-            },
-        },
-    )
-    spec = resolve_judge("merge_gates.first")
-    assert (spec.model, spec.provider) == ("jev-1.14.0", "typesafe")
-
-
 @pytest.mark.asyncio
 async def test_a_typesafe_judge_cannot_answer_a_yes_no_text_question(monkeypatch):
     """Jev returns probabilities, not text; routed through the yes/no path it
@@ -387,30 +363,15 @@ async def test_a_question_jev_did_not_answer_is_no_answer(monkeypatch):
         )
 
 
-def test_a_cascade_without_an_approved_band_refuses_to_run(monkeypatch):
-    """A band nobody set from labelled replies would let Jev's answers stand
-    unchecked; asking for a cascade then is an error, not Claude-only."""
+def test_a_cascade_whose_first_judge_has_no_thresholds_refuses_to_run(monkeypatch):
+    """Without thresholds nothing says when Jev's answer stands; asking for a
+    cascade then is an error, not a run judged by the last judge alone."""
     from eval._shared import judges as judges_mod
 
-    monkeypatch.setenv("EVAL_JUDGE_MODE", "cascade")
-    monkeypatch.setattr(
-        judges_mod,
-        "load_models",
-        lambda: {
-            "judges": {
-                "merge_gates": {
-                    "model": "claude-sonnet-5",
-                    "provider": "anthropic",
-                    "first": {
-                        "model": "jev-1.14.0",
-                        "provider": "typesafe",
-                        "band": None,
-                    },
-                }
-            }
-        },
-    )
-    with pytest.raises(ValueError, match="band"):
+    jev = {k: v for k, v in _JEV.items() if k != "thresholds"}
+    _listed(monkeypatch, [jev, _CLAUDE], mode="cascade")
+
+    with pytest.raises(ValueError, match="thresholds"):
         judges_mod.resolve_cascade("merge_gates")
 
 
@@ -596,3 +557,128 @@ def test_currently_an_out_of_range_probability_is_used_as_is():
     from eval._shared.judges import pass_probability
 
     assert pass_probability({"type": "noul", "noul": 1.4}, expected="yes") == 1.4
+
+
+def _listed(monkeypatch, judges_list, mode="single"):
+    """models.yaml with `merge_gates` declared as an ordered list of judges."""
+    import core.judges as judges
+
+    from eval._shared import judges as judges_mod
+
+    models = {
+        "primary": {"model": "subject-model"},
+        "judges": {"merge_gates": {"mode": mode, "judges": judges_list}},
+    }
+    monkeypatch.delenv("EVAL_JUDGE_MODEL", raising=False)
+    monkeypatch.delenv("EVAL_JUDGE_MODE", raising=False)
+    monkeypatch.setattr(judges, "load_models", lambda: models)
+    monkeypatch.setattr(judges_mod, "load_models", lambda: models)
+
+
+_JEV = {
+    "model": "jev-1.14.0",
+    "provider": "typesafe",
+    "thresholds": {"pass": 0.7, "fail": 0.3},
+}
+_CLAUDE = {"model": "claude-sonnet-5", "provider": "anthropic"}
+
+
+def test_the_last_judge_in_the_list_is_the_role_judge(monkeypatch):
+    _listed(monkeypatch, [_JEV, _CLAUDE])
+
+    spec = resolve_judge("merge_gates")
+
+    assert (spec.model, spec.provider) == ("claude-sonnet-5", "anthropic")
+
+
+def test_the_first_judge_in_the_list_answers_first(monkeypatch):
+    _listed(monkeypatch, [_JEV, _CLAUDE], mode="cascade")
+
+    spec = resolve_judge("merge_gates.first")
+
+    assert (spec.model, spec.provider) == ("jev-1.14.0", "typesafe")
+
+
+def test_a_cascade_reads_the_first_judges_thresholds_as_fail_and_pass(monkeypatch):
+    from eval._shared import judges as judges_mod
+
+    _listed(monkeypatch, [_JEV, _CLAUDE], mode="cascade")
+
+    cascade = judges_mod.resolve_cascade("merge_gates")
+
+    assert (cascade.mode, cascade.band) == ("cascade", (0.3, 0.7))
+
+
+@pytest.mark.parametrize(
+    "last",
+    [
+        {"model": "jev-1.14.0", "provider": "typesafe"},
+        {**_CLAUDE, "thresholds": {"pass": 0.7, "fail": 0.3}},
+    ],
+    ids=["typesafe", "with thresholds"],
+)
+def test_the_last_judge_must_answer_every_question_itself(monkeypatch, last):
+    """The last judge answers whatever is left, in text; a judge that hands
+    questions on has nothing after it to hand them to."""
+    _listed(monkeypatch, [_JEV, last])
+
+    with pytest.raises(ValueError, match="last judge"):
+        resolve_judge("merge_gates")
+
+
+@pytest.mark.parametrize(
+    "thresholds",
+    [None, {"pass": 0.3, "fail": 0.7}, {"pass": 1.2, "fail": 0.3}, {"pass": 0.7}],
+    ids=["missing", "fail above pass", "out of range", "fail missing"],
+)
+@pytest.mark.parametrize("role", ["merge_gates", "merge_gates.first"])
+def test_a_judge_before_the_last_needs_a_fail_below_its_pass(
+    monkeypatch, thresholds, role
+):
+    """A judge that hands questions on decides only outside its thresholds;
+    without a sound pair it either decides nothing or decides everything."""
+    jev = {k: v for k, v in _JEV.items() if k != "thresholds"}
+    if thresholds is not None:
+        jev["thresholds"] = thresholds
+    _listed(monkeypatch, [jev, _CLAUDE])
+
+    with pytest.raises(ValueError, match="thresholds"):
+        resolve_judge(role)
+
+
+def test_no_judge_in_the_list_may_be_a_subject_model(monkeypatch):
+    """Resolving the last judge still refuses a list whose first judge is the
+    model being graded."""
+    _listed(monkeypatch, [{**_JEV, "model": "subject-model"}, _CLAUDE])
+
+    with pytest.raises(ValueError, match="grade its own"):
+        resolve_judge("merge_gates")
+
+
+def test_the_judge_model_override_replaces_only_the_last_judge(monkeypatch):
+    _listed(monkeypatch, [_JEV, _CLAUDE], mode="cascade")
+    monkeypatch.setenv("EVAL_JUDGE_MODEL", "claude-opus-5-5")
+
+    assert resolve_judge("merge_gates").model == "claude-opus-5-5"
+    assert resolve_judge("merge_gates.first").model == "jev-1.14.0"
+
+
+def test_a_mode_other_than_single_or_cascade_is_refused(monkeypatch):
+    """A misspelled mode would otherwise run as single without saying so."""
+    from eval._shared import judges as judges_mod
+
+    _listed(monkeypatch, [_JEV, _CLAUDE], mode="cascde")
+
+    with pytest.raises(ValueError, match="single.*cascade"):
+        judges_mod.resolve_cascade("merge_gates")
+
+
+def test_a_cascade_of_more_than_two_judges_is_refused(monkeypatch):
+    """The chain builds one judge ahead of the last; a middle judge would be
+    skipped without a word."""
+    from eval._shared import judges as judges_mod
+
+    _listed(monkeypatch, [_JEV, {**_JEV, "model": "jev-2"}, _CLAUDE], mode="cascade")
+
+    with pytest.raises(ValueError, match="two judges"):
+        judges_mod.resolve_cascade("merge_gates")

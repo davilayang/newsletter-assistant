@@ -45,10 +45,11 @@ def subject_models() -> set[str]:
 def resolve_judge(role: str) -> JudgeSpec:
     """Return the judge declared for `role` (e.g. "merge_gates").
 
-    A dotted role walks nested declarations ("family.arm"); every role is flat
-    today.
+    A dotted role walks nested declarations. A `judges` list resolves to its
+    last judge; "role.first" to its first, when there are two or more.
 
-    `EVAL_JUDGE_MODEL` overrides the declared model for ad-hoc local runs, with
+    `EVAL_JUDGE_MODEL` overrides the declared model (a list's last judge only)
+    for ad-hoc local runs, with
     `EVAL_JUDGE_PROVIDER` alongside it when the override crosses providers —
     changing the model without the provider would dispatch an OpenAI model
     through the Anthropic SDK.
@@ -64,10 +65,22 @@ def resolve_judge(role: str) -> JudgeSpec:
     own subject before this existed.
     """
     node: Any = load_models().get("judges", {})
+    hands_on = False
     for part in role.split("."):
-        node = node.get(part) if isinstance(node, dict) else None
+        listed = node.get("judges") if isinstance(node, dict) else None
+        if listed is not None:
+            _check_judge_list(role, listed)
+        if part == "first" and isinstance(listed, list):
+            node = listed[0] if len(listed) > 1 else None
+            hands_on = True
+        else:
+            node = node.get(part) if isinstance(node, dict) else None
         if node is None:
             raise ValueError(f"no judge declared for role {role!r} in models.yaml")
+
+    if isinstance(node, dict) and "judges" in node:
+        _check_judge_list(role, node["judges"])
+        node = node["judges"][-1]
 
     if not isinstance(node, dict) or not node.get("model") or not node.get("provider"):
         raise ValueError(
@@ -76,7 +89,7 @@ def resolve_judge(role: str) -> JudgeSpec:
         )
 
     model, provider = node["model"], node["provider"]
-    override = os.getenv("EVAL_JUDGE_MODEL")
+    override = None if hands_on else os.getenv("EVAL_JUDGE_MODEL")
     if override:
         model = override
         provider = os.getenv("EVAL_JUDGE_PROVIDER") or provider
@@ -89,6 +102,38 @@ def resolve_judge(role: str) -> JudgeSpec:
 
     assert_not_subject(model, role)
     return JudgeSpec(model=model, provider=provider)
+
+
+TEXT_PROVIDERS = frozenset({"openai", "anthropic"})
+
+
+def _check_judge_list(role: str, judges: Any) -> None:
+    """The last judge answers in text with nothing to hand on to; every earlier
+    one needs `thresholds`; none may be a subject model."""
+    if not isinstance(judges, list) or not judges:
+        raise ValueError(f"`judges` for role {role!r} must be a non-empty list")
+    last = judges[-1]
+    if last.get("provider") not in TEXT_PROVIDERS or "thresholds" in last:
+        raise ValueError(
+            f"the last judge for role {role!r} must be a text judge "
+            f"({sorted(TEXT_PROVIDERS)}) with no `thresholds`, got {last!r}"
+        )
+    for judge in judges:
+        if judge.get("model"):
+            assert_not_subject(judge["model"], role)
+    for judge in judges[:-1]:
+        t = judge.get("thresholds")
+        if not (
+            isinstance(t, dict)
+            and isinstance(t.get("fail"), (int, float))
+            and isinstance(t.get("pass"), (int, float))
+            and 0 <= t["fail"] < t["pass"] <= 1
+        ):
+            raise ValueError(
+                f"judge {judge.get('model')!r} for role {role!r} hands questions on, "
+                "so it needs `thresholds` with 0 <= fail < pass <= 1, got "
+                f"{t!r}"
+            )
 
 
 def assert_not_subject(model: str, role: str = "explicit override") -> None:

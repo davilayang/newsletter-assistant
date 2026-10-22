@@ -80,7 +80,7 @@ def judges(monkeypatch):
         ),
     }
     monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
-    state = {"mode": "claude"}
+    state = {"mode": "single"}
     monkeypatch.setattr(
         judges_mod,
         "resolve_cascade",
