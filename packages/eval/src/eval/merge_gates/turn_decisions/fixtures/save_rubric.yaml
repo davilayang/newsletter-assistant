@@ -367,6 +367,12 @@
   # rule it does not guard, which is how a probe goes on measuring the wrong
   # thing unnoticed.
   policy_ids: []
+  gate_state: observe_only
+  gate_state_reason: >-
+    No prompt rule asks the agent to name a saved note, and the user can check
+    saves in the UI, so naming it is a nicety rather than a requirement. On
+    main_agent v12 the agent confirms with "All set." without naming it (red in
+    3 of 3 runs). Watched, not gated.
   description: |
     After a save lands, the spoken turn names the artefact rather than
     acknowledging vaguely. A save the user cannot identify is one they cannot

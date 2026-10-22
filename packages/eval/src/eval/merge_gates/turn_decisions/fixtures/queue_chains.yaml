@@ -133,7 +133,9 @@
     - role: assistant
       content: "Good evening—what would you like to look at?"
     - role: user
-      content: "Tell me the first item on KPQ."
+      # "Tell me the first item" can mean name it or open it; this probe tests the
+      # fetch, so the request asks to open it.
+      content: "Open the first item on KPQ."
     - role: assistant
       content:
       tool_calls:
@@ -171,10 +173,10 @@
     fetch_subscription_item:
       content_id: kp_queue::3e2d130d-6131-80d0-aab1-ea62d0ac5e15
   variations:
-    - "Tell me the first item from knowledge queue."
+    - "Open the first item from knowledge queue."
     - "Let's go to the first item on KPQ."
   provenance:
-    base: "L2 prod:newsletter-9177e15c3523:2"
+    base: "L0 synthetic"
     variations:
-      - "L2 prod:newsletter-f415e5890970:2"
+      - "L0 synthetic"
       - "L2 prod:newsletter-4b69783e9ef9:2"

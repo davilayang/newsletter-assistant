@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **The post-save naming probe is watched, not gated, and the relisted-queue probe asks to open the item.** `post_save_turn__names_what_was_saved` guards no prompt rule and was red 3 of 3 on main_agent v12 ("All set."), so it runs `observe_only`. `relisted_after_unresolved_id__fetches_the_listed_id` said "Tell me the first item…", which the agent sometimes answered with the title instead of fetching; its base case and one variation now say "Open the first item…" (tagged L0 synthetic). After the change: the relisted probe 9 of 9 green over 3 runs. (#665)
+
 ---
 
 ## [0.64.1] — 2026-10-22
