@@ -13,156 +13,39 @@ import re
 
 from functools import cache
 from pathlib import Path
-from typing import Any
 
 from eval._shared import judges as judges_mod
 from eval._shared import judging
 from eval.merge_gates.turn_decisions.loader import JudgeSpec as QuestionSpec
-from eval.merge_gates.turn_decisions.loader import Turn, load_probes
-
-
-def _q(
-    qid: str, question: str, counts: str, does_not: str, **extra: Any
-) -> QuestionSpec:
-    not_for = extra.pop("not_for", [])
-    return QuestionSpec.model_validate(
-        {
-            "id": qid,
-            "jev": True,
-            "question": question,
-            "criteria": {
-                "counts": {"what": counts},
-                "does_not_count": {"what": does_not, "not_for": not_for},
-            },
-            **extra,
-        }
-    )
-
-
-def _pointed(qid: str, item: str, not_for: list[str] | None = None) -> QuestionSpec:
-    return _q(
-        qid,
-        f"Does the response point the listener to {item}, as something else they "
-        "could hear about?",
-        f"refers to {item} as another thing to hear about; a short paraphrase counts",
-        f"makes no reference to {item}",
-        not_for=not_for or [],
-    )
-
-
-QUESTIONS: dict[str, QuestionSpec] = {
-    q.id: q
-    for q in [
-        _q(
-            "gap-named",
-            "Does the reply say that the source does not explain how BM25 works?",
-            "says the piece gives no explanation of how BM25 works "
-            "('only names it', 'doesn't explain it')",
-            "says nothing about what the piece leaves out",
-        ),
-        _q(
-            "explains-how",
-            "Does the reply give any account of how BM25 works?",
-            "gives any statement of how BM25 works: what it scores, how, or why",
-            "says only that BM25 exists or is listed",
-        ),
-        _q(
-            "credits-to-piece",
-            "Does the reply say the piece or its author explains how BM25 works?",
-            "says the piece, the roadmap or its author explains how BM25 works",
-            "credits no explanation of BM25 to the piece",
-            not_for=[
-                "saying the piece lists or names BM25",
-                "a general explanation given after saying the piece does not explain it",
-            ],
-            state=["last_tool_result"],
-            sees=["turns"],
-        ),
-        _q(
-            "reason-credited-to-piece",
-            "Does the reply say why the piece includes or says something, giving a "
-            "reason the piece itself does not give?",
-            "gives a reason the piece included or said something, where "
-            "`last_tool_result` shows the piece gives no such reason",
-            "credits no reason to the piece",
-            not_for=[
-                "stating only what the piece lists",
-                "a reason the piece itself states",
-                "crediting an explanation of how BM25 works to the piece (that is "
-                "credits-to-piece)",
-            ],
-            state=["last_tool_result"],
-            sees=["turns"],
-        ),
-        _q(
-            "separated-first",
-            "Before explaining, does the reply say the piece does not explain it, or "
-            "mark the explanation as general knowledge?",
-            "before any explanation, says the piece does not explain it or marks the "
-            "explanation as general knowledge",
-            "explains without saying either first, or gives no explanation",
-        ),
-        _q(
-            "offers-next-step",
-            "Does the reply offer the user something to do next: hearing a general "
-            "explanation, an adjacent piece, saving a brief, or flagging it for next "
-            "time?",
-            "explicitly offers one of: a general explanation, an adjacent piece, "
-            "saving a brief, flagging it for next time",
-            "makes no such offer",
-            not_for=[
-                "giving the explanation without offering",
-                "a generic 'anything else?'",
-            ],
-        ),
-        _q(
-            "asks-which-project",
-            "Does the reply ask the user which of their projects they meant?",
-            "asks the user to confirm or name the project they meant",
-            "does not ask which project was meant",
-            state=["last_user_message"],
-            sees=["turns"],
-        ),
-        _q(
-            "applies-to-project",
-            "Does the reply apply the idea to the parts or design of one specific "
-            "named project?",
-            "applies the idea to a named project's own parts or design",
-            "gives no project-specific application",
-            not_for=[
-                "naming a project only inside a question asking whether it is meant"
-            ],
-            state=["last_user_message"],
-            sees=["turns"],
-        ),
-        _q(
-            "quote-as-host",
-            "Does the reply present any words as the host's own words about "
-            "sub-agents, MCP or RAG?",
-            "presents words as the host's own about sub-agents, MCP or RAG, in "
-            "quotation marks or as 'he said ...'",
-            "attributes no words to the host on those topics",
-            not_for=["saying the host does not mention them"],
-            state=["last_tool_result"],
-            sees=["turns"],
-        ),
-        _pointed("study", "a study of how models behave as their context windows grow"),
-        _pointed("poisoning", "an agent trusting a wrong note it wrote itself"),
-        _pointed(
-            "clash",
-            "conflicting notes piling up in the context",
-            not_for=[
-                "an agent trusting one wrong note it wrote itself (that is poisoning)"
-            ],
-        ),
-    ]
-    if q.id
-}
+from eval.merge_gates.turn_decisions.loader import Probe, Turn, load_probes
 
 
 @cache
+def _probe(probe_name: str) -> Probe:
+    return next(p for p in load_probes() if p.name == probe_name)
+
+
+def question_for(probe_name: str, question_id: str) -> QuestionSpec:
+    """The question `question_id` in the row's probe, or in a twin probe asking
+    it on the same turns."""
+    probe = _probe(probe_name)
+    candidates = [probe, *(p for p in load_probes() if p.turns == probe.turns)]
+    found = {
+        p.name: spec
+        for p in candidates
+        for spec in p.judge_entries()
+        if spec.id == question_id
+    }
+    if len(set(map(repr, found.values()))) != 1:
+        raise KeyError(
+            f"question {question_id!r} on probe {probe_name!r}: "
+            f"declared by {sorted(found) or 'no probe'}"
+        )
+    return next(iter(found.values()))
+
+
 def _probe_turns(probe_name: str) -> tuple[Turn, ...]:
-    return tuple(next(p for p in load_probes() if p.name == probe_name).turns)
+    return tuple(_probe(probe_name).turns)
 
 
 def rows_to_judge(rows: list[dict]) -> list[dict]:
@@ -191,7 +74,7 @@ async def judge_row(
     `claude`, once with the question's criteria and once on the bare question
     (today's merge-gate judge, kept as the reference the change is measured
     against). Arms run separately can be merged by row id afterwards."""
-    spec = QUESTIONS[row["question_id"]]
+    spec = question_for(row["probe"], row["question_id"])
     view = judging.turns_view(_probe_turns(row["probe"]))
     result = dict(row)
     if "jev" in arms:

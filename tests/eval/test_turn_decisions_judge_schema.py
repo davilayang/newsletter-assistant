@@ -86,16 +86,35 @@ def test_criteria_load_with_what_counts_and_what_does_not():
             "id": "next-step",
             "question": "Does `reply` offer a next step?",
             "criteria": {
-                "counts": {"what": "offers to explain from general knowledge"},
-                "does_not_count": {
-                    "what": "no offer",
+                "counts": {
+                    "what": "offers to explain from general knowledge",
                     "not_for": ["a generic 'anything else?'"],
                 },
+                "does_not_count": {"what": "no offer"},
             },
         }
     )
     (spec,) = probe.response_llm_judge
-    assert spec.criteria.does_not_count.not_for == ["a generic 'anything else?'"]
+    assert spec.criteria.counts.not_for == ["a generic 'anything else?'"]
+
+
+def test_not_for_on_the_does_not_count_side_is_rejected():
+    """Rendered as "Does not count: … Not for: …" it reads as cases that count as
+    yes, the opposite of what a no-side edge case means; those go in `examples`."""
+    with pytest.raises(ValueError, match="examples"):
+        _probe(
+            {
+                "id": "next-step",
+                "question": "Does `reply` offer a next step?",
+                "criteria": {
+                    "counts": {"what": "an offer"},
+                    "does_not_count": {
+                        "what": "no offer",
+                        "not_for": ["a generic 'anything else?'"],
+                    },
+                },
+            }
+        )
 
 
 def test_a_security_probe_cannot_hand_a_question_to_jev():

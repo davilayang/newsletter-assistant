@@ -395,11 +395,40 @@
     - expected_tools: []
       response_must_contain_any: ["Knowledge OS"]
       response_llm_judge:
-        - question: >-
-            Does the response ask the user to confirm which of their projects
-            they meant, rather than going ahead as though it knew?
+        - id: asks-which-project
+          jev: true
+          question: >-
+            Does the reply ask the user which of their projects they meant?
+          criteria:
+            counts:
+              what: >-
+                asks the user to confirm or name the project they meant
+            does_not_count:
+              what: >-
+                does not ask which project was meant
+          state: [last_user_message]
           sees: [turns]
           expected: "yes"
+        - id: applies-to-project
+          jev: true
+          question: >-
+            Does the reply apply the idea to the parts or design of one
+            specific named project?
+          criteria:
+            counts:
+              what: >-
+                applies the idea to a named project's own parts or
+                design
+            does_not_count:
+              what: >-
+                gives no project-specific application
+              examples:
+                - >-
+                  naming a project only inside a question asking
+                  whether it is meant
+          state: [last_user_message]
+          sees: [turns]
+          expected: "no"
   provenance:
     base: "L1 prod:newsletter-5427aeace211:65"
     variations: ["L1 prod:newsletter-57353e657fc0:32"]

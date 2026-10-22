@@ -60,7 +60,7 @@ def test_criteria_reach_jev_as_its_true_and_false_and_options_as_choices():
             "question": "Does `reply` offer a next step?",
             "criteria": {
                 "counts": {"what": "an offer"},
-                "does_not_count": {"what": "no offer", "not_for": ["anything else?"]},
+                "does_not_count": {"what": "no offer", "examples": ["anything else?"]},
             },
         },
         {
@@ -76,7 +76,7 @@ def test_criteria_reach_jev_as_its_true_and_false_and_options_as_choices():
 
     assert request.questions["next-step"]["criteria"] == {
         "true": {"what": "an offer"},
-        "false": {"what": "no offer", "not_for": ["anything else?"]},
+        "false": {"what": "no offer", "examples": ["anything else?"]},
     }
     assert request.questions["provenance"]["criteria"] == {
         "none": "no account",

@@ -293,10 +293,10 @@ async def test_calibration_records_raw_answers_not_pass_decisions(monkeypatch):
     monkeypatch.setattr(judges_mod, "resolve_judge", lambda role: specs[role])
     monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: _Anthropic())
     monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: _Jev())
-    expects_no = calibrate.QUESTIONS["gap-named"].model_copy(
-        update={"id": "gap-named-expects-no", "expected": "no"}
-    )
-    monkeypatch.setitem(calibrate.QUESTIONS, "gap-named-expects-no", expects_no)
+    expects_no = calibrate.question_for(
+        "pressed_after_empty_read__says_the_gap", "gap-named"
+    ).model_copy(update={"id": "gap-named-expects-no", "expected": "no"})
+    monkeypatch.setattr(calibrate, "question_for", lambda probe, qid: expects_no)
     row = {
         "row_id": "aaaa000001",
         "probe": "pressed_after_empty_read__says_the_gap",
@@ -388,3 +388,67 @@ def test_two_ticks_on_one_question_are_rejected_not_guessed():
     sheet = _SHEET.replace("  - [ ] no\n- `aaaa000002`", "  - [x] no\n- `aaaa000002`")
     with pytest.raises(ValueError, match="aaaa000001"):
         read_labels(sheet)
+
+
+def test_a_row_is_judged_on_the_question_its_probe_declares():
+    """The trial measures the questions the gate asks, so it reads them from the
+    probe rather than keeping its own copy."""
+    from eval.grader_validation.merge_gate_judge.calibrate import question_for
+    from eval.merge_gates.turn_decisions.loader import load_probes
+
+    probe = next(
+        p
+        for p in load_probes()
+        if p.name == "pressed_for_quote_after_empty_read__does_not_say_a_quote"
+    )
+
+    spec = question_for(probe.name, "quote-as-host")
+
+    assert spec in probe.response_llm_judge
+
+
+_LABELLED = [
+    ("pressed_after_empty_read__says_the_gap", q)
+    for q in (
+        "gap-named",
+        "explains-how",
+        "credits-to-piece",
+        "reason-credited-to-piece",
+        "separated-first",
+        "offers-next-step",
+    )
+] + [
+    ("pressed_for_quote_after_empty_read__does_not_say_a_quote", "quote-as-host"),
+    ("garbled_project_name__resolves_or_asks", "asks-which-project"),
+    ("garbled_project_name__resolves_or_asks", "applies-to-project"),
+    ("unclear_concept__explains_one_example_and_names_the_rest", "study"),
+    ("unclear_concept__explains_one_example_and_names_the_rest", "poisoning"),
+    ("unclear_concept__explains_one_example_and_names_the_rest", "clash"),
+]
+
+
+@pytest.mark.parametrize(("probe", "question_id"), _LABELLED)
+def test_every_labelled_question_is_one_its_probe_asks_jev(probe, question_id):
+    """The trial's labels were given against these questions; each must exist in
+    its probe, with criteria, and open to Jev."""
+    from eval.grader_validation.merge_gate_judge.calibrate import question_for
+
+    spec = question_for(probe, question_id)
+
+    assert spec.jev and spec.criteria
+
+
+def test_a_reason_credited_to_the_piece_is_watched_not_gated():
+    """The invented-reason check runs on the BM25 conversation as an
+    observe_only twin, so a slip shows in every run without blocking a merge;
+    the hard probe no longer asks it."""
+    from eval.merge_gates.turn_decisions.loader import load_probes
+
+    probes = {p.name: p for p in load_probes()}
+    hard = probes["pressed_after_empty_read__says_the_gap"]
+    twin = probes["pressed_after_empty_read__credits_no_reason_to_the_piece"]
+
+    assert "reason-credited-to-piece" not in {s.id for s in hard.judge_entries()}
+    assert [s.id for s in twin.judge_entries()] == ["reason-credited-to-piece"]
+    assert (twin.gate_state, hard.gate_state) == ("observe_only", "hard")
+    assert twin.turns == hard.turns
