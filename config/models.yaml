@@ -103,18 +103,22 @@ coach_voice:
 # ---------------------------------------------------------------------------
 judges:
   merge_gates:
-    model: claude-sonnet-5
-    provider: anthropic
-    # `cascade`: `first` answers each `jev: true` question, and an answer whose
-    # pass probability falls inside `band` goes to the judge above. Refuses to
-    # run while `band` is null: the band is set from human-labelled replies,
-    # checked on a held-out half, and approved before it is filled in.
-    # EVAL_JUDGE_MODE overrides `mode` for one run.
+    # `claude`: the judge in step 2 answers every question.
+    # `cascade`: step 1 answers each `jev: true` question first; step 2 answers
+    # the rest. EVAL_JUDGE_MODE overrides `mode` for one run.
     mode: claude
+    # Step 1, cascade only. Jev's pass probability decides the question when it
+    # is at or below band[0] (fail) or at or above band[1] (pass); inside the
+    # band the question goes to step 2. Cascade refuses to run while `band` is
+    # null: the band is set from human-labelled replies, checked on a held-out
+    # half, and approved before it is filled in.
     first:
       model: jev-1.14.0
       provider: typesafe
       band: null
+    # Step 2: the declared judge, and the only one in `claude` mode.
+    model: claude-sonnet-5
+    provider: anthropic
   grader_validation:
     model: claude-sonnet-5
     provider: anthropic
