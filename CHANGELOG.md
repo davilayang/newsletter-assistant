@@ -7,6 +7,17 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **A merge-gate judge question can be answered by Jev first, with Claude deciding only the close calls (off by default).** `judges.merge_gates` in `config/models.yaml` is now an ordered `judges` list with `mode: single | cascade`: `single` uses the last judge only; `cascade` (or `EVAL_JUDGE_MODE=cascade`) sends each `jev: true` question to TypeSafe's Jev (`jev-1.14.0`, `POST /v1/systemone`, called with `httpx`; there is no SDK) first, which decides at or above `thresholds.pass` and at or below `thresholds.fail`, and leaves the rest to Claude with the same criteria. The loader refuses a list whose last judge is not a text judge, an earlier judge without `0 <= fail < pass <= 1`, any judge that is a subject model, an unknown mode, and a cascade of more than two judges; `EVAL_JUDGE_MODEL` replaces only the last judge. Thresholds are 0.3 / 0.7, the pair declared before the trial's held-out run: on those 81 replies 5 fell between them, Jev matched the human label on 75 of the other 76, and the cascade on 79 of 81. `mode` stays `single`. Needs `JEV_API_KEY` in `.env.eval` (see `.env.eval.example`).
+- **A judge question can be a choice, carry criteria, and name the state Jev sees.** A `choice` question lists mutually exclusive options and the ones that pass (`pass_on`); `criteria` define what counts as true or false (or as each option) and reach both judges; `state` names the turns Jev is given (`last_tool_result`, `last_user_message`), so each request carries only what its questions need. A probe on security-sensitive content may not mark a question `jev: true`; the loader refuses it.
+- **A judge trial scores Jev and Claude against human labels.** `eval.grader_validation.merge_gate_judge.calibrate` runs each arm (Jev's P(yes), Claude with criteria, Claude bare) over a labelled set, repeating each sample and writing partial runs as it goes, and records each arm's raw answer, never its pass decision. On the held-out 81 rows: Jev 79/81, Claude with criteria 79/81, the cascade 79/81; on the 72 rows whose label was not re-decided during review, 71/72, 72/72 and 72/72.
+- **Merge-gate judge calls and verdicts are traced to Langfuse**, as `jev` and `judge` spans and one `verdict` span per question naming who decided it.
+
+### Changed
+
+- **Tests pin the order in which an outcome's judge questions are decided**: Jev's batch runs up front, the fallback judge is asked one question at a time and stops at the first failure, a non-answer is not a failure in `any_of`, a malformed Jev answer stops the probe rather than falling back, and one failed Jev request falls back only its own questions. Three tests pin today's answer handling where it is wrong, so each fix in issue #642 flips one. (`tests/eval/test_turn_decisions_judge_semantics.py`, `tests/eval/test_judges.py`)
+
 ---
 
 ## [0.63.2] — 2026-10-20

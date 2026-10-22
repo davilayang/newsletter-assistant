@@ -103,8 +103,20 @@ coach_voice:
 # ---------------------------------------------------------------------------
 judges:
   merge_gates:
-    model: claude-sonnet-5
-    provider: anthropic
+    # single: last judge only. cascade: in order; each judge gets what earlier
+    # ones left undecided. Overrides: EVAL_JUDGE_MODE, EVAL_JUDGE_MODEL (last only).
+    mode: single
+    judges:
+      # Decides `jev: true` questions at or above `pass` / at or below `fail`;
+      # in between goes to the next judge. Set by the merge_gate_judge trial.
+      - model: jev-1.14.0
+        provider: typesafe
+        thresholds:
+          pass: 0.7
+          fail: 0.3
+      # Last: answers everything left, in text.
+      - model: claude-sonnet-5
+        provider: anthropic
   grader_validation:
     model: claude-sonnet-5
     provider: anthropic

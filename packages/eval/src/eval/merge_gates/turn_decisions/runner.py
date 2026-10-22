@@ -22,6 +22,7 @@ import json
 import os
 
 from collections import Counter
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -31,7 +32,14 @@ from eval.merge_gates.turn_decisions.helpers import (
     resolve_probe_model_key,
     run_turn_decisions,
 )
-from eval.merge_gates.turn_decisions.loader import _OUTCOME_FIELDS, Probe, Turn
+from eval.merge_gates.turn_decisions.loader import (
+    _OUTCOME_FIELDS,
+    _STATE_SOURCE_ROLE,
+    ChoiceJudgeSpec,
+    JudgeSpec,
+    Probe,
+    Turn,
+)
 
 
 def assert_no_forbidden_tools(tool_calls: list, probe: Probe) -> None:
@@ -274,6 +282,55 @@ async def _judge_yes_no(
     return "yes" if verdict else "no"
 
 
+@dataclass(frozen=True)
+class JevRequest:
+    """One Jev call: questions keyed by id, all judged against one `state`."""
+
+    state: dict[str, str]
+    questions: dict[str, dict]
+
+
+def _last_content(turns: list[Turn], role: str) -> str:
+    return next(t.content or "" for t in reversed(turns) if t.role == role)
+
+
+def _jev_question(spec: JudgeSpec | ChoiceJudgeSpec) -> dict:
+    """A judge question in Jev's request shape. `counts` / `does_not_count`
+    become Jev's `true` / `false`; a choice's options are its criteria."""
+    question: dict[str, Any] = {"type": spec.type, "instructions": spec.question}
+    if isinstance(spec, ChoiceJudgeSpec):
+        question["criteria"] = dict(spec.options)
+    elif spec.criteria:
+        question["criteria"] = {
+            "true": spec.criteria.counts.model_dump(exclude_defaults=True),
+            "false": spec.criteria.does_not_count.model_dump(exclude_defaults=True),
+        }
+    return question
+
+
+def jev_requests(
+    specs: list[JudgeSpec | ChoiceJudgeSpec], turns: list[Turn], reply: str
+) -> list[JevRequest]:
+    """Group the Jev-eligible questions by the state they need, one request per
+    group, so no question is shown a field another question asked for."""
+    groups: dict[tuple[str, ...], dict[str, dict]] = {}
+    for spec in specs:
+        if not spec.jev or spec.id is None:
+            continue
+        key = tuple(sorted(spec.state))
+        groups.setdefault(key, {})[spec.id] = _jev_question(spec)
+    return [
+        JevRequest(
+            state={
+                "reply": reply,
+                **{f: _last_content(turns, _STATE_SOURCE_ROLE[f]) for f in fields},
+            },
+            questions=questions,
+        )
+        for fields, questions in groups.items()
+    ]
+
+
 def _render_turns(turns: list[Turn]) -> str:
     """The scripted turns as plain text for the judge, tool results in full, so
     a question can be answered against what the agent itself was given."""
@@ -287,6 +344,68 @@ def _render_turns(turns: list[Turn]) -> str:
         for tc in getattr(turn, "tool_calls", None) or []:
             lines.append(f"[assistant called {tc.name} with {tc.arguments}]")
     return "\n\n".join(lines)
+
+
+def _with_criteria(spec: JudgeSpec) -> str:
+    """The question as Claude reads it: the same boundary Jev is given, so a
+    disagreement between them is about the judge, not the wording. A question
+    without criteria is unchanged."""
+    if not spec.criteria:
+        return spec.question
+
+    def side(label: str, c: Any) -> str:
+        line = f"{label}: {c.what}"
+        if c.not_for:
+            line += " Not for: " + "; ".join(c.not_for) + "."
+        if c.examples:
+            line += " Examples: " + "; ".join(c.examples) + "."
+        return line
+
+    return "\n".join(
+        [
+            spec.question,
+            side("Counts as yes", spec.criteria.counts),
+            side("Does not count", spec.criteria.does_not_count),
+        ]
+    )
+
+
+async def _jev_settled(
+    specs: list[JudgeSpec | ChoiceJudgeSpec], turns: list[Turn], reply: str
+) -> dict[str, tuple[bool, float]]:
+    """The questions Jev settled outside the band, as `id -> (passed, p_pass)`.
+    Empty unless the merge-gate role runs as a cascade."""
+    from eval._shared import judges as judges_mod
+
+    cascade = judges_mod.resolve_cascade("merge_gates")
+    if cascade.mode != "cascade" or cascade.band is None:
+        return {}
+    first = judges_mod.resolve_judge("merge_gates.first")
+    by_id = {s.id: s for s in specs if s.id}
+    settled: dict[str, tuple[bool, float]] = {}
+    for request in jev_requests(specs, turns, reply):
+        try:
+            answers = await judges_mod.ask_jev(first, request.questions, request.state)
+        except judges_mod.JudgeDidNotAnswer as exc:
+            # Printed so the run's report shows the fallback; the questions
+            # are left to the declared judge, never scored.
+            print(f"Jev gave no answer for {sorted(request.questions)}: {exc}")
+            continue
+        for qid, answer in answers.items():
+            spec = by_id[qid]
+            try:
+                p_pass = (
+                    judges_mod.pass_probability(answer, pass_on=spec.pass_on)
+                    if isinstance(spec, ChoiceJudgeSpec)
+                    else judges_mod.pass_probability(answer, expected=spec.expected)
+                )
+            except judges_mod.JudgeDidNotAnswer as exc:
+                print(f"Jev gave no usable answer for {qid!r}: {exc}")
+                continue
+            verdict = judges_mod.band_verdict(p_pass, band=cascade.band)
+            if verdict is not None:
+                settled[qid] = (verdict, p_pass)
+    return settled
 
 
 async def _run_response_assertions(probe: Probe, response_text: str | None) -> None:
@@ -304,16 +423,72 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
     if required_any:
         _assert_must_contain_any(text, required_any)
 
+    settled = await _jev_settled(judge_specs, probe.turns, text)
+
     for spec in judge_specs:
-        # `expected` arrives already normalised to "yes"/"no" — YAML's bare
-        # `yes` parses as the boolean True, and that is mapped at parse time.
-        turns = _render_turns(probe.turns) if "turns" in spec.sees else None
-        answer = await _judge_yes_no(spec.question, text, turns)
-        assert answer == spec.expected, (
-            f"LLM judge mismatch for question {spec.question!r}: "
-            f"expected {spec.expected!r}, got {answer!r}. "
+        passed, decided_by, p_pass, detail = await _verdict_for(
+            spec, settled, probe.turns, text
+        )
+        _trace_verdict(spec, passed, decided_by, p_pass)
+        assert passed, (
+            f"LLM judge mismatch for question {spec.question!r}: {detail}. "
             f"Response: {text!r}"
         )
+
+
+async def _verdict_for(
+    spec: JudgeSpec | ChoiceJudgeSpec,
+    settled: dict[str, tuple[bool, float]],
+    turns: list[Turn],
+    text: str,
+) -> tuple[bool, str, float | None, str]:
+    """One question's verdict: (passed, who decided, Jev's p_pass, detail)."""
+    if spec.id in settled:
+        passed, p_pass = settled[spec.id]
+        return passed, "jev", p_pass, f"Jev p_pass={p_pass:.2f}"
+    rendered = _render_turns(turns) if "turns" in spec.sees else None
+    if isinstance(spec, ChoiceJudgeSpec):
+        from eval._shared.judges import judge_choice
+
+        pick = await judge_choice(
+            "merge_gates", spec.question, spec.options, text, turns=rendered
+        )
+        return (
+            pick in spec.pass_on,
+            "claude",
+            None,
+            f"picked {pick!r}, passing options {spec.pass_on}",
+        )
+    # `expected` arrives already normalised to "yes"/"no" — YAML's bare
+    # `yes` parses as the boolean True, and that is mapped at parse time.
+    answer = await _judge_yes_no(_with_criteria(spec), text, rendered)
+    return (
+        answer == spec.expected,
+        "claude",
+        None,
+        f"expected {spec.expected!r}, got {answer!r}",
+    )
+
+
+def _trace_verdict(
+    spec: JudgeSpec | ChoiceJudgeSpec,
+    passed: bool,
+    decided_by: str,
+    p_pass: float | None,
+) -> None:
+    """A `verdict` span per question, so a cascade decision reads in one trace:
+    which judge settled it, at what pass probability, and the result."""
+    from opentelemetry import trace as otel_trace
+
+    with otel_trace.get_tracer("newsletter-eval").start_as_current_span(
+        "verdict"
+    ) as span:
+        span.set_attribute("langfuse.observation.input", spec.question)
+        span.set_attribute("langfuse.observation.output", "pass" if passed else "fail")
+        span.set_attribute("langfuse.observation.metadata.question_id", spec.id or "")
+        span.set_attribute("langfuse.observation.metadata.decided_by", decided_by)
+        if p_pass is not None:
+            span.set_attribute("langfuse.observation.metadata.p_pass", p_pass)
 
 
 def _build_openai_turns(yaml_turns: list[Turn]) -> list[dict]:
@@ -401,7 +576,10 @@ async def _run_turn_decisions_single(
     if not probe.any_of:
         await _assert_outcome(probe, response)
         return
+    from eval._shared.judges import JudgeDidNotAnswer
+
     failures = []
+    unanswered: list[str] = []
     for i, outcome in enumerate(probe.any_of, 1):
         as_probe = probe.model_copy(
             update={f: getattr(outcome, f) for f in _OUTCOME_FIELDS}
@@ -413,6 +591,15 @@ async def _run_turn_decisions_single(
             return
         except AssertionError as exc:
             failures.append(f"outcome {i}: {exc}")
+        except JudgeDidNotAnswer as exc:
+            # Unresolved, not failed: a later outcome may still hold. If none
+            # does, the probe ends as no answer rather than as a red.
+            unanswered.append(f"outcome {i}: {exc}")
+    if unanswered:
+        raise JudgeDidNotAnswer(
+            f"probe {probe.name!r} matched no outcome and {len(unanswered)} were "
+            "unanswered:\n" + "\n".join(unanswered + failures)
+        )
     raise AssertionError(
         f"probe {probe.name!r} matched none of its outcomes:\n" + "\n".join(failures)
     )

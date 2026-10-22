@@ -3023,6 +3023,7 @@ version = "0.63.2"
 source = { editable = "packages/eval" }
 dependencies = [
     { name = "anthropic" },
+    { name = "httpx" },
     { name = "livekit-agents" },
     { name = "newsletter-knowledge" },
     { name = "openai" },
@@ -3034,6 +3035,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=0.40" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "livekit-agents", specifier = ">=1.0" },
     { name = "newsletter-knowledge", editable = "packages/knowledge" },
     { name = "openai", specifier = ">=2.0" },
