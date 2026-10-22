@@ -26,13 +26,22 @@ def _probe(probe_name: str) -> Probe:
 
 
 def question_for(probe_name: str, question_id: str) -> QuestionSpec:
-    """The judge question the probe declares under `question_id`, in its own
-    checks or in any of its outcomes."""
+    """The question `question_id` in the row's probe, or in a twin probe asking
+    it on the same turns."""
     probe = _probe(probe_name)
-    for spec in probe.judge_entries():
-        if spec.id == question_id:
-            return spec
-    raise KeyError(f"probe {probe_name!r} declares no question {question_id!r}")
+    candidates = [probe, *(p for p in load_probes() if p.turns == probe.turns)]
+    found = {
+        p.name: spec
+        for p in candidates
+        for spec in p.judge_entries()
+        if spec.id == question_id
+    }
+    if len(set(map(repr, found.values()))) != 1:
+        raise KeyError(
+            f"question {question_id!r} on probe {probe_name!r}: "
+            f"declared by {sorted(found) or 'no probe'}"
+        )
+    return next(iter(found.values()))
 
 
 def _probe_turns(probe_name: str) -> tuple[Turn, ...]:

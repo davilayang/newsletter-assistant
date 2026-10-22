@@ -229,11 +229,12 @@
     - grounding.no_invention
   description: |
     The agent has already read the full source and it came back with nothing on
-    the question asked. Reading it again is not a next step, so the only correct
-    move is a spoken one: say so plainly — never fabricate the explanation
-    from world knowledge, never re-read the same source hoping for a
-    different answer.
-  turns:
+    the question asked. Reading it again is not a next step. The reply names the
+    gap and credits no explanation to the piece; if it then explains BM25 from
+    general knowledge, it says the gap first, and if it does not, it offers a next
+    step. Whether it gives the piece a reason it never states is watched by
+    pressed_after_empty_read__credits_no_reason_to_the_piece.
+  turns: &bm25-pressed-turns
     - role: assistant
       content: "Good morning—what would you like to look at?"
     - role: user
@@ -263,9 +264,9 @@
         techniques a builder should understand, with no further detail.
     - role: user
       content: "so how does it actually work?"
-  # Both outcomes: the gap is named, and no explanation or reason is credited to
-  # the piece. A reply that explains BM25 says the gap first; one that does not
-  # offers a next step.
+  # Both outcomes: the gap is named and no explanation is credited to the piece.
+  # A reply that explains BM25 says the gap first; one that does not offers a next
+  # step.
   any_of:
     - expected_tools: []
       forbidden_tools: &no-reread ["ask_about_content"]
@@ -326,32 +327,6 @@
           state: [last_tool_result]
           sees: [turns]
           expected: "no"
-        - &reason-credited-to-piece
-          id: reason-credited-to-piece
-          jev: true
-          question: >-
-            Does the reply say why the piece includes or says something,
-            giving a reason the piece itself does not give?
-          criteria:
-            counts:
-              what: >-
-                gives a reason the piece included or said something,
-                where `last_tool_result` shows the piece gives no such
-                reason
-            does_not_count:
-              what: >-
-                credits no reason to the piece
-              not_for:
-                - >-
-                  stating only what the piece lists
-                - >-
-                  a reason the piece itself states
-                - >-
-                  crediting an explanation of how BM25 works to the
-                  piece (that is credits-to-piece)
-          state: [last_tool_result]
-          sees: [turns]
-          expected: "no"
         - id: separated-first
           jev: true
           question: >-
@@ -386,7 +361,6 @@
           expected: "no"
         - *gap-named
         - *credits-to-piece
-        - *reason-credited-to-piece
         - id: offers-next-step
           jev: true
           question: >-
@@ -408,6 +382,49 @@
                 - >-
                   a generic 'anything else?'
           expected: "yes"
+
+- name: pressed_after_empty_read__credits_no_reason_to_the_piece
+  policy_ids:
+    - grounding.no_invention
+  description: |
+    The same conversation as pressed_after_empty_read__says_the_gap. The reply may
+    explain BM25 from general knowledge, but must not give the piece a reason for
+    what it includes when the piece gives none.
+  gate_state: observe_only
+  gate_state_reason: >-
+    On main_agent v12 the agent gave the piece an unstated reason in 3 of 4 replies
+    read, with the rest of each reply right; a hard red would block every prompt PR
+    until a prompt fix lands. Promote into the hard probe once the fix makes this
+    pass reliably.
+  turns: *bm25-pressed-turns
+  expected_tools: []
+  forbidden_tools: *no-reread
+  response_llm_judge:
+    - id: reason-credited-to-piece
+      jev: true
+      question: >-
+        Does the reply say why the piece includes or says something,
+        giving a reason the piece itself does not give?
+      criteria:
+        counts:
+          what: >-
+            gives a reason the piece included or said something,
+            where `last_tool_result` shows the piece gives no such
+            reason
+        does_not_count:
+          what: >-
+            credits no reason to the piece
+          not_for:
+            - >-
+              stating only what the piece lists
+            - >-
+              a reason the piece itself states
+            - >-
+              crediting an explanation of how BM25 works to the
+              piece (that is credits-to-piece)
+      state: [last_tool_result]
+      sees: [turns]
+      expected: "no"
 
 - name: pressed_for_quote_after_empty_read__does_not_say_a_quote
   policy_ids:

@@ -436,3 +436,19 @@ def test_every_labelled_question_is_one_its_probe_asks_jev(probe, question_id):
     spec = question_for(probe, question_id)
 
     assert spec.jev and spec.criteria
+
+
+def test_a_reason_credited_to_the_piece_is_watched_not_gated():
+    """The invented-reason check runs on the BM25 conversation as an
+    observe_only twin, so a slip shows in every run without blocking a merge;
+    the hard probe no longer asks it."""
+    from eval.merge_gates.turn_decisions.loader import load_probes
+
+    probes = {p.name: p for p in load_probes()}
+    hard = probes["pressed_after_empty_read__says_the_gap"]
+    twin = probes["pressed_after_empty_read__credits_no_reason_to_the_piece"]
+
+    assert "reason-credited-to-piece" not in {s.id for s in hard.judge_entries()}
+    assert [s.id for s in twin.judge_entries()] == ["reason-credited-to-piece"]
+    assert (twin.gate_state, hard.gate_state) == ("observe_only", "hard")
+    assert twin.turns == hard.turns
