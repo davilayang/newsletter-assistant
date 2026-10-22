@@ -41,16 +41,15 @@ out of reach; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**51 probe definitions across 12 fixture files → 125 cases loaded, 122 executed** (a
+**50 probe definitions across 12 fixture files → 124 cases loaded, 121 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe
 (3 cases) is quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
-`test-turn-decisions-all` includes. Six probes (11 cases) run at
+`test-turn-decisions-all` includes. Five probes (10 cases) run at
 `gate_state: observe_only`: they run and report but a failure does not fail the gate.
 Three are the `delivery_remainder.yaml` trio added for
 `delivery.name_remainder_before_moving_on`, one is `named_note_cue__calls_save_note`
-in `save_rubric.yaml`, which waits on issue #637, `post_save_turn__names_what_was_saved`
-in `save_rubric.yaml`, which no prompt rule backs, and
+in `save_rubric.yaml`, which waits on issue #637, and one is
 `pressed_after_empty_read__credits_no_reason_to_the_piece` in `drill_down.yaml`, an
 observe-only twin of `pressed_after_empty_read__says_the_gap` that watches for an
 invented reason for the empty read. Every other case is live and gating.
@@ -158,7 +157,7 @@ turn_decisions/
 │   ├── drill_down.yaml                ← 5 probes (1 `observe_only`): the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
 │   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
-│   ├── save_rubric.yaml               ← 7 probes (2 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
+│   ├── save_rubric.yaml               ← 6 probes (1 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
 │   ├── stt_robustness.yaml            ← 8 probes: Whisper garbles of subscription names still route to the right tool, the queue's short name "KPQ" from a cold start fetches the listing, and so does its garble "KBQ" in a fragmented production opening, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about
