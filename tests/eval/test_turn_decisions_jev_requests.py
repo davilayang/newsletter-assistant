@@ -82,3 +82,24 @@ def test_criteria_reach_jev_as_its_true_and_false_and_options_as_choices():
         "none": "no account",
         "credited": "credited to source",
     }
+
+
+def test_only_a_question_listing_turns_is_shown_the_whole_conversation():
+    probe = _probe(
+        {"id": "gap-named", "jev": True, "question": "Does `reply` name the gap?"},
+        {
+            "id": "follows-on",
+            "jev": True,
+            "question": "Does `reply` answer the follow-up?",
+            "state": ["turns"],
+        },
+    )
+    view = turns_view(probe.turns)
+
+    requests = jev_requests(probe.response_llm_judge, view, "the reply")
+
+    by_ids = {tuple(sorted(r.questions)): r.state for r in requests}
+    assert by_ids == {
+        ("gap-named",): {"reply": "the reply"},
+        ("follows-on",): {"reply": "the reply", "turns": view.rendered},
+    }

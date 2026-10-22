@@ -331,8 +331,8 @@ class Probe(BaseModel):
         roles = {t.role for t in self.turns}
         for spec in self.judge_entries():
             for field in spec.state:
-                role = _STATE_SOURCE_ROLE[field]
-                if role not in roles:
+                role = _STATE_SOURCE_ROLE.get(field)
+                if role is not None and role not in roles:
                     raise ValueError(
                         f"probe {self.name!r}: question {spec.id!r} asks for "
                         f"{field}, but the probe has no {role} turn"

@@ -18,9 +18,10 @@ wrong type being coerced across the boundary (``"false"`` to ``True``, a bare
 string to a one-element list)."""
 
 
-JevStateField = Literal["last_tool_result", "last_user_message"]
+JevStateField = Literal["last_tool_result", "last_user_message", "turns"]
 """``last_tool_result``: content of the last ``role: tool`` turn.
-``last_user_message``: content of the last ``role: user`` turn."""
+``last_user_message``: content of the last ``role: user`` turn.
+``turns``: the whole conversation, rendered as the text judge sees it."""
 
 _STATE_SOURCE_ROLE = {"last_tool_result": "tool", "last_user_message": "user"}
 
@@ -70,8 +71,9 @@ class _JudgeQuestion(BaseModel):
     # is the safe default: in a prompt-injection probe the turns carry the
     # payload, and showing it would point the injection at the judge.
     sees: list[Literal["turns"]] = Field(default_factory=list)
-    # What Jev is shown besides `reply`: one named fact from the turns, never the
-    # turns themselves, because Jev's accuracy drops as its input grows.
+    # What Jev is shown besides `reply`: named facts from the turns, or `turns`
+    # for the whole conversation. Opt-in per question, never a default, for the
+    # same injection reason as `sees`.
     state: list[JevStateField] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -272,7 +274,7 @@ def jev_requests(
     for fields, questions in groups.items():
         state = {"reply": reply}
         for f in fields:
-            value = getattr(turns, f)
+            value = turns.rendered if f == "turns" else getattr(turns, f)
             if value is None:
                 raise ValueError(
                     f"a question needs state {f!r}, but the conversation has "

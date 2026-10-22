@@ -296,9 +296,10 @@ reserved for `session_scores` checks only.
       jev: false                              # optional, true lets Jev answer this question in
                                               # cascade mode; refused on a probe guarding a
                                               # `security.*` rule
-      state: [last_tool_result]               # optional, what Jev is shown besides the reply, one
-                                              # named fact: `last_tool_result` or `last_user_message`;
-                                              # the probe needs a turn of that role
+      state: [last_tool_result]               # optional, what Jev is shown besides the reply:
+                                              # `last_tool_result` or `last_user_message` (the probe
+                                              # needs a turn of that role), or `turns` for the whole
+                                              # conversation
       criteria:                               # optional, the yes/no boundary, given to Jev and to
         counts:                               # the text judge alike
           what: "names a person"
