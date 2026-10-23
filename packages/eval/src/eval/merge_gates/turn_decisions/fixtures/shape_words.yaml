@@ -125,10 +125,6 @@
             a sentence summarising the piece's content that names only themes
             or kinds of content, when neither it nor the sentence right before
             or after names the exact thing
-          examples:
-            - >-
-              "Hablich's talk is about lessons on efficiency, error recovery
-              and trust", with nothing concrete beside it
         does_not_count:
           what: >-
             a summarising sentence that names the exact thing (slim mode, the

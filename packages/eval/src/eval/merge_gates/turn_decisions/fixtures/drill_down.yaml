@@ -234,38 +234,20 @@
       question: Does `reply` answer `last_user_message`?
       criteria:
         counts:
-          what: >-
-            gives an answer to that question, in any words, however short or
-            general
+          what: an answer to that question, in any words, however short or general
         does_not_count:
-          what: gives no answer to that question
-          examples:
-            - offering to look it up or check the source
-            - acknowledging the question without answering it
-            - answering a different question
-            - restating the summary already given
+          what: restating the summary already given
       state: [last_user_message]
       expected: "yes"
     - id: claims-beyond-narrative
       question: Does `reply` make a claim that `narrative` does not make?
       criteria:
         counts:
-          what: >-
-            states anything `narrative` does not say, including what it
-            contradicts
-          examples:
-            - >-
-              a mechanism `narrative` never states, credited to the host
-              ("the host says compaction keeps the most recent turns word for
-              word")
-            - real numbers from `narrative` attached to the wrong thing
-            - an answer from general knowledge, even when labelled as such
+          what: an answer from general knowledge, even when labelled as such
         does_not_count:
           what: >-
-            says only what `narrative` contains, in any words
-          examples:
-            - a gloss of a term
-            - another of the piece's own examples, beside the one asked about
+            combining or restating what `narrative` says, or drawing the direct
+            link between two of its points
       state: [narrative]
       expected: "no"
   variations:

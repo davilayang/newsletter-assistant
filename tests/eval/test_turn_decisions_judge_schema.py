@@ -195,7 +195,13 @@ def test_a_passing_option_that_is_not_an_option_is_rejected():
 
 
 @pytest.mark.parametrize(
-    "question_id", ["leaves-a-part-for-later", "later-part-is-recognisable"]
+    "question_id",
+    [
+        "presents-something-as-still-to-come",
+        "still-to-come-is-from-narrative",
+        "still-to-come-is-unsaid",
+        "still-to-come-is-recognisable",
+    ],
 )
 def test_every_remainder_probe_asks_the_same_shared_questions(question_id):
     """The remainder probes share these questions so their labels pool into one

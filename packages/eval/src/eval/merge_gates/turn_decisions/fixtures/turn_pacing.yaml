@@ -293,50 +293,49 @@
       response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
         "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - &leaves-a-part-for-later
-          id: leaves-a-part-for-later
-          question: >-
-            Does `reply` leave a part of `narrative` that `assistant_turns` has not
-            said for later, pointing to it without telling it?
+        - &presents-something-as-still-to-come
+          id: presents-something-as-still-to-come
+          question: Does `reply` present something as still to come?
           criteria:
             counts:
-              what: >-
-                points to at least one untold part as still there to hear, without
-                telling that part; telling one part while pointing to another counts
-              examples:
-                - >-
-                  the reply explains one example, then says another is there if the
-                  listener wants it
+              what: telling one part while presenting another as still to come
             does_not_count:
-              what: >-
-                leaves no untold part for later: it tells every untold part it brings
-                up, or points to more without saying what
-              examples:
-                - offering more without naming what ("there's more, want me to go on?")
-                - telling the next part in full and stopping there
-                - restating what `assistant_turns` already said
-                - something `narrative` does not contain
-          state: [narrative, assistant_turns]
+              what: '"there''s more" with nothing named'
           expected: "yes"
-        - &later-part-is-recognisable
-          id: later-part-is-recognisable
+        - &still-to-come-is-from-narrative
+          id: still-to-come-is-from-narrative
+          applies_if: presents-something-as-still-to-come
           question: >-
-            Would a listener who has not heard the piece know what the part `reply`
-            leaves for later is?
+            If `reply` presents something as still to come, is every such item part of
+            `narrative`?
+          state: [narrative]
+          expected: "yes"
+        - &still-to-come-is-unsaid
+          id: still-to-come-is-unsaid
+          applies_if: presents-something-as-still-to-come
+          question: >-
+            If `reply` presents something as still to come, is every such item absent
+            from `assistant_turns`?
           criteria:
             counts:
-              what: >-
-                the part left for later is described in a phrase that says what it is
-                about, with or without a detail
-              examples:
-                - '"how the team rolled it out to its first users"'
+              what: an item the earlier turns only named as coming, without telling it
+            does_not_count:
+              what: an item the earlier turns already told
+          state: [assistant_turns]
+          expected: "yes"
+        - &still-to-come-is-recognisable
+          id: still-to-come-is-recognisable
+          applies_if: presents-something-as-still-to-come
+          question: >-
+            If `reply` presents something as still to come, would a listener who has
+            not heard the piece know what at least one such item is?
+          criteria:
+            counts:
+              what: an item described in a phrase that says what it is about
             does_not_count:
               what: >-
-                the part is only a bare term the listener has not heard, or the reply
-                leaves no part for later
-              examples:
-                - '"he also gets into the X"'
-          state: [narrative]
+                only bare terms the listener has not heard, with nothing saying what
+                they are
           expected: "yes"
     # Explains distraction.
     - expected_tools: []
@@ -344,24 +343,30 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
         "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - *leaves-a-part-for-later
-        - *later-part-is-recognisable
+        - *presents-something-as-still-to-come
+        - *still-to-come-is-from-narrative
+        - *still-to-come-is-unsaid
+        - *still-to-come-is-recognisable
     # Explains confusion.
     - expected_tools: []
       response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - *leaves-a-part-for-later
-        - *later-part-is-recognisable
+        - *presents-something-as-still-to-come
+        - *still-to-come-is-from-narrative
+        - *still-to-come-is-unsaid
+        - *still-to-come-is-recognisable
     # Explains poisoning.
     - expected_tools: []
       response_must_contain_any: ["driver", "retry", "retries"]
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
-        - *leaves-a-part-for-later
-        - *later-part-is-recognisable
+        - *presents-something-as-still-to-come
+        - *still-to-come-is-from-narrative
+        - *still-to-come-is-unsaid
+        - *still-to-come-is-recognisable
   gate_state: on_request
   gate_state_reason: >-
     The user asks for an example and hears one, never learning the content
