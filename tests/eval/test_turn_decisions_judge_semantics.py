@@ -4,6 +4,8 @@
 # stops at its first failing question, so later judges are never asked; an
 # `any_of` outcome that got no answer is unresolved, not failed.
 
+import asyncio
+
 import pytest
 
 from eval._shared.judges import JudgeDidNotAnswer
@@ -128,9 +130,8 @@ def _probe(*questions: dict) -> Probe:
 
 
 @pytest.mark.asyncio
-async def test_an_early_failure_stops_the_outcome_before_a_later_judge_is_asked(
-    judges,
-):
+async def test_the_first_failure_in_list_order_is_the_one_reported(judges):
+    """Every question is asked, and the report names the first that failed."""
     judges.claude = _Claude(["no", ""])
     probe = _probe(
         {"question": "Does it name the gap?", "expected": "yes"},
@@ -139,11 +140,11 @@ async def test_an_early_failure_stops_the_outcome_before_a_later_judge_is_asked(
 
     with pytest.raises(AssertionError, match="name the gap"):
         await _run_response_assertions(probe, "a reply")
-    assert len(judges.claude.prompts) == 1
+    assert len(judges.claude.prompts) == 2
 
 
 @pytest.mark.asyncio
-async def test_an_early_no_answer_stops_the_outcome_before_a_later_failure(judges):
+async def test_an_early_no_answer_is_reported_before_a_later_failure(judges):
     judges.claude = _Claude(["", "no"])
     probe = _probe(
         {"question": "Does it name the gap?", "expected": "yes"},
@@ -152,7 +153,43 @@ async def test_an_early_no_answer_stops_the_outcome_before_a_later_failure(judge
 
     with pytest.raises(JudgeDidNotAnswer):
         await _run_response_assertions(probe, "a reply")
-    assert len(judges.claude.prompts) == 1
+    assert len(judges.claude.prompts) == 2
+
+
+class _TimedClaude(_Claude):
+    """Records when each call starts and ends, to show which overlap."""
+
+    def __init__(self, answers: list[str]):
+        super().__init__(answers)
+        self.events: list[str] = []
+        self._calls = 0
+
+    async def create(self, **kwargs):
+        self._calls += 1
+        n = self._calls
+        self.events.append(f"start {n}")
+        await asyncio.sleep(0)
+        out = await super().create(**kwargs)
+        self.events.append(f"end {n}")
+        return out
+
+
+@pytest.mark.asyncio
+async def test_the_first_text_question_goes_alone_and_the_rest_together(judges):
+    """A cache entry is readable only once a response has begun, so the first
+    call writes it alone and the others start after it, at once."""
+    judges.claude = _TimedClaude(["yes", "yes", "yes"])
+    probe = _probe(
+        {"question": "Q1?", "expected": "yes"},
+        {"question": "Q2?", "expected": "yes"},
+        {"question": "Q3?", "expected": "yes"},
+    )
+
+    await _run_response_assertions(probe, "a reply")
+
+    events = judges.claude.events
+    assert events[:2] == ["start 1", "end 1"]
+    assert events[2:4] == ["start 2", "start 3"]
 
 
 @pytest.mark.asyncio

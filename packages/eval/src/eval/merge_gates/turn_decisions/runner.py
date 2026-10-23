@@ -288,9 +288,9 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
     if not judge_specs:
         return
     chain = judging.build_chain("merge_gates")
-    # Answers are checked as they arrive, so the first failure stops the chain
-    # before later judges are asked. A dependent question waits for its premise:
-    # it has no subject unless the premise passed, and its answer is ignored then.
+    # Answers are checked in question order, and the first failure is the one
+    # reported. A dependent question waits for its premise: it has no subject
+    # unless the premise passed, and its answer is ignored then.
     decided: dict[str, bool | None] = {}
     waiting: list[judging.Result] = []
     async for result in chain.results(

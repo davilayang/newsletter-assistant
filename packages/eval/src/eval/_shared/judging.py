@@ -2,6 +2,7 @@
 judge questions are validated against, the judges that answer them, and the
 chain that runs those judges in order."""
 
+import asyncio
 import json
 
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
@@ -591,13 +592,23 @@ class JudgeChain:
             for f, v in union_state(questions, turns, reply).items()
             if f not in ("reply", "turns")
         }
-        for key, question in enumerate(questions):
-            result = decided.get(key)
-            if result is None:
-                result = await self.fallback.decide(
-                    question, key, turns, reply, shared=shared
+        # The first undecided question goes alone: its response writes the shared
+        # prefix to the cache, which is readable only once a response has begun.
+        # The rest then go at once and read it.
+        undecided = [k for k in range(len(questions)) if k not in decided]
+        if undecided:
+
+            async def ask(k: int) -> Result:
+                return await self.fallback.decide(
+                    questions[k], k, turns, reply, shared=shared
                 )
-            result = replace(result, earlier=tuple(earlier[key]))
+
+            first, *rest = undecided
+            decided[first] = await ask(first)
+            for k, r in zip(rest, await asyncio.gather(*(ask(k) for k in rest))):
+                decided[k] = r
+        for key, question in enumerate(questions):
+            result = replace(decided[key], earlier=tuple(earlier[key]))
             _trace_verdict(question, result)
             yield result
 
