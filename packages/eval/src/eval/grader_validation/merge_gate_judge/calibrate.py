@@ -44,6 +44,20 @@ def question_for(probe_name: str, question_id: str) -> QuestionSpec:
     return next(iter(found.values()))
 
 
+def outcome_of(probe_name: str, question_id: str) -> list[QuestionSpec]:
+    """The questions asked alongside `question_id` on one reply: the probe's own
+    list, or the `any_of` outcome holding it. The gate sends their state together,
+    so calibration does too."""
+    probe = _probe(probe_name)
+    for specs in [
+        probe.response_llm_judge,
+        *(o.response_llm_judge for o in probe.any_of),
+    ]:
+        if any(s.id == question_id for s in specs):
+            return list(specs)
+    return [question_for(probe_name, question_id)]
+
+
 def _probe_turns(probe_name: str) -> tuple[Turn, ...]:
     return tuple(_probe(probe_name).turns)
 
@@ -110,6 +124,13 @@ async def judge_row(
     against). Arms run separately can be merged by row id afterwards."""
     spec = question_for(row["probe"], row["question_id"])
     view = judging.turns_view(_row_turns(row))
+    outcome_specs = outcome_of(row["probe"], row["question_id"])
+    union_fields = [f for s in outcome_specs for f in s.state]
+    shared = {
+        f: v
+        for f, v in judging.union_state(outcome_specs, view, row["reply"]).items()
+        if f not in ("reply", "turns")
+    }
     result = dict(row)
     if "jev" in arms:
         # Calibration decides whether a question earns `jev: true`, so Jev is asked
@@ -119,7 +140,12 @@ async def judge_row(
                 f"{row['probe']!r} guards a security rule; its questions stay with "
                 "Claude and are not calibrated on Jev"
             )
-        jev_spec = spec.model_copy(update={"jev": True})
+        # Only this row's question is asked, over its outcome's union state: Jev's
+        # questions cannot see each other's answers, so the gate's request, which
+        # carries the siblings too, gives this question the same input.
+        jev_spec = spec.model_copy(
+            update={"jev": True, "state": list(dict.fromkeys(union_fields))}
+        )
         first = judges_mod.resolve_judge("merge_gates.first")
         result["jev_model"] = first.model
         judge = judging.JUDGE_FACTORIES[first.provider](first, None)
@@ -149,7 +175,9 @@ async def judge_row(
         ("claude_with_criteria", spec),
         ("claude_bare", spec.model_copy(update={"criteria": None})),
     ):
-        outcome = await text_judge.decide(question, 0, view, row["reply"])
+        outcome = await text_judge.decide(
+            question, 0, view, row["reply"], shared=shared
+        )
         if outcome.error:
             result[arm], result[f"{arm}_error"] = None, outcome.error
         else:

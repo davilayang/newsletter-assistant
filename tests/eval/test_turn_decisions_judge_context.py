@@ -144,6 +144,40 @@ async def test_a_question_that_sees_the_turns_gets_no_turn_fields_again(judge):
     assert "Facts about the conversation" not in prompt
 
 
+@pytest.mark.asyncio
+async def test_each_text_question_reads_the_union_of_its_replys_state(judge):
+    """Both judges of one reply read the same input: a field one question lists
+    is shown with every question of that reply."""
+    base = _probe(None).response_llm_judge[0]
+    probe = _probe(None).model_copy(
+        update={
+            "response_llm_judge": [
+                base.model_copy(
+                    update={
+                        "id": "a",
+                        "question": "Q-A?",
+                        "state": ["last_user_message"],
+                    }
+                ),
+                base.model_copy(
+                    update={
+                        "id": "b",
+                        "question": "Q-B?",
+                        "state": ["last_tool_result"],
+                    }
+                ),
+            ]
+        }
+    )
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    assert len(judge.prompts) == 2
+    for prompt in judge.prompts:
+        assert "last_user_message: go on then, what did he say?" in prompt
+        assert "last_tool_result: The talk does not mention sub-agents." in prompt
+
+
 def _premise_probe() -> Probe:
     """The dependent question comes first, so a runner that asserts answers in
     arrival order would blame it before reaching the premise."""

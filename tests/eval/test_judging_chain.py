@@ -54,7 +54,7 @@ class _Fallback:
         self._answers = answers
         self.asked: list[int] = []
 
-    async def decide(self, question, key, turns, reply):
+    async def decide(self, question, key, turns, reply, shared=None):
         self.asked.append(key)
         d = self._answers[key]
         return Result(

@@ -343,6 +343,36 @@ async def test_a_row_is_judged_against_the_user_line_its_reply_answered(monkeypa
 
 
 @pytest.mark.asyncio
+async def test_a_row_is_judged_on_the_state_of_its_whole_outcome(monkeypatch):
+    """The gate shows each question the union of its reply's state, so a row
+    calibrated on less would measure a judge the gate never runs."""
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+    )
+    claude = _Anthropic()
+    monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: claude)
+    row = {
+        "row_id": "aaaa000005",
+        "probe": "drill_down__answers_from_the_narrative",
+        "question_id": "answers-the-question",
+        "reply": "Compaction summarises the history.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    await judge_row(row, arms={"claude"})
+
+    assert claude.prompts
+    for prompt in claude.prompts:
+        assert "- narrative: " in prompt
+
+
+@pytest.mark.asyncio
 async def test_each_row_is_written_as_it_is_judged_so_a_crash_keeps_them(
     monkeypatch, tmp_path
 ):

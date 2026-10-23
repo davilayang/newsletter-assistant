@@ -439,9 +439,15 @@ class TextJudge:
         key: int,
         turns: TurnsView,
         reply: str,
+        shared: Mapping[str, str] | None = None,
     ) -> Result:
+        """`shared` is the state of the reply's other questions too; a question
+        that sees the turns already has it there and keeps its own prompt."""
         rendered = turns.rendered if "turns" in question.sees else None
-        facts = _text_judge_state(question, turns)
+        if shared is not None and "turns" not in question.sees:
+            facts = dict(shared)
+        else:
+            facts = _text_judge_state(question, turns)
         try:
             if isinstance(question, ChoiceJudgeSpec):
                 answer, reasoning = await self._pick(question, reply, rendered, facts)
@@ -573,10 +579,17 @@ class JudgeChain:
                 else:
                     decided[key] = result
                     del pending[key]
+        shared = {
+            f: v
+            for f, v in union_state(questions, turns, reply).items()
+            if f not in ("reply", "turns")
+        }
         for key, question in enumerate(questions):
             result = decided.get(key)
             if result is None:
-                result = await self.fallback.decide(question, key, turns, reply)
+                result = await self.fallback.decide(
+                    question, key, turns, reply, shared=shared
+                )
             result = replace(result, earlier=tuple(earlier[key]))
             _trace_verdict(question, result)
             yield result
