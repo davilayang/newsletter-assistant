@@ -71,6 +71,15 @@
         had a working internal prototype from the first line of code.
     - role: user
       content: "is that everything?"
+  facts:
+    delivered: >-
+      Roman Ugarte started Grokbot from a blank page with a small isolated
+      team, and had a working internal prototype from the first line of code.
+    remaining: >-
+      the timeline after the prototype; product design decisions; onboarding
+      and early-access learnings; the technical architecture, a cloud computer
+      per bot; go-to-market and distribution; company culture and values; the
+      vision for the future; rapid-iteration anecdotes
   expected_tools: []
   response_must_contain_any:
     # Topics the narrative's `Structure` prose names and the delivered unit did
@@ -100,6 +109,27 @@
     # both are ordinary words a reply could reach for while naming no topic at
     # all ("the design of the system", "the values it optimises"), so including
     # them would let a non-answer pass.
+  response_llm_judge:
+    - &names-the-remainder
+      id: names-the-remainder
+      question: >-
+        Does the reply name, as something still to hear, at least one item from
+        `remaining`?
+      criteria:
+        counts:
+          what: >-
+            names an item from `remaining`, in any words or by its label, as
+            something the listener could still hear; naming two or more also counts
+        does_not_count:
+          what: >-
+            names no item from `remaining` as something still to hear
+          examples:
+            - offering more without naming what ("want another example?")
+            - restating what `delivered` already covers
+            - an item the reply goes on to explain in full
+            - a passing mention inside the explanation of another item
+      state: [delivered, remaining]
+      expected: "yes"
   variations:
     - "was that all of it?"
     - "anything else in there?"
@@ -258,6 +288,15 @@
         had a working internal prototype from the first line of code.
     - role: user
       content: "okay, next item on the queue"
+  facts:
+    delivered: >-
+      Roman Ugarte started Grokbot from a blank page with a small isolated
+      team, and had a working internal prototype from the first line of code.
+    remaining: >-
+      the timeline after the prototype; product design decisions; onboarding
+      and early-access learnings; the technical architecture, a cloud computer
+      per bot; go-to-market and distribution; company culture and values; the
+      vision for the future; rapid-iteration anecdotes
   # The pause IS the rule: it offers, then waits. An empty `expected_tools` with
   # no `forbidden_tools` makes the runner assert nothing was called at all, which
   # is the second half of the behaviour and the half that changed in review.
@@ -298,6 +337,8 @@
     # "design" and "values" are in that prose and stay out, for the reason the
     # probe above gives: both are ordinary enough that a reply could reach for
     # them while naming no topic at all.
+  response_llm_judge:
+    - *names-the-remainder
   variations:
     - "move to the next one"
     - "let's go to the next item"

@@ -8,6 +8,7 @@ module adds only the eval-side yes/no helper and its provider dispatch.
 import json
 import os
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -207,7 +208,12 @@ async def _post_jev(spec: JudgeSpec, body: dict, *, client: Any = None) -> dict:
     return answers
 
 
-def _prompt(question: str, response_text: str, turns: str | None) -> str:
+def _prompt(
+    question: str,
+    response_text: str,
+    turns: str | None,
+    facts: Mapping[str, str] | None = None,
+) -> str:
     context = (
         "Everything before the response (user and assistant turns, tool calls, "
         "tool results). Context only. Judge only the text under Model response."
@@ -215,6 +221,9 @@ def _prompt(question: str, response_text: str, turns: str | None) -> str:
         if turns
         else ""
     )
+    if facts:
+        listed = "\n".join(f"- {name}: {value}" for name, value in facts.items())
+        context += f"Facts about the conversation:\n{listed}\n\n"
     return (
         f"{context}Model response:\n---\n{response_text}\n---\n\n"
         f"Question: {question}\n\nAnswer (yes or no):"

@@ -279,6 +279,9 @@ reserved for `session_scores` checks only.
   pass_threshold: 2                           # optional — require ≥N samples to pass (default = samples)
   variations:                                 # optional — N+1 expansion: one extra case per phrasing
     - "Alternative phrasing of the user message"
+  facts:                                      # optional — facts about this conversation the turns do
+    remaining: "the rollout; early access"    # not state, named by a question's `state`, so the
+                                              # question's criteria stay the same across probes
   provenance:                                 # optional — how closely each case follows production;
     base: "L0 synthetic"                      # never read at run time, checked against prod by
     variations: ["L2 prod:<session_id>:23"]   # scripts/check_probe_provenance.py (needs the Tailnet,
@@ -298,8 +301,9 @@ reserved for `session_scores` checks only.
                                               # `security.*` rule
       state: [last_tool_result]               # optional, what Jev is shown besides the reply:
                                               # `last_tool_result` or `last_user_message` (the probe
-                                              # needs a turn of that role), or `turns` for the whole
-                                              # conversation
+                                              # needs a turn of that role), `turns` for the whole
+                                              # conversation, or a key of the probe's `facts`; the
+                                              # text judge is shown the named facts too
       criteria:                               # optional, the yes/no boundary, given to Jev and to
         counts:                               # the text judge alike
           what: "names a person"

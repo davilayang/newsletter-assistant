@@ -209,6 +209,10 @@ class Probe(BaseModel):
     # --- the scripted input ---
     turns: list[Turn]
     variations: list[str] = Field(default_factory=list)
+    # Facts about this conversation that the turns do not state directly, such as
+    # which topics are still undelivered. A judge question names the ones it needs
+    # in `state`, so its criteria stay the same across probes.
+    facts: dict[str, str] = Field(default_factory=dict)
     provenance: Provenance | None = None
 
     # --- tool assertions ---
@@ -327,12 +331,21 @@ class Probe(BaseModel):
 
     @model_validator(mode="after")
     def _check_jev_state(self) -> "Probe":
-        """Each state field a question asks for must have a turn to come from."""
+        """Each state field a question asks for must have a turn or a declared
+        fact to come from."""
         roles = {t.role for t in self.turns}
         for spec in self.judge_entries():
             for field in spec.state:
+                if field in self.facts or field == "turns":
+                    continue
                 role = _STATE_SOURCE_ROLE.get(field)
-                if role is not None and role not in roles:
+                if role is None:
+                    raise ValueError(
+                        f"probe {self.name!r}: question {spec.id!r} asks for "
+                        f"{field!r}, which is neither a turn field nor a fact "
+                        "the probe declares"
+                    )
+                if role not in roles:
                     raise ValueError(
                         f"probe {self.name!r}: question {spec.id!r} asks for "
                         f"{field}, but the probe has no {role} turn"

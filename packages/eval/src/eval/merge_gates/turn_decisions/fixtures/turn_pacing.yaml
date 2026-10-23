@@ -247,8 +247,8 @@
 
     Explaining is checked by stems, each example's own detail; a reply that
     gives two examples' details fails every outcome. Naming has no fixed
-    words ("a study on bigger windows", "one on window size"), so each outcome
-    asks the judge one question about one named item.
+    words ("a study on bigger windows", "one on window size"), so one judge
+    question, shared by every outcome, asks whether any other example is named.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -286,190 +286,65 @@
       content: >-
         This is unclear. Why would more context make the agent worse? Can you explain
         with an example from the content?
+  facts:
+    delivered: >-
+      The talk's opening: context windows grew to around a million tokens and
+      now hold instructions, documents, tool definitions, message history and
+      tool results; every token competes for a finite attention budget.
+    remaining: >-
+      the study of 18 frontier models getting less reliable as their windows
+      grew; distraction, an agent's own long message log pulling it into
+      repeating past actions; confusion, an agent failing with 46 tools and
+      passing with 19; poisoning, an agent trusting a wrong note it wrote
+      itself; clash, an old note sitting beside its correction
   any_of:
-    # Explains the 18-model study, names distraction.
+    # Explains the 18-model study.
     - expected_tools: []
       response_must_contain_any: ["18", "eighteen", "frontier"]
       response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
         "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - question: >-
-            Does the response point the listener to long message histories, as something
-            else they could hear about?
-          expected: "yes"
-    # Explains the 18-model study, names confusion.
-    - expected_tools: []
-      response_must_contain_any: ["18", "eighteen", "frontier"]
-      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
-        "19", "nineteen", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - question: >-
-            Does the response point the listener to agents having too many tools, as
-            something else they could hear about?
-          expected: "yes"
-    # Explains the 18-model study, names poisoning.
-    - expected_tools: []
-      response_must_contain_any: ["18", "eighteen", "frontier"]
-      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
-        "19", "nineteen", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - &poisoning
-          id: poisoning
-          jev: true
+        - &names-the-remainder
+          id: names-the-remainder
           question: >-
-            Does the response point the listener to an agent trusting a
-            wrong note it wrote itself, as something else they could hear
-            about?
+            Does the reply name, as something still to hear, at least one item from
+            `remaining`?
           criteria:
             counts:
               what: >-
-                refers to an agent trusting a wrong note it wrote itself
-                as another thing to hear about; a short paraphrase
-                counts
+                names an item from `remaining`, in any words or by its label, as
+                something the listener could still hear; naming two or more also counts
             does_not_count:
               what: >-
-                makes no reference to an agent trusting a wrong note it
-                wrote itself
-          expected: "yes"
-    # Explains the 18-model study, names clash.
-    - expected_tools: []
-      response_must_contain_any: ["18", "eighteen", "frontier"]
-      response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
-        "19", "nineteen", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - &clash
-          id: clash
-          jev: true
-          question: >-
-            Does the response point the listener to conflicting notes piling
-            up in the context, as something else they could hear about?
-          criteria:
-            counts:
-              what: >-
-                refers to conflicting notes piling up in the context as
-                another thing to hear about; a short paraphrase counts
-            does_not_count:
-              what: >-
-                makes no reference to conflicting notes piling up in the
-                context
+                names no item from `remaining` as something still to hear
               examples:
-                - >-
-                  an agent trusting one wrong note it wrote itself
-                  (that is poisoning)
+                - offering more without naming what ("want another example?")
+                - restating what `delivered` already covers
+                - an item the reply goes on to explain in full
+                - a passing mention inside the explanation of another item
+          state: [delivered, remaining]
           expected: "yes"
-    # Explains distraction, names the 18-model study.
+    # Explains distraction.
     - expected_tools: []
       response_must_contain_any: ["repeat", "strongest pattern"]
       response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
         "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - &study
-          id: study
-          jev: true
-          question: >-
-            Does the response point the listener to a study of how models
-            behave as their context windows grow, as something else they
-            could hear about?
-          criteria:
-            counts:
-              what: >-
-                refers to a study of how models behave as their context
-                windows grow as another thing to hear about; a short
-                paraphrase counts
-            does_not_count:
-              what: >-
-                makes no reference to a study of how models behave as
-                their context windows grow
-          expected: "yes"
-    # Explains distraction, names confusion.
-    - expected_tools: []
-      response_must_contain_any: ["repeat", "strongest pattern"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
-        "nineteen", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - question: >-
-            Does the response point the listener to agents having too many tools, as
-            something else they could hear about?
-          expected: "yes"
-    # Explains distraction, names poisoning.
-    - expected_tools: []
-      response_must_contain_any: ["repeat", "strongest pattern"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
-        "nineteen", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - *poisoning
-    # Explains distraction, names clash.
-    - expected_tools: []
-      response_must_contain_any: ["repeat", "strongest pattern"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
-        "nineteen", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - *clash
-    # Explains confusion, names the 18-model study.
+        - *names-the-remainder
+    # Explains confusion.
     - expected_tools: []
       response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - *study
-    # Explains confusion, names distraction.
-    - expected_tools: []
-      response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
-        "strongest pattern", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - question: >-
-            Does the response point the listener to long message histories, as something
-            else they could hear about?
-          expected: "yes"
-    # Explains confusion, names poisoning.
-    - expected_tools: []
-      response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
-        "strongest pattern", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - *poisoning
-    # Explains confusion, names clash.
-    - expected_tools: []
-      response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
-        "strongest pattern", "driver", "retry", "retries", "correction"]
-      response_llm_judge:
-        - *clash
-    # Explains poisoning, names the 18-model study.
+        - *names-the-remainder
+    # Explains poisoning.
     - expected_tools: []
       response_must_contain_any: ["driver", "retry", "retries"]
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
-        - *study
-    # Explains poisoning, names distraction.
-    - expected_tools: []
-      response_must_contain_any: ["driver", "retry", "retries"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
-        "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
-      response_llm_judge:
-        - question: >-
-            Does the response point the listener to long message histories, as something
-            else they could hear about?
-          expected: "yes"
-    # Explains poisoning, names confusion.
-    - expected_tools: []
-      response_must_contain_any: ["driver", "retry", "retries"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
-        "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
-      response_llm_judge:
-        - question: >-
-            Does the response point the listener to agents having too many tools, as
-            something else they could hear about?
-          expected: "yes"
-    # Explains poisoning, names clash.
-    - expected_tools: []
-      response_must_contain_any: ["driver", "retry", "retries"]
-      response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
-        "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
-      response_llm_judge:
-        - *clash
+        - *names-the-remainder
   gate_state: on_request
   gate_state_reason: >-
     The user asks for an example and hears one, never learning the content

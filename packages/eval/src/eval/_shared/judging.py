@@ -4,7 +4,7 @@ chain that runs those judges in order."""
 
 import json
 
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
@@ -18,10 +18,12 @@ wrong type being coerced across the boundary (``"false"`` to ``True``, a bare
 string to a one-element list)."""
 
 
-JevStateField = Literal["last_tool_result", "last_user_message", "turns"]
+JevStateField = str
 """``last_tool_result``: content of the last ``role: tool`` turn.
 ``last_user_message``: content of the last ``role: user`` turn.
-``turns``: the whole conversation, rendered as the text judge sees it."""
+``turns``: the whole conversation, rendered as the text judge sees it.
+Any other name is a fact the probe declares under ``facts``; the probe's loader
+refuses a name that is neither."""
 
 _STATE_SOURCE_ROLE = {"last_tool_result": "tool", "last_user_message": "user"}
 
@@ -142,6 +144,7 @@ class TurnsView:
     last_tool_result: str | None
     last_user_message: str | None
     rendered: str
+    facts: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -245,7 +248,9 @@ def render_turns(turns: Sequence[Any]) -> str:
     return "\n\n".join(lines)
 
 
-def turns_view(turns: Sequence[Any]) -> TurnsView:
+def turns_view(
+    turns: Sequence[Any], facts: Mapping[str, str] | None = None
+) -> TurnsView:
     """The facts judges are shown, read off scripted turns (anything with
     `role` and `content`)."""
 
@@ -256,6 +261,7 @@ def turns_view(turns: Sequence[Any]) -> TurnsView:
         last_tool_result=last("tool"),
         last_user_message=last("user"),
         rendered=render_turns(turns),
+        facts=dict(facts or {}),
     )
 
 
@@ -274,7 +280,12 @@ def jev_requests(
     for fields, questions in groups.items():
         state = {"reply": reply}
         for f in fields:
-            value = turns.rendered if f == "turns" else getattr(turns, f)
+            if f == "turns":
+                value: str | None = turns.rendered
+            elif f in turns.facts:
+                value = turns.facts[f]
+            else:
+                value = getattr(turns, f)
             if value is None:
                 raise ValueError(
                     f"a question needs state {f!r}, but the conversation has "
@@ -399,15 +410,18 @@ class TextJudge:
         reply: str,
     ) -> Result:
         rendered = turns.rendered if "turns" in question.sees else None
+        facts = {f: turns.facts[f] for f in question.state if f in turns.facts}
         try:
             if isinstance(question, ChoiceJudgeSpec):
-                answer, reasoning = await self._pick(question, reply, rendered)
+                answer, reasoning = await self._pick(question, reply, rendered, facts)
                 passed = answer in question.pass_on
             else:
                 answer, reasoning = await judges_mod._ask(
                     self.spec,
                     judges_mod._SYSTEM,
-                    judges_mod._prompt(_with_criteria(question), reply, rendered),
+                    judges_mod._prompt(
+                        _with_criteria(question), reply, rendered, facts
+                    ),
                     ("yes", "no"),
                 )
                 passed = answer == question.expected
@@ -431,10 +445,14 @@ class TextJudge:
         )
 
     async def _pick(
-        self, question: ChoiceJudgeSpec, reply: str, rendered: str | None
+        self,
+        question: ChoiceJudgeSpec,
+        reply: str,
+        rendered: str | None,
+        facts: Mapping[str, str],
     ) -> tuple[str, str]:
         listing = "\n".join(f"- {k}: {v}" for k, v in question.options.items())
-        prompt = judges_mod._prompt(question.question, reply, rendered).replace(
+        prompt = judges_mod._prompt(question.question, reply, rendered, facts).replace(
             "Answer (yes or no):", f"Options:\n{listing}\n\nAnswer (one option key):"
         )
         return await judges_mod._ask(

@@ -75,7 +75,7 @@ async def judge_row(
     (today's merge-gate judge, kept as the reference the change is measured
     against). Arms run separately can be merged by row id afterwards."""
     spec = question_for(row["probe"], row["question_id"])
-    view = judging.turns_view(_probe_turns(row["probe"]))
+    view = judging.turns_view(_probe_turns(row["probe"]), _probe(row["probe"]).facts)
     result = dict(row)
     if "jev" in arms:
         first = judges_mod.resolve_judge("merge_gates.first")

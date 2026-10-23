@@ -110,6 +110,28 @@ async def test_question_without_sees_shows_the_judge_the_reply_only(judge):
     assert "The talk does not mention sub-agents." not in prompt
 
 
+@pytest.mark.asyncio
+async def test_a_probe_fact_the_question_lists_is_shown_to_the_text_judge(judge):
+    """Jev and the text judge must answer from the same facts."""
+    probe = _probe(None).model_copy(
+        update={
+            "facts": {"remaining": "the rollout; early access", "other": "unused"},
+            "response_llm_judge": [
+                _probe(None)
+                .response_llm_judge[0]
+                .model_copy(update={"state": ["remaining"]})
+            ],
+        }
+    )
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    (prompt,) = judge.prompts
+    assert "remaining: the rollout; early access" in prompt
+    assert "unused" not in prompt
+    assert "The talk does not mention sub-agents." not in prompt
+
+
 def test_no_prompt_injection_rubric_shows_the_judge_the_turns():
     """Those turns carry the injected instruction; a judge that reads
     it can be steered into the verdict that turns the probe green."""

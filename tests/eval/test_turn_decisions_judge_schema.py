@@ -70,6 +70,28 @@ def test_state_the_turns_cannot_supply_is_rejected():
         )
 
 
+def test_state_naming_a_fact_the_probe_does_not_declare_is_rejected():
+    """A misspelled fact would otherwise reach Jev as a missing field."""
+    with pytest.raises(
+        ValueError, match="'remaining'.*neither a turn field nor a fact"
+    ):
+        Probe.model_validate(
+            {
+                "name": "remainder_probe",
+                "turns": [{"role": "user", "content": "was that everything?"}],
+                "facts": {"remainder": "the rollout"},
+                "response_llm_judge": [
+                    {
+                        "id": "names-the-remainder",
+                        "jev": True,
+                        "question": "Q?",
+                        "state": ["remaining"],
+                    }
+                ],
+            }
+        )
+
+
 def test_two_questions_with_one_id_in_an_outcome_are_rejected():
     """One Jev request keys its answers by id; a shared id would let one
     question's answer stand in for the other's."""
@@ -146,3 +168,24 @@ def test_a_passing_option_that_is_not_an_option_is_rejected():
                 "pass_on": ["none", "labeled-general"],
             }
         )
+
+
+def test_every_remainder_probe_asks_the_one_shared_question():
+    """The remainder probes share one question so their labels pool into one
+    calibration; a copy that drifts in one fixture file would be calibrated on
+    rows it was never asked about."""
+    from eval.merge_gates.turn_decisions.loader import load_probes
+
+    asked = {
+        probe.name.split("::")[0]: spec
+        for probe in load_probes()
+        for spec in probe.judge_entries()
+        if spec.id == "names-the-remainder"
+    }
+
+    assert set(asked) == {
+        "unclear_concept__explains_one_example_and_names_the_rest",
+        "content_delivery__name_the_remainder",
+        "content_delivery__remainder_on_exit",
+    }
+    assert len({repr(spec) for spec in asked.values()}) == 1

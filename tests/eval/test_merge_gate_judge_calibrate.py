@@ -432,9 +432,6 @@ _LABELLED = [
     ("pressed_for_quote_after_empty_read__does_not_say_a_quote", "quote-as-host"),
     ("garbled_project_name__resolves_or_asks", "asks-which-project"),
     ("garbled_project_name__resolves_or_asks", "applies-to-project"),
-    ("unclear_concept__explains_one_example_and_names_the_rest", "study"),
-    ("unclear_concept__explains_one_example_and_names_the_rest", "poisoning"),
-    ("unclear_concept__explains_one_example_and_names_the_rest", "clash"),
 ]
 
 

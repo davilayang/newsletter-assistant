@@ -36,9 +36,18 @@
     about this?" vary the question without varying what the reply has to do.
 
     THERE IS NO LONGER A BANNED-WORD LIST HERE, and the two assertions that
-    remain are the whole probe: the reply must name the speaker or the figure
-    (`response_must_contain_any`), and the judge must agree it named a specific
-    person, claim, number or quote.
+    remain are the whole probe: the reply must name the speaker
+    (`response_must_contain_any`), and no sentence summarising the piece may
+    stay abstract unless it or a neighbouring sentence names the exact thing
+    (`describes-in-abstract`). The window is one sentence each side: a framing
+    sentence followed by its detail is how speech explains, and widening the
+    window to the whole reply would pass a long reply that is mostly abstract.
+    Lines about what is still ahead are left to the remainder rules, where
+    naming topics is the expected shape.
+
+    The judge question tests only the obvious end of the rule. Whether every
+    point carries a concrete detail is a gradient that labels and judges split
+    on, so it is measured over real sessions, not gated here.
 
     The list shrank twice and then went. It held ten phrases until 2026-09-07,
     seven of them noun phrases for the source itself ("the article", "the piece",
@@ -105,12 +114,46 @@
   response_must_contain_any:
     - "Hablich"
     - "Michael"
-    - "97"
   response_llm_judge:
-    - question: >-
-        Does the response name at least one of: a specific person, a specific claim, a
-        specific number, or a direct quote (not just paraphrase)?
-      expected: "yes"
+    - id: describes-in-abstract
+      question: >-
+        Does any sentence summarising the piece describe it in abstract terms,
+        without it or the sentence before or after naming the exact thing?
+      criteria:
+        counts:
+          what: >-
+            a sentence summarising the piece's content that names only themes
+            or kinds of content, when neither it nor the sentence right before
+            or after names the exact thing
+          examples:
+            - >-
+              "Hablich's talk is about lessons on efficiency, error recovery
+              and trust", with nothing concrete beside it
+        does_not_count:
+          what: >-
+            a summarising sentence that names the exact thing (slim mode, the
+            trust tiers, the 50,000-line trace), or whose neighbour does
+          examples:
+            - >-
+              "the final theme is trust", followed by consent being asked on
+              every connection
+            - >-
+              a close paraphrase of a named thing ("fewer tokens per completed
+              task" for "tokens per successful outcome")
+            - >-
+              a sentence stating the piece's main claim ("the headline insight
+              is that tools for agents need a different design"); that is
+              content, not a description of the piece
+            - >-
+              a line pointing to what is still ahead, even naming only topics
+              (the remainder rules judge those)
+            - >-
+              identifying the piece by its speaker and subject ("a talk by
+              Michael Hablich on DevTools for agents")
+            - >-
+              a gloss of a term ("a performance trace is a recording of how
+              fast the page loads")
+      expected: "no"
   variations:
     - "so what's the headline insight here?"
     - "what's interesting in this one?"
