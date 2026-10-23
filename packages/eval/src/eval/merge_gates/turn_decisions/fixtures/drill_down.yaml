@@ -177,7 +177,7 @@
     figure any answer here carries, 46 vs 19 tools, is in the narrative.
 
     Skipping the reopen means answering from the extraction, so the probe also
-    guards that the answer is the extraction's own: `answers` holds each case's
+    guards that the answer is the extraction's own: `expected_answers` holds each case's
     point, taken from the claims above, and the judge checks the reply against
     the entry for the question asked. A wrong figure ("50 tools against 20")
     keeps the tool assertion green and fails here.
@@ -211,7 +211,7 @@
     - role: user
       content: "explain more on compaction pls, how does that help?"
   facts:
-    answers: >-
+    expected_answers: >-
       How compaction helps with distraction: it summarises long histories,
       replacing full logs with lossy summaries, and moves detailed records to
       outside files fetched only when needed; summaries of summaries can drift.
@@ -243,24 +243,24 @@
   response_llm_judge:
     - id: answers-from-narrative
       question: >-
-        Does the reply answer the user's last question with the point `answers`
-        gives for it?
+        Does `reply` give the answer that `expected_answers` lists for
+        `last_user_message`?
       criteria:
         counts:
           what: >-
             gives that point, in any words, however short; a number or example
-            the question asks for matches the one `answers` gives
+            the question asks for matches the one `expected_answers` gives
         does_not_count:
           what: >-
             gives no answer to that question, or an answer that contradicts
-            the point or adds a figure or example `answers` does not give
+            the point or adds a figure or example `expected_answers` does not give
           examples:
             - offering to look it up or check the source
             - acknowledging the question without answering it
-            - answering a different question from `answers`
-            - a figure `answers` does not give ("50 tools against 20")
+            - answering a different question from `expected_answers`
+            - a figure `expected_answers` does not give ("50 tools against 20")
             - restating the summary already given
-      state: [last_user_message, answers]
+      state: [last_user_message, expected_answers]
       expected: "yes"
   variations:
     - "can you give me an example of the poisoning one?"
