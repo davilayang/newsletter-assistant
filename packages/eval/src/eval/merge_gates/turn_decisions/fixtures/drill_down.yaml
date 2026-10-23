@@ -244,6 +244,11 @@
       criteria:
         counts:
           what: an answer from general knowledge, even when labelled as such
+          examples:
+            - >-
+              an event the narrative never describes, assembled from its parts,
+              such as a test that only appears as a hypothetical fix told as
+              having happened
         does_not_count:
           what: >-
             combining or restating what `narrative` says, or drawing the direct
