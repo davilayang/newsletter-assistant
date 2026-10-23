@@ -90,15 +90,23 @@ async def judge_row(
     view = judging.turns_view(_row_turns(row))
     result = dict(row)
     if "jev" in arms:
+        # Calibration decides whether a question earns `jev: true`, so Jev is asked
+        # before the flag is set; a security probe's questions never go to Jev.
+        if any(p.startswith("security.") for p in _probe(row["probe"]).policy_ids):
+            raise ValueError(
+                f"{row['probe']!r} guards a security rule; its questions stay with "
+                "Claude and are not calibrated on Jev"
+            )
+        jev_spec = spec.model_copy(update={"jev": True})
         first = judges_mod.resolve_judge("merge_gates.first")
         result["jev_model"] = first.model
         judge = judging.JUDGE_FACTORIES[first.provider](first, None)
         p_yes: list[float] = []
         for _ in range(repeats):
             try:
-                outcome = (await judge.decide_batch({0: spec}, view, row["reply"])).get(
-                    0
-                )
+                outcome = (
+                    await judge.decide_batch({0: jev_spec}, view, row["reply"])
+                ).get(0)
             except judges_mod.JudgeDidNotAnswer as exc:
                 p_yes, result["jev_error"] = [], str(exc)
                 break
