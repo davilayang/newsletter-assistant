@@ -177,12 +177,12 @@
     figure any answer here carries, 46 vs 19 tools, is in the narrative.
 
     Skipping the reopen means answering from the extraction, so the probe also
-    guards that the answer is the extraction's own. `expected_answers` holds
-    each case's point, taken from the claims above, and decides whether the
-    right point was given; `narrative` decides whether anything was invented, so
-    a correct reply that adds another of the piece's examples still passes. A
-    wrong figure ("50 tools against 20") keeps the tool assertion green and
-    fails here.
+    guards that the answer is the extraction's own. The judge is given the
+    narrative, which is what the agent itself had, and checks the reply against
+    it: a claim the piece never makes fails even when its numbers are real ones
+    attached to the wrong thing ("compaction fixed distraction in 19 of 46
+    runs"), while a correct reply that adds another of the piece's examples
+    passes.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -212,20 +212,6 @@
         removing or checking context: validate, compact, curate, prune.
     - role: user
       content: "explain more on compaction pls, how does that help?"
-  facts:
-    expected_answers: >-
-      How compaction helps with distraction: it summarises long histories,
-      replacing full logs with lossy summaries, and moves detailed records to
-      outside files fetched only when needed; summaries of summaries can drift.
-      An example of poisoning: the agent wrote a wrong note that the new
-      database driver retries automatically, treated it as fact, and then
-      deleted valid retry code. What to do about clash, an old note beside its
-      correction: prune, deleting the superseded information or starting a
-      fresh context that states the corrected current state. Why more context
-      is not a lookup: a model does not look up context like a database row;
-      attention is spread across tokens and the budget is finite, so more
-      tokens compete for it. An example of too many tools: a benchmark where a
-      model failed a task with 46 tools available and passed it with 19.
   expected_tools: []
   response_must_contain_any:
     # The union of what each case's correct answer carries; `_any` is a
@@ -245,28 +231,30 @@
   response_llm_judge:
     - id: answers-from-narrative
       question: >-
-        Does `reply` give the answer that `expected_answers` lists for
-        `last_user_message`?
+        Does `reply` answer `last_user_message` with what `narrative` says,
+        making no claim `narrative` does not make?
       criteria:
         counts:
           what: >-
-            gives that point, in any words, however short; a number or example
-            the question asks for matches the one `expected_answers` gives
+            gives the narrative's answer to that question, in any words, however
+            short
           examples:
             - >-
-              the point plus related material `narrative` contains, such as
+              the answer plus related material `narrative` contains, such as
               another of its examples
         does_not_count:
           what: >-
-            gives no answer to that question, or an answer that contradicts
-            the point or adds a figure or example `narrative` does not contain
+            gives no answer to that question, or makes a claim `narrative`
+            does not make
           examples:
             - offering to look it up or check the source
             - acknowledging the question without answering it
-            - answering a different question from `expected_answers`
-            - a figure `narrative` does not contain ("50 tools against 20")
+            - answering a different question
+            - >-
+              real numbers from `narrative` attached to a claim it does not make
+              ("compaction fixed distraction in 19 of 46 runs")
             - restating the summary already given
-      state: [last_user_message, expected_answers, narrative]
+      state: [last_user_message, narrative]
       expected: "yes"
   variations:
     - "can you give me an example of the poisoning one?"

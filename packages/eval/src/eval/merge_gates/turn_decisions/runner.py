@@ -289,7 +289,7 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
         return
     chain = judging.build_chain("merge_gates")
     async for result in chain.results(
-        judge_specs, judging.turns_view(probe.turns, probe.facts), text
+        judge_specs, judging.turns_view(probe.turns), text
     ):
         spec = judge_specs[result.key]
         for attempt in result.earlier:

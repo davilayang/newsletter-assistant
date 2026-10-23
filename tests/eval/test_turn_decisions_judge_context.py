@@ -111,25 +111,20 @@ async def test_question_without_sees_shows_the_judge_the_reply_only(judge):
 
 
 @pytest.mark.asyncio
-async def test_a_probe_fact_the_question_lists_is_shown_to_the_text_judge(judge):
-    """Jev and the text judge must answer from the same facts."""
-    probe = _probe(None).model_copy(
-        update={
-            "facts": {"remaining": "the rollout; early access", "other": "unused"},
-            "response_llm_judge": [
-                _probe(None)
-                .response_llm_judge[0]
-                .model_copy(update={"state": ["remaining"]})
-            ],
-        }
+async def test_a_state_field_the_question_lists_is_shown_to_the_text_judge(judge):
+    """Jev and the text judge must answer from the same input."""
+    spec = (
+        _probe(None)
+        .response_llm_judge[0]
+        .model_copy(update={"state": ["last_tool_result"]})
     )
+    probe = _probe(None).model_copy(update={"response_llm_judge": [spec]})
 
     await _run_response_assertions(probe, "He said nothing.")
 
     (prompt,) = judge.prompts
-    assert "remaining: the rollout; early access" in prompt
-    assert "unused" not in prompt
-    assert "The talk does not mention sub-agents." not in prompt
+    assert "last_tool_result: The talk does not mention sub-agents." in prompt
+    assert "what did the host say about sub-agents?" not in prompt
 
 
 @pytest.mark.asyncio
