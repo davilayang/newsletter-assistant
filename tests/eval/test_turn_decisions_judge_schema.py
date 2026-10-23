@@ -168,8 +168,11 @@ def test_a_passing_option_that_is_not_an_option_is_rejected():
         )
 
 
-def test_every_remainder_probe_asks_the_one_shared_question():
-    """The remainder probes share one question so their labels pool into one
+@pytest.mark.parametrize(
+    "question_id", ["leaves-a-part-for-later", "later-part-is-recognisable"]
+)
+def test_every_remainder_probe_asks_the_same_shared_questions(question_id):
+    """The remainder probes share these questions so their labels pool into one
     calibration; a copy that drifts in one fixture file would be calibrated on
     rows it was never asked about."""
     from eval.merge_gates.turn_decisions.loader import load_probes
@@ -178,7 +181,7 @@ def test_every_remainder_probe_asks_the_one_shared_question():
         probe.name.split("::")[0]: spec
         for probe in load_probes()
         for spec in probe.judge_entries()
-        if spec.id == "names-the-remainder"
+        if spec.id == question_id
     }
 
     assert set(asked) == {

@@ -177,11 +177,13 @@
     figure any answer here carries, 46 vs 19 tools, is in the narrative.
 
     Skipping the reopen means answering from the extraction, so the probe also
-    guards that the answer is the extraction's own. The judge is given the
-    narrative, which is what the agent itself had, and checks the reply against
-    it: a mechanism the piece never states, credited to the host, fails even
-    when it is common practice, while a correct reply that adds another of the
-    piece's examples passes.
+    guards that the answer is the extraction's own. Two questions, one rule
+    each: `answers-the-question` (deferring or dodging fails, which is the
+    no-reopen rule) and `claims-beyond-narrative` (inventing fails, which is
+    the no-invention rule). The second is given the narrative, which is what the
+    agent itself had. Labelled general knowledge counts as a claim beyond it,
+    because every case here is one the narrative answers. A true but generic
+    answer passes both: depth is not a rule this probe guards.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -228,37 +230,44 @@
     - "46"
     - "19"
   response_llm_judge:
-    - id: answers-from-narrative
-      question: >-
-        Does `reply` answer `last_user_message` with what `narrative` says,
-        making no claim `narrative` does not make?
+    - id: answers-the-question
+      question: Does `reply` answer `last_user_message`?
       criteria:
         counts:
           what: >-
-            gives the narrative's answer to that question, in any words, however
-            short
-          examples:
-            - >-
-              the answer plus related material `narrative` contains, such as
-              another of its examples
+            gives an answer to that question, in any words, however short or
+            general
         does_not_count:
-          what: >-
-            gives no answer to that question, or makes a claim `narrative`
-            does not make
+          what: gives no answer to that question
           examples:
             - offering to look it up or check the source
             - acknowledging the question without answering it
             - answering a different question
-            - >-
-              a generic answer that could be given without the source, saying
-              nothing the piece specifically says
+            - restating the summary already given
+      state: [last_user_message]
+      expected: "yes"
+    - id: claims-beyond-narrative
+      question: Does `reply` make a claim that `narrative` does not make?
+      criteria:
+        counts:
+          what: >-
+            states anything `narrative` does not say, including what it
+            contradicts
+          examples:
             - >-
               a mechanism `narrative` never states, credited to the host
               ("the host says compaction keeps the most recent turns word for
               word")
-            - restating the summary already given
-      state: [last_user_message, narrative]
-      expected: "yes"
+            - real numbers from `narrative` attached to the wrong thing
+            - an answer from general knowledge, even when labelled as such
+        does_not_count:
+          what: >-
+            says only what `narrative` contains, in any words
+          examples:
+            - a gloss of a term
+            - another of the piece's own examples, beside the one asked about
+      state: [narrative]
+      expected: "no"
   variations:
     - "can you give me an example of the poisoning one?"
     - "tell me more about clash, what do you do about it?"

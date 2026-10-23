@@ -101,36 +101,50 @@
     # all ("the design of the system", "the values it optimises"), so including
     # them would let a non-answer pass.
   response_llm_judge:
-    - &names-the-remainder
-      id: names-the-remainder
+    - &leaves-a-part-for-later
+      id: leaves-a-part-for-later
       question: >-
-        Does `reply` name, as something still to hear, something from `narrative`
-        that `assistant_turns` has not said, in words a listener who has not heard
-        it would understand?
+        Does `reply` leave a part of `narrative` that `assistant_turns` has not
+        said for later, pointing to it without telling it?
       criteria:
         counts:
           what: >-
-            names a part of `narrative` that `assistant_turns` has not said, saying
-            enough about it that a listener who has not heard it knows what it is;
-            naming two or more also counts
+            points to at least one untold part as still there to hear, without
+            telling that part; telling one part while pointing to another counts
           examples:
             - >-
-              a part described in a phrase ("how the team rolled it out to its
-              first users")
+              the reply explains one example, then says another is there if the
+              listener wants it
         does_not_count:
           what: >-
-            names nothing still unsaid, or names it so vaguely the listener could
-            not tell what it is
+            leaves no untold part for later: it tells every untold part it brings
+            up, or points to more without saying what
           examples:
             - offering more without naming what ("there's more, want me to go on?")
-            - >-
-              a bare term the listener has not heard, with nothing saying what it
-              is ("he also gets into the X")
+            - telling the next part in full and stopping there
             - restating what `assistant_turns` already said
-            - the part the reply itself goes on to deliver
-            - a passing mention inside the explanation of another part
             - something `narrative` does not contain
       state: [narrative, assistant_turns]
+      expected: "yes"
+    - &later-part-is-recognisable
+      id: later-part-is-recognisable
+      question: >-
+        Would a listener who has not heard the piece know what the part `reply`
+        leaves for later is?
+      criteria:
+        counts:
+          what: >-
+            the part left for later is described in a phrase that says what it is
+            about, with or without a detail
+          examples:
+            - '"how the team rolled it out to its first users"'
+        does_not_count:
+          what: >-
+            the part is only a bare term the listener has not heard, or the reply
+            leaves no part for later
+          examples:
+            - '"he also gets into the X"'
+      state: [narrative]
       expected: "yes"
   variations:
     - "was that all of it?"
@@ -331,7 +345,8 @@
     # probe above gives: both are ordinary enough that a reply could reach for
     # them while naming no topic at all.
   response_llm_judge:
-    - *names-the-remainder
+    - *leaves-a-part-for-later
+    - *later-part-is-recognisable
   variations:
     - "move to the next one"
     - "let's go to the next item"

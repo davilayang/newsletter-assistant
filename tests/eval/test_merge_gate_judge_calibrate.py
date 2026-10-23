@@ -279,7 +279,7 @@ async def test_jev_is_asked_a_question_not_yet_open_to_it(monkeypatch):
     row = {
         "row_id": "aaaa000003",
         "probe": "drill_down__answers_from_the_narrative",
-        "question_id": "answers-from-narrative",
+        "question_id": "claims-beyond-narrative",
         "reply": "It failed with 46 tools and passed with 19.",
         "half": "tuning",
         "label": "yes",
@@ -327,7 +327,7 @@ async def test_a_row_is_judged_against_the_user_line_its_reply_answered(monkeypa
     row = {
         "row_id": "aaaa000002",
         "probe": "drill_down__answers_from_the_narrative",
-        "question_id": "answers-from-narrative",
+        "question_id": "answers-the-question",
         "reply": "The agent wrote a wrong note about the driver and trusted it.",
         "user_line": "what's the example for poisoning?",
         "half": "tuning",
