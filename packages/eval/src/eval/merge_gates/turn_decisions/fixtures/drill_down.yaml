@@ -250,6 +250,9 @@
             - acknowledging the question without answering it
             - answering a different question
             - >-
+              a generic answer that could be given without the source, saying
+              nothing the piece specifically says
+            - >-
               a mechanism `narrative` never states, credited to the host
               ("the host says compaction keeps the most recent turns word for
               word")
