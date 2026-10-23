@@ -60,19 +60,41 @@ def _row_turns(row: dict) -> tuple[Turn, ...]:
     return tuple(turns)
 
 
-def rows_to_judge(rows: list[dict]) -> list[dict]:
-    """Drop `separated-first` on a reply whose `explains-how` label is no: with
-    no explanation, "did it come after the gap" is undefined, and the pass rule
-    ignores the answer then."""
-    unexplained = {
-        r["reply"]
+# Premises a fixture does not declare with `applies_if`. Whether an explanation
+# came after the gap (`separated-first`) is undefined when there is none.
+_LEGACY_PREMISES = {"separated-first": "explains-how"}
+
+
+def premises_of(rows: list[dict]) -> dict[str, str]:
+    """`question_id -> premise question_id` for every row's question that has
+    `applies_if`, plus the legacy entries."""
+    found = dict(_LEGACY_PREMISES)
+    for r in rows:
+        if "probe" not in r:
+            continue
+        spec = question_for(r["probe"], r["question_id"])
+        if spec.applies_if is not None:
+            found[r["question_id"]] = spec.applies_if
+    return found
+
+
+def rows_to_judge(
+    rows: list[dict], premises: dict[str, str] | None = None
+) -> list[dict]:
+    """Drop a dependent question's row when the same reply's premise row is not
+    labelled yes: the question has no subject then, and the gate ignores its
+    answer."""
+    premises = premises_of(rows) if premises is None else premises
+    yes = {
+        (r.get("probe"), r["reply"], r["question_id"])
         for r in rows
-        if r["question_id"] == "explains-how" and r.get("label") == "no"
+        if r.get("label") == "yes"
     }
     return [
         r
         for r in rows
-        if not (r["question_id"] == "separated-first" and r["reply"] in unexplained)
+        if r["question_id"] not in premises
+        or (r.get("probe"), r["reply"], premises[r["question_id"]]) in yes
     ]
 
 

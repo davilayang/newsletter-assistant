@@ -90,6 +90,32 @@ def test_asking_for_the_narrative_on_a_probe_with_none_is_rejected():
         )
 
 
+def test_a_question_may_depend_on_another_in_its_outcome():
+    probe = _probe(
+        {"id": "presents", "question": "Does `reply` present something?"},
+        {
+            "id": "recognisable",
+            "applies_if": "presents",
+            "question": "If so, would a listener know what it is?",
+        },
+    )
+
+    assert probe.response_llm_judge[1].applies_if == "presents"
+
+
+def test_a_premise_the_outcome_does_not_ask_is_rejected():
+    """The dependent answer would be ignored forever, or never, without anyone
+    noticing which."""
+    with pytest.raises(ValueError, match="applies_if 'presents'.*not asked"):
+        _probe(
+            {
+                "id": "recognisable",
+                "applies_if": "presents",
+                "question": "If so, would a listener know what it is?",
+            }
+        )
+
+
 def test_two_questions_with_one_id_in_an_outcome_are_rejected():
     """One Jev request keys its answers by id; a shared id would let one
     question's answer stand in for the other's."""

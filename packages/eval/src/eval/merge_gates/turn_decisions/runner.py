@@ -288,26 +288,50 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
     if not judge_specs:
         return
     chain = judging.build_chain("merge_gates")
+    # Answers are checked as they arrive, so the first failure stops the chain
+    # before later judges are asked. A dependent question waits for its premise:
+    # it has no subject unless the premise passed, and its answer is ignored then.
+    decided: dict[str, bool | None] = {}
+    waiting: list[judging.Result] = []
     async for result in chain.results(
         judge_specs, judging.turns_view(probe.turns), text
     ):
         spec = judge_specs[result.key]
-        for attempt in result.earlier:
-            if attempt.error and attempt.p_pass is None:
-                # Logged so the run's report shows the fallback; the question
-                # is left to the declared judge, never scored.
-                logger.warning(
-                    "%s gave no answer for %r: %s",
-                    attempt.attempted_by,
-                    spec.id,
-                    attempt.error,
-                )
-        if result.decision is None:
-            raise JudgeDidNotAnswer(result.error)
-        assert result.decision, (
-            f"LLM judge mismatch for question {spec.question!r}: "
-            f"{_detail(spec, result)}. Response: {text!r}"
-        )
+        if spec.applies_if is not None and spec.applies_if not in decided:
+            waiting.append(result)
+            continue
+        _check_result(spec, result, text, decided)
+        for held in [w for w in waiting if judge_specs[w.key].applies_if == spec.id]:
+            waiting.remove(held)
+            _check_result(judge_specs[held.key], held, text, decided)
+
+
+def _check_result(
+    spec: JudgeSpec | ChoiceJudgeSpec,
+    result: judging.Result,
+    text: str,
+    decided: dict[str, bool | None],
+) -> None:
+    if spec.applies_if is not None and decided.get(spec.applies_if) is not True:
+        return
+    for attempt in result.earlier:
+        if attempt.error and attempt.p_pass is None:
+            # Logged so the run's report shows the fallback; the question
+            # is left to the declared judge, never scored.
+            logger.warning(
+                "%s gave no answer for %r: %s",
+                attempt.attempted_by,
+                spec.id,
+                attempt.error,
+            )
+    if spec.id is not None:
+        decided[spec.id] = result.decision
+    if result.decision is None:
+        raise JudgeDidNotAnswer(result.error)
+    assert result.decision, (
+        f"LLM judge mismatch for question {spec.question!r}: "
+        f"{_detail(spec, result)}. Response: {text!r}"
+    )
 
 
 def _detail(spec: JudgeSpec | ChoiceJudgeSpec, result: judging.Result) -> str:

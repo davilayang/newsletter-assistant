@@ -156,6 +156,24 @@ async def test_an_early_no_answer_stops_the_outcome_before_a_later_failure(judge
 
 
 @pytest.mark.asyncio
+async def test_a_dependent_question_is_checked_once_its_premise_passes(judges):
+    """Held back while its premise is unknown, then judged like any other."""
+    judges.claude = _Claude(["no", "yes"])
+    probe = _probe(
+        {
+            "id": "recognisable",
+            "applies_if": "presents",
+            "question": "If so, would a listener know what it is?",
+            "expected": "yes",
+        },
+        {"id": "presents", "question": "Does it present something?", "expected": "yes"},
+    )
+
+    with pytest.raises(AssertionError, match="would a listener know"):
+        await _run_response_assertions(probe, "a reply")
+
+
+@pytest.mark.asyncio
 async def test_jev_settles_its_question_up_front_and_claude_fails_the_next(judges):
     judges.cascade()
     judges.jev = _Jev({"gap-named": {"type": "noul", "noul": 0.95}})

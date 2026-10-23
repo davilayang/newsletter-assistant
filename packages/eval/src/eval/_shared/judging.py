@@ -80,6 +80,10 @@ class _JudgeQuestion(BaseModel):
     # for the whole conversation. Opt-in per question, never a default, for the
     # same injection reason as `sees`.
     state: list[JevStateField] = Field(default_factory=list)
+    # The id of another question in the same outcome whose yes this one needs to
+    # mean anything: its answer counts only when that question passes. Both are
+    # asked in the same request; the premise is also written into the question.
+    applies_if: str | None = None
 
     @model_validator(mode="after")
     def _check_jev_id(self) -> "_JudgeQuestion":

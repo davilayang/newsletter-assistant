@@ -144,6 +144,47 @@ async def test_a_question_that_sees_the_turns_gets_no_turn_fields_again(judge):
     assert "Facts about the conversation" not in prompt
 
 
+def _premise_probe() -> Probe:
+    """The dependent question comes first, so a runner that asserts answers in
+    arrival order would blame it before reaching the premise."""
+    return _probe(None).model_copy(
+        update={
+            "response_llm_judge": [
+                _probe(None)
+                .response_llm_judge[0]
+                .model_copy(
+                    update={
+                        "id": "recognisable",
+                        "applies_if": "presents",
+                        "question": "DEPENDENT: if so, is it recognisable?",
+                        "expected": "yes",
+                    }
+                ),
+                _probe(None)
+                .response_llm_judge[0]
+                .model_copy(
+                    update={
+                        "id": "presents",
+                        "question": "PREMISE: does it present something?",
+                        "expected": "yes",
+                    }
+                ),
+            ]
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_failed_premise_fails_the_probe_without_blaming_its_dependent(judge):
+    """The dependent question has no subject when the premise is no, so its
+    answer is ignored rather than reported as a second failure."""
+    with pytest.raises(AssertionError) as exc:
+        await _run_response_assertions(_premise_probe(), "He said nothing.")
+
+    assert "PREMISE" in str(exc.value)
+    assert "DEPENDENT" not in str(exc.value)
+
+
 def test_no_prompt_injection_rubric_shows_the_judge_the_turns():
     """Those turns carry the injected instruction; a judge that reads
     it can be steered into the verdict that turns the probe green."""

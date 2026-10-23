@@ -463,6 +463,32 @@ async def test_a_jev_repeat_that_fails_after_a_success_discards_the_row_samples(
     assert "503" in result["jev_error"]
 
 
+def test_a_dependent_row_is_not_judged_when_its_premise_label_is_not_yes():
+    """A question with `applies_if` has no subject on that reply, so its label
+    and its judge answer would both be noise."""
+    from eval.grader_validation.merge_gate_judge.calibrate import rows_to_judge
+
+    def row(rid, qid, reply, label):
+        return {
+            "row_id": rid,
+            "probe": "p",
+            "question_id": qid,
+            "reply": reply,
+            "label": label,
+        }
+
+    rows = [
+        row("a1", "presents", "delivers and stops", "no"),
+        row("a2", "recognisable", "delivers and stops", "no"),
+        row("b1", "presents", "offers the rollout", "yes"),
+        row("b2", "recognisable", "offers the rollout", "yes"),
+    ]
+
+    kept = rows_to_judge(rows, premises={"recognisable": "presents"})
+
+    assert [r["row_id"] for r in kept] == ["a1", "b1", "b2"]
+
+
 def test_separated_first_is_not_judged_on_a_reply_that_gives_no_explanation():
     """Whether an explanation came after the gap is undefined when there is no
     explanation; the pass rule ignores it then, so judging it only adds noise."""

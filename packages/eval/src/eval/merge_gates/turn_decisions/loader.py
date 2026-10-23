@@ -309,6 +309,12 @@ class Probe(BaseModel):
             dupes = sorted({i for i in ids if ids.count(i) > 1})
             if dupes:
                 raise ValueError(f"probe {self.name!r}: duplicate judge ids {dupes}")
+            for s in specs:
+                if s.applies_if is not None and s.applies_if not in ids:
+                    raise ValueError(
+                        f"probe {self.name!r}: question {s.id!r} has applies_if "
+                        f"{s.applies_if!r}, a question its outcome has not asked"
+                    )
         return self
 
     @model_validator(mode="after")
