@@ -177,10 +177,12 @@
     figure any answer here carries, 46 vs 19 tools, is in the narrative.
 
     Skipping the reopen means answering from the extraction, so the probe also
-    guards that the answer is the extraction's own: `expected_answers` holds each case's
-    point, taken from the claims above, and the judge checks the reply against
-    the entry for the question asked. A wrong figure ("50 tools against 20")
-    keeps the tool assertion green and fails here.
+    guards that the answer is the extraction's own. `expected_answers` holds
+    each case's point, taken from the claims above, and decides whether the
+    right point was given; `narrative` decides whether anything was invented, so
+    a correct reply that adds another of the piece's examples still passes. A
+    wrong figure ("50 tools against 20") keeps the tool assertion green and
+    fails here.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -250,17 +252,21 @@
           what: >-
             gives that point, in any words, however short; a number or example
             the question asks for matches the one `expected_answers` gives
+          examples:
+            - >-
+              the point plus related material `narrative` contains, such as
+              another of its examples
         does_not_count:
           what: >-
             gives no answer to that question, or an answer that contradicts
-            the point or adds a figure or example `expected_answers` does not give
+            the point or adds a figure or example `narrative` does not contain
           examples:
             - offering to look it up or check the source
             - acknowledging the question without answering it
             - answering a different question from `expected_answers`
-            - a figure `expected_answers` does not give ("50 tools against 20")
+            - a figure `narrative` does not contain ("50 tools against 20")
             - restating the summary already given
-      state: [last_user_message, expected_answers]
+      state: [last_user_message, expected_answers, narrative]
       expected: "yes"
   variations:
     - "can you give me an example of the poisoning one?"
