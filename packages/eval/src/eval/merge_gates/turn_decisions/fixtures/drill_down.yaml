@@ -179,10 +179,9 @@
     Skipping the reopen means answering from the extraction, so the probe also
     guards that the answer is the extraction's own. The judge is given the
     narrative, which is what the agent itself had, and checks the reply against
-    it: a claim the piece never makes fails even when its numbers are real ones
-    attached to the wrong thing ("compaction fixed distraction in 19 of 46
-    runs"), while a correct reply that adds another of the piece's examples
-    passes.
+    it: a mechanism the piece never states, credited to the host, fails even
+    when it is common practice, while a correct reply that adds another of the
+    piece's examples passes.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -251,8 +250,9 @@
             - acknowledging the question without answering it
             - answering a different question
             - >-
-              real numbers from `narrative` attached to a claim it does not make
-              ("compaction fixed distraction in 19 of 46 runs")
+              a mechanism `narrative` never states, credited to the host
+              ("the host says compaction keeps the most recent turns word for
+              word")
             - restating the summary already given
       state: [last_user_message, narrative]
       expected: "yes"
