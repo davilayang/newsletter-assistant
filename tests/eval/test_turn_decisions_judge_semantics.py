@@ -13,7 +13,7 @@ from eval.merge_gates.turn_decisions.runner import (
     _run_turn_decisions_single,
 )
 
-from ._judge_reply import structured
+from ._judge_reply import prompt_text, structured
 
 
 class _Claude:
@@ -25,7 +25,7 @@ class _Claude:
         self.prompts: list[str] = []
 
     async def create(self, *, model, max_tokens, system, messages, **_):
-        self.prompts.append(messages[0]["content"])
+        self.prompts.append(prompt_text(messages[0]["content"]))
         text = structured(self._answers.pop(0))
 
         class _Text:

@@ -208,12 +208,29 @@ async def _post_jev(spec: JudgeSpec, body: dict, *, client: Any = None) -> dict:
     return answers
 
 
+# A prompt sent as (shared, own): `shared` is the same for every question about
+# one reply and is marked for caching; `own` is the question, after the marker.
+Prompt = str | tuple[str, str]
+
+
 def _prompt(
     question: str,
     response_text: str,
     turns: str | None,
     facts: Mapping[str, str] | None = None,
 ) -> str:
+    return "".join(_prompt_parts(question, response_text, turns, facts))
+
+
+def _prompt_parts(
+    question: str,
+    response_text: str,
+    turns: str | None,
+    facts: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
+    """The prompt split where it stops being shared: the conversation, the facts
+    and the reply lead, identical for every question about that reply; the
+    question follows."""
     context = (
         "Everything before the response (user and assistant turns, tool calls, "
         "tool results). Context only. Judge only the text under Model response."
@@ -225,8 +242,8 @@ def _prompt(
         listed = "\n".join(f"- {name}: {value}" for name, value in facts.items())
         context += f"Facts about the conversation:\n{listed}\n\n"
     return (
-        f"{context}Model response:\n---\n{response_text}\n---\n\n"
-        f"Question: {question}\n\nAnswer (yes or no):"
+        f"{context}Model response:\n---\n{response_text}\n---\n\n",
+        f"Question: {question}\n\nAnswer (yes or no):",
     )
 
 
@@ -297,7 +314,7 @@ def _text_judge(role: str) -> JudgeSpec:
 async def _ask(
     spec: JudgeSpec,
     system: str,
-    prompt: str,
+    prompt: Prompt,
     answers: tuple[str, ...],
     *,
     client: Any = None,
@@ -314,7 +331,10 @@ async def _ask(
         "judge"
     ) as span:
         _mark_generation(span, spec.model)
-        span.set_attribute("langfuse.observation.input", prompt)
+        span.set_attribute(
+            "langfuse.observation.input",
+            prompt if isinstance(prompt, str) else "".join(prompt),
+        )
         span.set_attribute("langfuse.observation.metadata.model", spec.model)
         if spec.provider == "anthropic":
             text, detail = await _ask_anthropic(
@@ -346,7 +366,7 @@ async def _ask(
 
 
 async def _ask_openai(
-    spec: JudgeSpec, system: str, prompt: str, schema: dict, *, client: Any = None
+    spec: JudgeSpec, system: str, prompt: Prompt, schema: dict, *, client: Any = None
 ) -> tuple[str, str]:
     from core.llm.params import model_quirk_kwargs
 
@@ -361,7 +381,10 @@ async def _ask_openai(
         model=spec.model,
         messages=[
             {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
+            {
+                "role": "user",
+                "content": prompt if isinstance(prompt, str) else "".join(prompt),
+            },
         ],
         temperature=0,
         response_format={
@@ -382,8 +405,20 @@ async def _ask_openai(
     )
 
 
+def _anthropic_content(prompt: Prompt) -> str | list[dict]:
+    """A split prompt as two text blocks with the cache marker after the shared
+    one, so later questions about the same reply read it from cache."""
+    if isinstance(prompt, str):
+        return prompt
+    shared, own = prompt
+    return [
+        {"type": "text", "text": shared, "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": own},
+    ]
+
+
 async def _ask_anthropic(
-    spec: JudgeSpec, system: str, prompt: str, schema: dict, *, client: Any = None
+    spec: JudgeSpec, system: str, prompt: Prompt, schema: dict, *, client: Any = None
 ) -> tuple[str, str]:
     if client is None:
         from anthropic import AsyncAnthropic
@@ -394,7 +429,7 @@ async def _ask_anthropic(
         model=spec.model,
         max_tokens=4096,
         system=system,
-        messages=[{"role": "user", "content": prompt}],
+        messages=[{"role": "user", "content": _anthropic_content(prompt)}],
         output_config={"format": {"type": "json_schema", "schema": schema}},
     )
     usage = getattr(resp, "usage", None)

@@ -7,7 +7,7 @@ import pytest
 from eval.merge_gates.turn_decisions.loader import Probe
 from eval.merge_gates.turn_decisions.runner import _run_response_assertions
 
-from ._judge_reply import structured
+from ._judge_reply import prompt_text, structured
 
 
 class _RecordingAnthropic:
@@ -16,9 +16,11 @@ class _RecordingAnthropic:
     def __init__(self, *a, **kw):
         self.messages = self
         self.prompts: list[str] = []
+        self.contents: list = []
 
     async def create(self, *, model, max_tokens, system, messages, **_):
-        self.prompts.append(messages[0]["content"])
+        self.contents.append(messages[0]["content"])
+        self.prompts.append(prompt_text(messages[0]["content"]))
 
         class _Text:
             type = "text"
@@ -176,6 +178,30 @@ async def test_each_text_question_reads_the_union_of_its_replys_state(judge):
     for prompt in judge.prompts:
         assert "last_user_message: go on then, what did he say?" in prompt
         assert "last_tool_result: The talk does not mention sub-agents." in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_replys_text_questions_share_one_cached_prefix(judge):
+    """The reply and its state lead every question's prompt byte for byte and
+    carry the cache marker, so the calls after the first read the cache; the
+    question itself comes after the marker."""
+    base = _probe(None).response_llm_judge[0]
+    probe = _probe(None).model_copy(
+        update={
+            "response_llm_judge": [
+                base.model_copy(update={"id": "a", "question": "Q-A?"}),
+                base.model_copy(update={"id": "b", "question": "Q-B?"}),
+            ]
+        }
+    )
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    first, second = judge.contents
+    assert first[0] == second[0]
+    assert first[0]["cache_control"] == {"type": "ephemeral"}
+    assert "He said nothing." in first[0]["text"]
+    assert "Q-A?" in first[1]["text"] and "Q-B?" in second[1]["text"]
 
 
 def _premise_probe() -> Probe:

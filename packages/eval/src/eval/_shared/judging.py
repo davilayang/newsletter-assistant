@@ -456,7 +456,7 @@ class TextJudge:
                 answer, reasoning = await judges_mod._ask(
                     self.spec,
                     judges_mod._SYSTEM,
-                    judges_mod._prompt(
+                    judges_mod._prompt_parts(
                         _with_criteria(question), reply, rendered, facts
                     ),
                     ("yes", "no"),
@@ -489,8 +489,15 @@ class TextJudge:
         facts: Mapping[str, str],
     ) -> tuple[str, str]:
         listing = "\n".join(f"- {k}: {v}" for k, v in question.options.items())
-        prompt = judges_mod._prompt(question.question, reply, rendered, facts).replace(
-            "Answer (yes or no):", f"Options:\n{listing}\n\nAnswer (one option key):"
+        shared, own = judges_mod._prompt_parts(
+            question.question, reply, rendered, facts
+        )
+        prompt = (
+            shared,
+            own.replace(
+                "Answer (yes or no):",
+                f"Options:\n{listing}\n\nAnswer (one option key):",
+            ),
         )
         return await judges_mod._ask(
             self.spec, judges_mod._CHOICE_SYSTEM, prompt, tuple(question.options)

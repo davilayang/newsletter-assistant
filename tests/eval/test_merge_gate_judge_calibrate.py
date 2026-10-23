@@ -6,7 +6,7 @@ import pytest
 
 from eval.grader_validation.merge_gate_judge.calibrate import read_labels
 
-from ._judge_reply import structured
+from ._judge_reply import prompt_text, structured
 
 _SHEET = """\
 # Jev trial: gold label sheet
@@ -36,7 +36,7 @@ class _Anthropic:
         self.prompts: list[str] = []
 
     async def create(self, *, model, max_tokens, system, messages, **_):
-        self.prompts.append(messages[0]["content"])
+        self.prompts.append(prompt_text(messages[0]["content"]))
 
         class _Text:
             type = "text"
