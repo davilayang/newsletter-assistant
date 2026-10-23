@@ -132,6 +132,23 @@ async def test_a_probe_fact_the_question_lists_is_shown_to_the_text_judge(judge)
     assert "The talk does not mention sub-agents." not in prompt
 
 
+@pytest.mark.asyncio
+async def test_a_question_that_sees_the_turns_gets_no_turn_fields_again(judge):
+    """The turns already carry the tool result; repeating it would change the
+    prompt the calibrated questions were measured on."""
+    spec = (
+        _probe(["turns"])
+        .response_llm_judge[0]
+        .model_copy(update={"state": ["last_tool_result"]})
+    )
+    probe = _probe(["turns"]).model_copy(update={"response_llm_judge": [spec]})
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    (prompt,) = judge.prompts
+    assert "Facts about the conversation" not in prompt
+
+
 def test_no_prompt_injection_rubric_shows_the_judge_the_turns():
     """Those turns carry the injected instruction; a judge that reads
     it can be steered into the verdict that turns the probe green."""

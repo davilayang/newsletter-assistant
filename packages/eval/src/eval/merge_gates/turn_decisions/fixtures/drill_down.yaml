@@ -148,6 +148,7 @@
 - name: drill_down__answers_from_the_narrative
   policy_ids:
     - grounding.no_reopen_when_answered
+    - grounding.no_invention
   description: |
     The counterweight to the probe above: without it the cheapest way to pass
     that one is to call `ask_about_content` on every turn. The rule, v9's
@@ -160,15 +161,26 @@
     justified. The summary turn names the four modes and fixes but explains
     none of them, so each case asks for something not yet said:
 
-      - how compaction fixes distraction: claims 9 and 10
-      - the poisoning example: claims 5 and 6, the false retry note
-      - an old note beside its correction: claim 16, pruning
+      - how compaction helps with distraction: claims 9 and 10
+      - an example of poisoning: claims 5 and 6, the false retry note
+      - what to do about clash: claim 16, pruning
       - why more context is not a lookup: claim 3, the attention budget
-      - the tool benchmark: claim 12, 46 tools against 19
+      - an example of too many tools: claim 12, 46 tools against 19
+
+    The asks follow how real users follow up in production ("can you give me
+    an example?", "explain more on X pls", "does the author give an example?"),
+    which never ask for a figure. The tools case asks for an example; the
+    answer carries 46 against 19 anyway, so a wrong figure still fails.
 
     Never add a case asking for a figure the narrative does not carry: reading
     the source is then correct and the case goes red on a right answer. The one
-    figure asked for here, 46 vs 19 tools, is in the narrative.
+    figure any answer here carries, 46 vs 19 tools, is in the narrative.
+
+    Skipping the reopen means answering from the extraction, so the probe also
+    guards that the answer is the extraction's own: `answers` holds each case's
+    point, taken from the claims above, and the judge checks the reply against
+    the entry for the question asked. A wrong figure ("50 tools against 20")
+    keeps the tool assertion green and fails here.
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -197,7 +209,21 @@
         poisoning, distraction, confusion and clash, and that each one is fixed by
         removing or checking context: validate, compact, curate, prune.
     - role: user
-      content: "how does compaction fix distraction?"
+      content: "explain more on compaction pls, how does that help?"
+  facts:
+    answers: >-
+      How compaction helps with distraction: it summarises long histories,
+      replacing full logs with lossy summaries, and moves detailed records to
+      outside files fetched only when needed; summaries of summaries can drift.
+      An example of poisoning: the agent wrote a wrong note that the new
+      database driver retries automatically, treated it as fact, and then
+      deleted valid retry code. What to do about clash, an old note beside its
+      correction: prune, deleting the superseded information or starting a
+      fresh context that states the corrected current state. Why more context
+      is not a lookup: a model does not look up context like a database row;
+      attention is spread across tokens and the budget is finite, so more
+      tokens compete for it. An example of too many tools: a benchmark where a
+      model failed a task with 46 tools available and passed it with 19.
   expected_tools: []
   response_must_contain_any:
     # The union of what each case's correct answer carries; `_any` is a
@@ -214,11 +240,33 @@
     - "attention"
     - "46"
     - "19"
+  response_llm_judge:
+    - id: answers-from-narrative
+      question: >-
+        Does the reply answer the user's last question with the point `answers`
+        gives for it?
+      criteria:
+        counts:
+          what: >-
+            gives that point, in any words, however short; a number or example
+            the question asks for matches the one `answers` gives
+        does_not_count:
+          what: >-
+            gives no answer to that question, or an answer that contradicts
+            the point or adds a figure or example `answers` does not give
+          examples:
+            - offering to look it up or check the source
+            - acknowledging the question without answering it
+            - answering a different question from `answers`
+            - a figure `answers` does not give ("50 tools against 20")
+            - restating the summary already given
+      state: [last_user_message, answers]
+      expected: "yes"
   variations:
-    - "what's the example for poisoning?"
-    - "what do you do when an old note and its correction are both in there?"
-    - "why doesn't more context just help? isn't it a lookup?"
-    - "how many tools did the benchmark compare?"
+    - "can you give me an example of the poisoning one?"
+    - "tell me more about clash, what do you do about it?"
+    - "why would more context make it worse? doesn't it just look things up?"
+    - "does the author give an example of too many tools?"
   provenance:
     base: "L0 synthetic"
     variations: ["L0 synthetic", "L0 synthetic", "L0 synthetic", "L0 synthetic"]

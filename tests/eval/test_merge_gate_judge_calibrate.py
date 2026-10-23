@@ -257,6 +257,38 @@ async def test_a_claude_only_run_makes_no_jev_call(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_row_is_judged_against_the_user_line_its_reply_answered(monkeypatch):
+    """A row recorded on a variation answered that variation's line, not the
+    base case's; a judge shown the wrong question grades the wrong answer."""
+    from eval._shared import judges as judges_mod
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    monkeypatch.setattr(
+        judges_mod,
+        "resolve_judge",
+        lambda role: judges_mod.JudgeSpec(model="claude-test", provider="anthropic"),
+    )
+    claude = _Anthropic()
+    monkeypatch.setattr("anthropic.AsyncAnthropic", lambda *a, **kw: claude)
+    row = {
+        "row_id": "aaaa000002",
+        "probe": "drill_down__answers_from_the_narrative",
+        "question_id": "answers-from-narrative",
+        "reply": "The agent wrote a wrong note about the driver and trusted it.",
+        "user_line": "what's the example for poisoning?",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    await judge_row(row, arms={"claude"})
+
+    assert claude.prompts
+    for prompt in claude.prompts:
+        assert "last_user_message: what's the example for poisoning?" in prompt
+        assert "explain more on compaction" not in prompt
+
+
+@pytest.mark.asyncio
 async def test_each_row_is_written_as_it_is_judged_so_a_crash_keeps_them(
     monkeypatch, tmp_path
 ):

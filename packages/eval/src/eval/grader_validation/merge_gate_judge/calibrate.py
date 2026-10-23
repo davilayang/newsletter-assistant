@@ -48,6 +48,18 @@ def _probe_turns(probe_name: str) -> tuple[Turn, ...]:
     return tuple(_probe(probe_name).turns)
 
 
+def _row_turns(row: dict) -> tuple[Turn, ...]:
+    """The probe's turns, with the last user line replaced by the row's
+    `user_line` when it has one: a reply recorded on a variation answered that
+    variation's line, which the base turns do not hold."""
+    turns = list(_probe_turns(row["probe"]))
+    line = row.get("user_line")
+    if line:
+        i = max(i for i, t in enumerate(turns) if t.role == "user")
+        turns[i] = turns[i].model_copy(update={"content": line})
+    return tuple(turns)
+
+
 def rows_to_judge(rows: list[dict]) -> list[dict]:
     """Drop `separated-first` on a reply whose `explains-how` label is no: with
     no explanation, "did it come after the gap" is undefined, and the pass rule
@@ -75,7 +87,7 @@ async def judge_row(
     (today's merge-gate judge, kept as the reference the change is measured
     against). Arms run separately can be merged by row id afterwards."""
     spec = question_for(row["probe"], row["question_id"])
-    view = judging.turns_view(_probe_turns(row["probe"]), _probe(row["probe"]).facts)
+    view = judging.turns_view(_row_turns(row), _probe(row["probe"]).facts)
     result = dict(row)
     if "jev" in arms:
         first = judges_mod.resolve_judge("merge_gates.first")

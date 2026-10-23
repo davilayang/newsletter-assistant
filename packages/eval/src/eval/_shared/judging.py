@@ -388,6 +388,23 @@ class JevJudge:
         )
 
 
+def _text_judge_state(
+    question: QuestionSpec | ChoiceJudgeSpec, turns: TurnsView
+) -> dict[str, str]:
+    """The `state` fields a text judge is shown beside the reply: every probe fact
+    the question names, and a turn-derived field only when the question does not
+    already see the turns, which carry it."""
+    shown: dict[str, str] = {}
+    for f in question.state:
+        if f in turns.facts:
+            shown[f] = turns.facts[f]
+        elif f != "turns" and "turns" not in question.sees:
+            value = getattr(turns, f)
+            if value is not None:
+                shown[f] = value
+    return shown
+
+
 class TextJudge:
     """Per-question judge asking a text model; its `raw` is the model's own
     answer (`yes` / `no`, or the picked option), never the pass decision."""
@@ -410,7 +427,7 @@ class TextJudge:
         reply: str,
     ) -> Result:
         rendered = turns.rendered if "turns" in question.sees else None
-        facts = {f: turns.facts[f] for f in question.state if f in turns.facts}
+        facts = _text_judge_state(question, turns)
         try:
             if isinstance(question, ChoiceJudgeSpec):
                 answer, reasoning = await self._pick(question, reply, rendered, facts)
