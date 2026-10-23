@@ -116,6 +116,56 @@ def test_a_probe_fact_reaches_only_the_question_that_lists_it():
     }
 
 
+def test_the_narrative_and_what_the_assistant_said_reach_jev_by_name():
+    """The piece is found by the turn that declares it, never by position: a
+    later tool call must not stand in for it."""
+    probe = Probe.model_validate(
+        {
+            "name": "remainder_probe",
+            "turns": [
+                {"role": "assistant", "content": "Morning."},
+                {"role": "user", "content": "read me the interview"},
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {"name": "fetch_subscription_item", "arguments": "{}"}
+                    ],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_name": "fetch_subscription_item",
+                    "narrative": "grokbot-interview",
+                },
+                {"role": "assistant", "content": "He started from a blank page."},
+                {
+                    "role": "tool",
+                    "tool_call_name": "ask_about_content",
+                    "content": "a later lookup",
+                },
+                {"role": "user", "content": "is that everything?"},
+            ],
+            "response_llm_judge": [
+                {
+                    "id": "names-the-remainder",
+                    "jev": True,
+                    "question": "Q?",
+                    "state": ["narrative", "assistant_turns"],
+                }
+            ],
+        }
+    )
+    probe.turns[3].content = "THE PIECE"
+
+    (request,) = jev_requests(probe.response_llm_judge, turns_view(probe.turns), "r")
+
+    assert request.state == {
+        "reply": "r",
+        "narrative": "THE PIECE",
+        "assistant_turns": "Morning.\n\nHe started from a blank page.",
+    }
+
+
 def test_only_a_question_listing_turns_is_shown_the_whole_conversation():
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does `reply` name the gap?"},

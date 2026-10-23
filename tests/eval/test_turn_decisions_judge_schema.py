@@ -92,6 +92,26 @@ def test_state_naming_a_fact_the_probe_does_not_declare_is_rejected():
         )
 
 
+def test_asking_for_the_narrative_on_a_probe_with_none_is_rejected():
+    """Without this the judge would be handed an empty piece and read every
+    named topic as made up."""
+    with pytest.raises(ValueError, match="asks for the narrative, but no turn"):
+        Probe.model_validate(
+            {
+                "name": "no_narrative",
+                "turns": _TURNS,
+                "response_llm_judge": [
+                    {
+                        "id": "names-the-remainder",
+                        "jev": True,
+                        "question": "Q?",
+                        "state": ["narrative"],
+                    }
+                ],
+            }
+        )
+
+
 def test_two_questions_with_one_id_in_an_outcome_are_rejected():
     """One Jev request keys its answers by id; a shared id would let one
     question's answer stand in for the other's."""

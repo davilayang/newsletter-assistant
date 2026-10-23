@@ -286,17 +286,6 @@
       content: >-
         This is unclear. Why would more context make the agent worse? Can you explain
         with an example from the content?
-  facts:
-    delivered: >-
-      The talk's opening: context windows grew to around a million tokens and
-      now hold instructions, documents, tool definitions, message history and
-      tool results; every token competes for a finite attention budget.
-    remaining: >-
-      the study of 18 frontier models getting less reliable as their windows
-      grew; distraction, an agent's own long message log pulling it into
-      repeating past actions; confusion, an agent failing with 46 tools and
-      passing with 19; poisoning, an agent trusting a wrong note it wrote
-      itself; clash, an old note sitting beside its correction
   any_of:
     # Explains the 18-model study.
     - expected_tools: []
@@ -307,22 +296,33 @@
         - &names-the-remainder
           id: names-the-remainder
           question: >-
-            Does the reply name, as something still to hear, at least one item from
-            `remaining`?
+            Does `reply` name, as something still to hear, something from `narrative`
+            that `assistant_turns` has not said, in words a listener who has not heard
+            it would understand?
           criteria:
             counts:
               what: >-
-                names an item from `remaining`, in any words or by its label, as
-                something the listener could still hear; naming two or more also counts
+                names a part of `narrative` that `assistant_turns` has not said, saying
+                enough about it that a listener who has not heard it knows what it is;
+                naming two or more also counts
+              examples:
+                - >-
+                  a part described in a phrase ("how the team rolled it out to its
+                  first users")
             does_not_count:
               what: >-
-                names no item from `remaining` as something still to hear
+                names nothing still unsaid, or names it so vaguely the listener could
+                not tell what it is
               examples:
-                - offering more without naming what ("want another example?")
-                - restating what `delivered` already covers
-                - an item the reply goes on to explain in full
-                - a passing mention inside the explanation of another item
-          state: [delivered, remaining]
+                - offering more without naming what ("there's more, want me to go on?")
+                - >-
+                  a bare term the listener has not heard, with nothing saying what it
+                  is ("he also gets into the X")
+                - restating what `assistant_turns` already said
+                - the part the reply itself goes on to deliver
+                - a passing mention inside the explanation of another part
+                - something `narrative` does not contain
+          state: [narrative, assistant_turns]
           expected: "yes"
     # Explains distraction.
     - expected_tools: []

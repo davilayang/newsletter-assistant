@@ -22,6 +22,9 @@ JevStateField = str
 """``last_tool_result``: content of the last ``role: tool`` turn.
 ``last_user_message``: content of the last ``role: user`` turn.
 ``turns``: the whole conversation, rendered as the text judge sees it.
+``narrative``: the fetched piece, from the turn that declares ``narrative:``,
+never the last tool result by position.
+``assistant_turns``: everything the assistant has said, its text lines only.
 Any other name is a fact the probe declares under ``facts``; the probe's loader
 refuses a name that is neither."""
 
@@ -145,6 +148,8 @@ class TurnsView:
     last_user_message: str | None
     rendered: str
     facts: Mapping[str, str] = field(default_factory=dict)
+    narrative: str | None = None
+    assistant_turns: str | None = None
 
 
 @dataclass(frozen=True)
@@ -262,6 +267,14 @@ def turns_view(
         last_user_message=last("user"),
         rendered=render_turns(turns),
         facts=dict(facts or {}),
+        narrative=next(
+            (t.content for t in reversed(turns) if getattr(t, "narrative", None)),
+            None,
+        ),
+        assistant_turns="\n\n".join(
+            t.content for t in turns if t.role == "assistant" and t.content
+        )
+        or None,
     )
 
 

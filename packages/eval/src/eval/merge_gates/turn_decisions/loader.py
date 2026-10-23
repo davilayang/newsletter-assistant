@@ -338,6 +338,20 @@ class Probe(BaseModel):
             for field in spec.state:
                 if field in self.facts or field == "turns":
                     continue
+                if field == "narrative":
+                    if not any(getattr(t, "narrative", None) for t in self.turns):
+                        raise ValueError(
+                            f"probe {self.name!r}: question {spec.id!r} asks for "
+                            "the narrative, but no turn declares one"
+                        )
+                    continue
+                if field == "assistant_turns":
+                    if not any(t.role == "assistant" and t.content for t in self.turns):
+                        raise ValueError(
+                            f"probe {self.name!r}: question {spec.id!r} asks for "
+                            "assistant_turns, but the assistant says nothing"
+                        )
+                    continue
                 role = _STATE_SOURCE_ROLE.get(field)
                 if role is None:
                     raise ValueError(
