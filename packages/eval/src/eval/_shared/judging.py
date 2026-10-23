@@ -76,9 +76,10 @@ class _JudgeQuestion(BaseModel):
     # is the safe default: in a prompt-injection probe the turns carry the
     # payload, and showing it would point the injection at the judge.
     sees: list[Literal["turns"]] = Field(default_factory=list)
-    # What Jev is shown besides `reply`: named facts from the turns, or `turns`
-    # for the whole conversation. Opt-in per question, never a default, for the
-    # same injection reason as `sees`.
+    # The fields this question reads besides `reply`: named facts from the turns,
+    # or `turns` for the whole conversation. A reply's request carries the union
+    # of its questions' fields, so a field listed by one is seen by all of them;
+    # none is sent unless some question lists it.
     state: list[JevStateField] = Field(default_factory=list)
     # The id of another question in the same outcome whose yes this one needs to
     # mean anything: its answer counts only when that question passes. Both are
@@ -278,21 +279,17 @@ def turns_view(turns: Sequence[Any]) -> TurnsView:
     )
 
 
-def jev_requests(
+def union_state(
     specs: Sequence[QuestionSpec | ChoiceJudgeSpec], turns: TurnsView, reply: str
-) -> list[JevRequest]:
-    """Group the Jev-eligible questions by the state they need, one request per
-    group, so no question is shown a field another question asked for. A
-    question needing a turn the conversation lacks raises `ValueError`."""
-    groups: dict[tuple[str, ...], dict[str, dict]] = {}
+) -> dict[str, str]:
+    """`reply` plus every state field any of `specs` lists, in first-listed
+    order, so each judge of one reply reads the same input. A field the
+    conversation lacks raises `ValueError`."""
+    state = {"reply": reply}
     for spec in specs:
-        if not spec.jev or spec.id is None:
-            continue
-        groups.setdefault(tuple(sorted(spec.state)), {})[spec.id] = _jev_question(spec)
-    requests = []
-    for fields, questions in groups.items():
-        state = {"reply": reply}
-        for f in fields:
+        for f in spec.state:
+            if f in state:
+                continue
             value = turns.rendered if f == "turns" else getattr(turns, f)
             if value is None:
                 raise ValueError(
@@ -300,13 +297,25 @@ def jev_requests(
                     "no such turn"
                 )
             state[f] = value
-        requests.append(JevRequest(state=state, questions=questions))
-    return requests
+    return state
+
+
+def jev_requests(
+    specs: Sequence[QuestionSpec | ChoiceJudgeSpec], turns: TurnsView, reply: str
+) -> list[JevRequest]:
+    """One request for all of a reply's Jev-eligible questions, over the union of
+    the state they list: Jev answers them in parallel, and none sees another's
+    answer. Empty when no question is Jev-eligible."""
+    eligible = [s for s in specs if s.jev and s.id is not None]
+    if not eligible:
+        return []
+    questions = {s.id: _jev_question(s) for s in eligible if s.id is not None}
+    return [JevRequest(state=union_state(eligible, turns, reply), questions=questions)]
 
 
 class JevJudge:
-    """Batched judge over Jev: one request per group of questions sharing the
-    same `state`. With `band=None` it decides nothing and keeps Jev's answer in
+    """Batched judge over Jev: one request per reply, over the union of the
+    state its questions list. With `band=None` it decides nothing and keeps Jev's answer in
     `Result.raw`.
 
     Caller precondition, not enforced here: a caller must not mark

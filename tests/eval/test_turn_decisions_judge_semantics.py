@@ -206,9 +206,9 @@ async def test_a_malformed_jev_answer_stops_the_probe_before_claude(judges):
 
 
 @pytest.mark.asyncio
-async def test_one_failed_jev_request_falls_back_only_its_own_questions(judges):
-    """Questions needing different state go in separate requests; one request
-    failing leaves the others' decisions standing."""
+async def test_a_failed_jev_request_falls_back_every_question_it_carried(judges):
+    """A reply's questions share one request, so when it fails, Claude decides
+    all of them; none is left undecided."""
     judges.cascade()
     judges.jev = _Jev(
         {
@@ -217,7 +217,7 @@ async def test_one_failed_jev_request_falls_back_only_its_own_questions(judges):
         },
         down=frozenset({"source-only"}),
     )
-    judges.claude = _Claude(["yes"])
+    judges.claude = _Claude(["yes", "yes"])
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does it name the gap?"},
         {
@@ -230,9 +230,9 @@ async def test_one_failed_jev_request_falls_back_only_its_own_questions(judges):
 
     await _run_response_assertions(probe, "a reply")
 
-    assert len(judges.jev.requests) == 2
-    (prompt,) = judges.claude.prompts
-    assert "only from the source" in prompt
+    assert len(judges.jev.requests) == 1
+    assert len(judges.claude.prompts) == 2
+    assert any("only from the source" in p for p in judges.claude.prompts)
 
 
 @pytest.fixture

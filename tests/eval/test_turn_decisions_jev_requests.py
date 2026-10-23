@@ -26,8 +26,9 @@ def _probe(*judges: dict) -> Probe:
     )
 
 
-def test_questions_needing_different_state_go_in_separate_requests():
-    """A reply-only question must not be shown another question's source."""
+def test_a_replys_questions_share_one_request_with_the_union_of_their_state():
+    """Questions over one reply are asked together and cannot see each other's
+    answers; the source is sent once rather than once per question."""
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does `reply` name the gap?"},
         {
@@ -44,12 +45,9 @@ def test_questions_needing_different_state_go_in_separate_requests():
         probe.response_llm_judge, turns_view(probe.turns), "the reply"
     )
 
-    by_ids = {tuple(sorted(r.questions)): r.state for r in requests}
-    assert len(requests) == 2
-    assert by_ids == {
-        ("gap-named",): {"reply": "the reply"},
-        ("provenance",): {"reply": "the reply", "last_tool_result": _SOURCE},
-    }
+    (request,) = requests
+    assert sorted(request.questions) == ["gap-named", "provenance"]
+    assert request.state == {"reply": "the reply", "last_tool_result": _SOURCE}
 
 
 def test_criteria_reach_jev_as_its_true_and_false_and_options_as_choices():
@@ -134,7 +132,9 @@ def test_the_narrative_and_what_the_assistant_said_reach_jev_by_name():
     }
 
 
-def test_only_a_question_listing_turns_is_shown_the_whole_conversation():
+def test_a_question_listing_turns_puts_the_conversation_in_the_replys_request():
+    """The opt-in is per question, the request per reply: a reply with no
+    question listing `turns` sends no conversation at all."""
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does `reply` name the gap?"},
         {
@@ -148,8 +148,8 @@ def test_only_a_question_listing_turns_is_shown_the_whole_conversation():
 
     requests = jev_requests(probe.response_llm_judge, view, "the reply")
 
-    by_ids = {tuple(sorted(r.questions)): r.state for r in requests}
-    assert by_ids == {
-        ("gap-named",): {"reply": "the reply"},
-        ("follows-on",): {"reply": "the reply", "turns": view.rendered},
+    (request,) = requests
+    assert request.state == {"reply": "the reply", "turns": view.rendered}
+    assert jev_requests(probe.response_llm_judge[:1], view, "the reply")[0].state == {
+        "reply": "the reply"
     }
