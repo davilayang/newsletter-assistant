@@ -13,6 +13,8 @@ import re
 
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 from eval._shared import judges as judges_mod
 from eval._shared import judging
@@ -62,10 +64,14 @@ def _probe_turns(probe_name: str) -> tuple[Turn, ...]:
     return tuple(_probe(probe_name).turns)
 
 
-def _row_turns(row: dict) -> tuple[Turn, ...]:
-    """The probe's turns, with the last user line replaced by the row's
-    `user_line` when it has one: a reply recorded on a variation answered that
-    variation's line, which the base turns do not hold."""
+def _row_turns(row: dict) -> tuple[Any, ...]:
+    """The row's own `turns` when it carries them (a reply recorded in a
+    production session, whose fetch turn marks `narrative: true`); otherwise the
+    probe's turns, with the last user line replaced by the row's `user_line` when
+    it has one: a reply recorded on a variation answered that variation's line,
+    which the base turns do not hold."""
+    if "turns" in row:
+        return tuple(SimpleNamespace(**t) for t in row["turns"])
     turns = list(_probe_turns(row["probe"]))
     line = row.get("user_line")
     if line:

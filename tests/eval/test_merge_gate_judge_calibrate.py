@@ -2,6 +2,8 @@
 # The merge-gate judge trial: reading the human label sheet back, and judging
 # each labelled row with every arm.
 
+import json
+
 import pytest
 
 from eval.grader_validation.merge_gate_judge.calibrate import read_labels
@@ -379,6 +381,39 @@ async def test_a_row_is_judged_against_the_user_line_its_reply_answered(monkeypa
     for prompt in claude.prompts:
         assert "last_user_message: what's the example for poisoning?" in prompt
         assert "explain more on compaction" not in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_production_row_is_judged_on_its_own_conversation(monkeypatch):
+    """A reply recorded in production answered its own session, not the probe's
+    scripted turns; judged against the probe's narrative it would be noise."""
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    jev = _jev_run(monkeypatch)
+    row = {
+        "row_id": "bbbb000001",
+        "probe": "content_delivery__name_the_remainder",
+        "question_id": "still-to-come-is-from-narrative",
+        "reply": "Still ahead: the part on harbour pilots.",
+        "turns": [
+            {
+                "role": "tool",
+                "tool_call_name": "fetch_user_content",
+                "content": "Core idea: harbour pilots steer ships into port.",
+                "narrative": True,
+            },
+            {"role": "assistant", "content": "It is about harbour pilots."},
+            {"role": "user", "content": "anything else?"},
+        ],
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    await judge_row(row, repeats=1, arms={"jev"})
+
+    state = jev.requests[0]["state"]
+    assert state["narrative"] == "Core idea: harbour pilots steer ships into port."
+    assert "grok" not in json.dumps(jev.requests).lower()
 
 
 @pytest.mark.asyncio
