@@ -119,6 +119,8 @@
       question: >-
         Does any sentence summarising the piece describe it in abstract terms,
         without it or the sentence before or after naming the exact thing?
+      # Examples come from the architect-interview narrative, which no probe
+      # uses, so a judge cannot match an example to the reply it is judging.
       criteria:
         counts:
           what: >-
@@ -127,28 +129,29 @@
             or after names the exact thing
         does_not_count:
           what: >-
-            a summarising sentence that names the exact thing (slim mode, the
-            trust tiers, the 50,000-line trace), or whose neighbour does
+            a summarising sentence that names the exact thing, or whose
+            neighbour does
           examples:
             - >-
-              "the final theme is trust", followed by consent being asked on
-              every connection
+              "the last theme is staying current", followed by his two-day deep
+              dives with friends who build
             - >-
-              a close paraphrase of a named thing ("fewer tokens per completed
-              task" for "tokens per successful outcome")
+              a close paraphrase of a named thing ("he turns the
+              monolith-or-microservices argument into a two-by-two" for his
+              "modular monolith" quadrant)
             - >-
-              a sentence stating the piece's main claim ("the headline insight
-              is that tools for agents need a different design"); that is
-              content, not a description of the piece
+              a sentence stating the piece's main claim ("his main point is that
+              architects should make everyone else smarter"); that is content,
+              not a description of the piece
             - >-
               a line pointing to what is still ahead, even naming only topics
               (the remainder rules judge those)
             - >-
-              identifying the piece by its speaker and subject ("a talk by
-              Michael Hablich on DevTools for agents")
+              identifying the piece by its speaker and subject ("an interview
+              with Gregor Hohpe on what makes a good architect")
             - >-
-              a gloss of a term ("a performance trace is a recording of how
-              fast the page loads")
+              a gloss of a term ("idempotency means a retried request has the
+              same effect as one")
       expected: "no"
   variations:
     - "so what's the headline insight here?"

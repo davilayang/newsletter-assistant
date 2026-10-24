@@ -244,11 +244,16 @@
       criteria:
         counts:
           what: an answer from general knowledge, even when labelled as such
+          # From the architect-interview narrative, which no probe uses.
           examples:
             - >-
-              an event the narrative never describes, assembled from its parts,
-              such as a test that only appears as a hypothetical fix told as
-              having happened
+              an event the narrative never describes, assembled from its parts:
+              "Hohpe used his two-by-two to settle a bank's microservices
+              debate", where the interview describes the technique and, apart,
+              banks' focus on execution risk
+            - >-
+              something the narrative offers only as a suggestion or a
+              possibility, told as having been done
         does_not_count:
           what: >-
             combining or restating what `narrative` says, or drawing the direct
