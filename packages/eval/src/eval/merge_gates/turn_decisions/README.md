@@ -156,6 +156,7 @@ turn_decisions/
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 5 probes (1 `observe_only`): the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
+│   ├── questions/                     ← judge questions more than one probe asks, defined once; a probe lists `- ref: <id>` (remainder.yaml: the four remainder questions)
 │   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 6 probes (1 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
@@ -315,6 +316,9 @@ reserved for `session_scores` checks only.
       question: "Which door did the reply open?"
       options: {note: "a note", brief: "a brief"}
       pass_on: [note]                         # the probe passes when the pick is one of these
+    - ref: still-to-come-is-unsaid            # a question defined once under fixtures/questions/;
+                                              # takes no other keys, and an inline question may not
+                                              # reuse a shared id
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool

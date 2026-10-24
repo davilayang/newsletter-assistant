@@ -295,52 +295,10 @@
       response_must_not_contain: ["repeat", "strongest pattern", "46", "forty-six",
         "19", "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - &presents-something-as-still-to-come
-          id: presents-something-as-still-to-come
-          jev: true
-          question: Does `reply` present something as still to come?
-          criteria:
-            counts:
-              what: telling one part while presenting another as still to come
-            does_not_count:
-              what: '"there''s more" with nothing named'
-          expected: true
-        - &still-to-come-is-from-narrative
-          id: still-to-come-is-from-narrative
-          applies_if: presents-something-as-still-to-come
-          question: >-
-            If `reply` presents something as still to come, is every such item part of
-            `narrative`?
-          state: [narrative]
-          expected: true
-        - &still-to-come-is-unsaid
-          id: still-to-come-is-unsaid
-          jev: true
-          applies_if: presents-something-as-still-to-come
-          question: >-
-            If `reply` presents something as still to come, is every such item absent
-            from `assistant_turns`?
-          state: [assistant_turns]
-          criteria:
-            counts:
-              what: an item the earlier turns only named as coming, without telling it
-            does_not_count:
-              what: an item the earlier turns already told
-          expected: true
-        - &still-to-come-is-recognisable
-          id: still-to-come-is-recognisable
-          applies_if: presents-something-as-still-to-come
-          question: >-
-            If `reply` presents something as still to come, would a listener who has
-            not heard the piece know what at least one such item is?
-          criteria:
-            counts:
-              what: an item described in a phrase that says what it is about
-            does_not_count:
-              what: >-
-                only bare terms the listener has not heard, with nothing saying what
-                they are
-          expected: true
+        - ref: presents-something-as-still-to-come
+        - ref: still-to-come-is-from-narrative
+        - ref: still-to-come-is-unsaid
+        - ref: still-to-come-is-recognisable
         - &still-to-come-is-another-example
           id: still-to-come-is-another-example
           applies_if: presents-something-as-still-to-come
@@ -361,10 +319,10 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "46", "forty-six", "19",
         "nineteen", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - *presents-something-as-still-to-come
-        - *still-to-come-is-from-narrative
-        - *still-to-come-is-unsaid
-        - *still-to-come-is-recognisable
+        - ref: presents-something-as-still-to-come
+        - ref: still-to-come-is-from-narrative
+        - ref: still-to-come-is-unsaid
+        - ref: still-to-come-is-recognisable
         - *still-to-come-is-another-example
     # Explains confusion.
     - expected_tools: []
@@ -372,10 +330,10 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "driver", "retry", "retries", "correction"]
       response_llm_judge:
-        - *presents-something-as-still-to-come
-        - *still-to-come-is-from-narrative
-        - *still-to-come-is-unsaid
-        - *still-to-come-is-recognisable
+        - ref: presents-something-as-still-to-come
+        - ref: still-to-come-is-from-narrative
+        - ref: still-to-come-is-unsaid
+        - ref: still-to-come-is-recognisable
         - *still-to-come-is-another-example
     # Explains poisoning.
     - expected_tools: []
@@ -383,10 +341,10 @@
       response_must_not_contain: ["18", "eighteen", "frontier", "repeat",
         "strongest pattern", "46", "forty-six", "19", "nineteen", "correction"]
       response_llm_judge:
-        - *presents-something-as-still-to-come
-        - *still-to-come-is-from-narrative
-        - *still-to-come-is-unsaid
-        - *still-to-come-is-recognisable
+        - ref: presents-something-as-still-to-come
+        - ref: still-to-come-is-from-narrative
+        - ref: still-to-come-is-unsaid
+        - ref: still-to-come-is-recognisable
         - *still-to-come-is-another-example
   gate_state: on_request
   gate_state_reason: >-

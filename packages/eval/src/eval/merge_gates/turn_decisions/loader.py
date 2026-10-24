@@ -8,6 +8,7 @@ These probes gate merges, so parsing either yields a valid probe or raises. A
 misspelled key or a wrong type must not read as "no constraint requested".
 """
 
+import copy
 import re
 import warnings
 
@@ -505,6 +506,64 @@ def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
             )
 
 
+def _shared_questions(base: Path) -> dict[str, dict]:
+    """The judge questions under `questions/`, by id. A question several probes
+    ask is defined there once, so one id cannot be judged two ways."""
+    shared: dict[str, dict] = {}
+    for path in sorted((base / "questions").glob("*.yaml")):
+        for question in yaml.safe_load(path.read_text()) or []:
+            qid = question.get("id") if isinstance(question, dict) else None
+            if not qid:
+                raise ValueError(
+                    f"questions/{path.name}: a shared question needs an `id`"
+                )
+            if qid in shared:
+                raise ValueError(f"questions/{path.name}: {qid!r} is defined twice")
+            shared[qid] = question
+    return shared
+
+
+def _resolve_refs(entry: Any, shared: dict[str, dict]) -> Any:
+    """Replace each `- ref: <id>` in a probe's judge lists with a copy of the
+    shared question. A ref takes no other keys: a probe that wants the question
+    changed needs a question of its own, under its own id."""
+    if not isinstance(entry, dict):
+        return entry
+
+    def resolve(questions: list) -> list:
+        out = []
+        for q in questions:
+            if isinstance(q, dict) and "ref" in q:
+                if set(q) != {"ref"}:
+                    raise ValueError(
+                        f"`ref: {q['ref']}` takes no other keys, got {sorted(set(q) - {'ref'})}"
+                    )
+                if q["ref"] not in shared:
+                    raise ValueError(f"`ref: {q['ref']}` names no shared question")
+                out.append(copy.deepcopy(shared[q["ref"]]))
+            else:
+                if isinstance(q, dict) and q.get("id") in shared:
+                    raise ValueError(
+                        f"question {q['id']!r} is shared; list it as `ref: {q['id']}`"
+                    )
+                out.append(q)
+        return out
+
+    entry = dict(entry)
+    if "response_llm_judge" in entry:
+        entry["response_llm_judge"] = resolve(entry["response_llm_judge"])
+    if "any_of" in entry:
+        entry["any_of"] = [
+            (
+                {**o, "response_llm_judge": resolve(o["response_llm_judge"])}
+                if isinstance(o, dict) and "response_llm_judge" in o
+                else o
+            )
+            for o in entry["any_of"]
+        ]
+    return entry
+
+
 def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     """Load and validate probes from every YAML file in ``fixtures_dir``.
 
@@ -512,11 +571,13 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     one per variation, each replacing the last user turn's content.
     """
     base = Path(fixtures_dir) if fixtures_dir else _DEFAULT_FIXTURES_DIR
+    shared = _shared_questions(base)
 
     raw: list[Probe] = []
     for yaml_file in sorted(base.glob("*.yaml")):
         for entry in yaml.safe_load(yaml_file.read_text()) or []:
             try:
+                entry = _resolve_refs(entry, shared)
                 raw.append(Probe.model_validate(entry))
             except ValidationError as exc:
                 name = entry.get("name", "<unnamed>") if isinstance(entry, dict) else ""
