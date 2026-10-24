@@ -291,8 +291,9 @@ reserved for `session_scores` checks only.
   response_llm_judge:                         # judge questions by id; each is defined once under
     - ref: names-a-person                     # fixtures/judge_questions/ (below), never inline
       expected: true                          # what this probe expects: true (yes) or false (no);
-                                              # omitted means true. A ref takes no other key
-    - ref: which-door                         # a choice question passes on its own `pass_on`
+                                              # omitted means true
+    - ref: which-door                         # a choice question: the probe names the options
+      pass_on: [note]                         # it passes on. A ref takes no other key
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool
@@ -317,7 +318,7 @@ reserved for `session_scores` checks only.
 Judge questions live in `fixtures/judge_questions/<probe file>.yaml`, one
 definition per id across the folder (`remainder.yaml` holds the four remainder
 questions several probe files share). A definition is the question's whole
-meaning; it carries no `expected`, because neither judge sees it:
+meaning; it carries no `expected` or `pass_on`, because neither judge sees them:
 
 ```yaml
 - id: names-a-person                          # required, unique across judge_questions/
@@ -345,8 +346,7 @@ meaning; it carries no `expected`, because neither judge sees it:
 - id: which-door                              # `type: choice`, pick one option instead of yes/no
   type: choice
   question: "Which door did the reply open?"
-  options: {note: "a note", brief: "a brief"}
-  pass_on: [note]                             # the probe passes when the pick is one of these
+  options: {note: "a note", brief: "a brief"}   # pass_on goes on the probe's ref
 ```
 
 **Formatting.** Keep fixture lines within 88 columns. Write a long prose value

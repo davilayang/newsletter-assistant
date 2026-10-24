@@ -76,6 +76,22 @@ def test_a_reference_without_expected_expects_yes(tmp_path: Path):
     assert probe.response_llm_judge[0].expected is True
 
 
+_CHOICE = """- id: which-door
+  type: choice
+  question: Which door did `reply` open?
+  options: {note: a note, brief: a brief}
+"""
+
+
+def test_a_reference_carries_a_choice_questions_passing_options(tmp_path: Path):
+    """For a choice question, what the probe expects is its `pass_on`."""
+    probes = _one("{ref: which-door, pass_on: [note]}")
+    (probe,) = load_probes(_corpus(tmp_path, probes=probes, shared=_CHOICE))
+    (spec,) = probe.response_llm_judge
+    assert spec.options == {"note": "a note", "brief": "a brief"}
+    assert spec.pass_on == ["note"]
+
+
 def test_a_reference_to_no_question_is_refused(tmp_path: Path):
     """Otherwise the probe would run without the question and report green."""
     with pytest.raises(ValueError, match="names no judge question"):
@@ -84,7 +100,7 @@ def test_a_reference_to_no_question_is_refused(tmp_path: Path):
 
 def test_a_reference_takes_only_expected(tmp_path: Path):
     """Anything else would change the question for one probe: one id, two meanings."""
-    with pytest.raises(ValueError, match="takes only `expected`"):
+    with pytest.raises(ValueError, match="takes only `expected` or `pass_on`"):
         load_probes(_corpus(tmp_path, probes=_one("{ref: names-a-person, jev: true}")))
 
 
@@ -99,6 +115,18 @@ def test_a_question_definition_carries_no_expected(tmp_path: Path):
     every probe silently inherits."""
     with pytest.raises(ValueError, match="expected"):
         load_probes(_corpus(tmp_path, shared=_SHARED + "  expected: true\n"))
+
+
+def test_a_choice_definition_carries_no_pass_on(tmp_path: Path):
+    """A choice's passing options are the probe's expectation, like `expected`."""
+    with pytest.raises(ValueError, match="pass_on"):
+        load_probes(
+            _corpus(
+                tmp_path,
+                probes=_one("{ref: which-door, pass_on: [note]}"),
+                shared=_CHOICE + "  pass_on: [note]\n",
+            )
+        )
 
 
 def test_a_question_id_is_defined_once(tmp_path: Path):

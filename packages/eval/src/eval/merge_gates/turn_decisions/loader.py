@@ -506,10 +506,16 @@ def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
             )
 
 
+# What a probe expects of a question, written on its ref: `expected` for a
+# yes/no question, `pass_on` for a choice. Neither judge sees either.
+_PROBE_EXPECTS = ("expected", "pass_on")
+
+
 def _judge_questions(base: Path) -> dict[str, dict]:
     """Every judge question under `judge_questions/`, by id. Each is defined
     once, so one id cannot be judged two ways. A definition carries no
-    `expected`: that is what a probe expects of it, written on the probe's ref."""
+    `expected` or `pass_on`: that is what a probe expects of it, written on the
+    probe's ref."""
     questions: dict[str, dict] = {}
     for path in sorted((base / "judge_questions").glob("*.yaml")):
         where = f"judge_questions/{path.name}"
@@ -519,9 +525,10 @@ def _judge_questions(base: Path) -> dict[str, dict]:
                 raise ValueError(f"{where}: a judge question needs an `id`")
             if qid in questions:
                 raise ValueError(f"{where}: {qid!r} is defined twice")
-            if "expected" in question:
+            carried = [k for k in _PROBE_EXPECTS if k in question]
+            if carried:
                 raise ValueError(
-                    f"{where}: {qid!r} carries `expected`; a probe states what it "
+                    f"{where}: {qid!r} carries {carried}; a probe states what it "
                     "expects on its `ref`"
                 )
             questions[qid] = question
@@ -530,8 +537,9 @@ def _judge_questions(base: Path) -> dict[str, dict]:
 
 def _resolve_refs(entry: Any, questions: dict[str, dict]) -> Any:
     """Replace each `- ref: <id>` in a probe's judge lists with a copy of the
-    question, plus the probe's `expected` (yes when omitted). A ref takes no
-    other key: anything else would change the question for one probe."""
+    question, plus what the probe expects of it: `expected` (yes when omitted)
+    or a choice's `pass_on`. A ref takes no other key: anything else would
+    change the question for one probe."""
     if not isinstance(entry, dict):
         return entry
 
@@ -544,16 +552,15 @@ def _resolve_refs(entry: Any, questions: dict[str, dict]) -> Any:
                     f"judge question {qid!r} is written inline; define it under "
                     "judge_questions/ and list it as `ref: <id>`"
                 )
-            extra = sorted(set(q) - {"ref", "expected"})
+            extra = sorted(set(q) - {"ref", *_PROBE_EXPECTS})
             if extra:
                 raise ValueError(
-                    f"`ref: {q['ref']}` takes only `expected`, got {extra}"
+                    f"`ref: {q['ref']}` takes only `expected` or `pass_on`, got {extra}"
                 )
             if q["ref"] not in questions:
                 raise ValueError(f"`ref: {q['ref']}` names no judge question")
             resolved = copy.deepcopy(questions[q["ref"]])
-            if "expected" in q:
-                resolved["expected"] = q["expected"]
+            resolved.update({k: q[k] for k in _PROBE_EXPECTS if k in q})
             out.append(resolved)
         return out
 
