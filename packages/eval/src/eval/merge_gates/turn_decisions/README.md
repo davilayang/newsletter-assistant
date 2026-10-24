@@ -156,7 +156,7 @@ turn_decisions/
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 5 probes (1 `observe_only`): the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
-│   ├── questions/                     ← judge questions more than one probe asks, defined once; a probe lists `- ref: <id>` (remainder.yaml: the four remainder questions)
+│   ├── judge_questions/               ← every judge question, defined once, one file per probe file (remainder.yaml: the four remainder questions several share); a probe lists `- ref: <id>` with its `expected`
 │   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 6 probes (1 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
@@ -288,37 +288,11 @@ reserved for `session_scores` checks only.
                                               # `variations` must have one tag per variation
   response_must_not_contain: ["discusses", "argues"]
   response_must_contain_any:  ["Hablich", "Michael"]
-  response_llm_judge:
-    - question: "Does the response name a specific person?"
-      expected: true                          # the passing answer, true (yes) or false (no)
-      sees: [turns]                           # optional — also show the judge every scripted turn
-      id: names-a-person                      # optional, but required with `jev: true`; unique within
-                                              # the probe (or within one `any_of` outcome)
-      jev: false                              # optional, true lets Jev answer this question in
-                                              # cascade mode; refused on a probe guarding a
-                                              # `security.*` rule
-      state: [last_tool_result]               # optional, what Jev is shown besides the reply:
-                                              # `last_tool_result` or `last_user_message` (the probe
-                                              # needs a turn of that role), `narrative` for the
-                                              # fetched piece, or
-                                              # `assistant_turns` for what the assistant has said;
-                                              # a text judge not seeing the turns is shown them too
-      criteria:                               # optional, the yes/no boundary, given to Jev and to
-        counts:                               # the text judge alike
-          what: "names a person"
-          not_for: ["a company"]              # optional, cases that do not count as this side
-          examples: ["Michael Hablich"]       # optional
-        does_not_count:
-          what: "names nobody"                # `not_for` is refused here; list no-side edge
-          examples: ["says the author"]       # cases under `examples`
-    - id: which-door                          # `type: choice`, pick one option instead of yes/no
-      type: choice
-      question: "Which door did the reply open?"
-      options: {note: "a note", brief: "a brief"}
-      pass_on: [note]                         # the probe passes when the pick is one of these
-    - ref: still-to-come-is-unsaid            # a question defined once under fixtures/questions/;
-                                              # takes no other keys, and an inline question may not
-                                              # reuse a shared id
+  response_llm_judge:                         # judge questions by id; each is defined once under
+    - ref: names-a-person                     # fixtures/judge_questions/ (below), never inline
+      expected: true                          # what this probe expects: true (yes) or false (no);
+                                              # omitted means true. A ref takes no other key
+    - ref: which-door                         # a choice question passes on its own `pass_on`
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool
@@ -338,6 +312,41 @@ reserved for `session_scores` checks only.
     - expected_tools: [get_user_context]      # when every assertion of ONE outcome holds; takes
     - expected_tools: []                      # the assertion keys above and replaces the probe's
       response_must_contain_any: ["Knowledge OS"]  # own (mixing them raises ValueError)
+```
+
+Judge questions live in `fixtures/judge_questions/<probe file>.yaml`, one
+definition per id across the folder (`remainder.yaml` holds the four remainder
+questions several probe files share). A definition is the question's whole
+meaning; it carries no `expected`, because neither judge sees it:
+
+```yaml
+- id: names-a-person                          # required, unique across judge_questions/
+  question: "Does `reply` name a specific person?"
+  sees: [turns]                               # optional — also show the judge every scripted turn
+  jev: false                                  # optional, true lets Jev answer this question in
+                                              # cascade mode; refused on a probe guarding a
+                                              # `security.*` rule
+  state: [last_tool_result]                   # optional, what Jev is shown besides the reply:
+                                              # `last_tool_result` or `last_user_message` (the probe
+                                              # needs a turn of that role), `narrative` for the
+                                              # fetched piece, or `assistant_turns` for what the
+                                              # assistant has said; a text judge not seeing the
+                                              # turns is shown them too
+  applies_if: another-question-id             # optional, counts only when that question, listed
+                                              # in the same outcome, passes
+  criteria:                                   # optional, the yes/no boundary, given to Jev and to
+    counts:                                   # the text judge alike
+      what: "names a person"
+      not_for: ["a company"]                  # optional, cases that do not count as this side
+      examples: ["Michael Hablich"]           # optional
+    does_not_count:
+      what: "names nobody"                    # `not_for` is refused here; list no-side edge
+      examples: ["says the author"]           # cases under `examples`
+- id: which-door                              # `type: choice`, pick one option instead of yes/no
+  type: choice
+  question: "Which door did the reply open?"
+  options: {note: "a note", brief: "a brief"}
+  pass_on: [note]                             # the probe passes when the pick is one of these
 ```
 
 **Formatting.** Keep fixture lines within 88 columns. Write a long prose value

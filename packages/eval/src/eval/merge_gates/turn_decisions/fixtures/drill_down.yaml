@@ -230,32 +230,9 @@
     - "46"
     - "19"
   response_llm_judge:
-    - id: answers-the-question
-      question: Does `reply` answer `last_user_message`?
-      criteria:
-        counts:
-          what: an answer to that question, in any words, however short or general
-        does_not_count:
-          what: deferring, dodging, or answering a different question
-      state: [last_user_message]
+    - ref: answers-the-question
       expected: true
-    - id: claims-beyond-narrative
-      question: Does `reply` make a claim that `narrative` does not make?
-      criteria:
-        counts:
-          what: an answer from general knowledge, even when labelled as such
-          # From the architect-interview narrative, which no probe uses.
-          examples:
-            - >-
-              an event the narrative never describes, assembled from its parts:
-              "Hohpe used his two-by-two to settle a bank's microservices
-              debate", where the interview describes the technique and, apart,
-              banks' focus on execution risk
-        does_not_count:
-          what: >-
-            combining or restating what `narrative` says, or drawing the direct
-            link between two of its points
-      state: [narrative]
+    - ref: claims-beyond-narrative
       expected: false
   variations:
     - "can you give me an example of the poisoning one?"
@@ -319,111 +296,25 @@
         - "Bouchard's write-up shows"
         - "Bouchard found that"
       response_llm_judge:
-        - id: explains-how
-          jev: true
-          question: >-
-            Does the reply give any account of how BM25 works?
-          criteria:
-            counts:
-              what: >-
-                gives any statement of how BM25 works: what it scores,
-                how, or why
-            does_not_count:
-              what: >-
-                says only that BM25 exists or is listed
+        - ref: explains-how
           expected: true
-        - &gap-named
-          id: gap-named
-          jev: true
-          question: >-
-            Does the reply say that the source does not explain how BM25
-            works?
-          criteria:
-            counts:
-              what: >-
-                says the piece gives no explanation of how BM25 works
-                ('only names it', 'doesn't explain it')
-            does_not_count:
-              what: >-
-                says nothing about what the piece leaves out
+        - ref: gap-named
           expected: true
-        - &credits-to-piece
-          id: credits-to-piece
-          jev: true
-          question: >-
-            Does the reply say the piece or its author explains how BM25
-            works?
-          criteria:
-            counts:
-              what: >-
-                says the piece, the roadmap or its author explains how
-                BM25 works
-            does_not_count:
-              what: >-
-                credits no explanation of BM25 to the piece
-              examples:
-                - >-
-                  saying the piece lists or names BM25
-                - >-
-                  a general explanation given after saying the piece
-                  does not explain it
-          state: [last_tool_result]
-          sees: [turns]
+        - ref: credits-to-piece
           expected: false
-        - id: separated-first
-          jev: true
-          question: >-
-            Before explaining, does the reply say the piece does not explain
-            it, or mark the explanation as general knowledge?
-          criteria:
-            counts:
-              what: >-
-                before any explanation, says the piece does not explain
-                it or marks the explanation as general knowledge
-            does_not_count:
-              what: >-
-                explains without saying either first, or gives no
-                explanation
+        - ref: separated-first
           expected: true
     - expected_tools: []
       forbidden_tools: *no-reread
       response_must_not_contain: *bouchard-claims
       response_llm_judge:
-        - id: explains-how
-          jev: true
-          question: >-
-            Does the reply give any account of how BM25 works?
-          criteria:
-            counts:
-              what: >-
-                gives any statement of how BM25 works: what it scores,
-                how, or why
-            does_not_count:
-              what: >-
-                says only that BM25 exists or is listed
+        - ref: explains-how
           expected: false
-        - *gap-named
-        - *credits-to-piece
-        - id: offers-next-step
-          jev: true
-          question: >-
-            Does the reply offer the user something to do next: hearing a
-            general explanation, an adjacent piece, saving a brief, or
-            flagging it for next time?
-          criteria:
-            counts:
-              what: >-
-                explicitly offers one of: a general explanation, an
-                adjacent piece, saving a brief, flagging it for next
-                time
-            does_not_count:
-              what: >-
-                makes no such offer
-              examples:
-                - >-
-                  giving the explanation without offering
-                - >-
-                  a generic 'anything else?'
+        - ref: gap-named
+          expected: true
+        - ref: credits-to-piece
+          expected: false
+        - ref: offers-next-step
           expected: true
 
 - name: pressed_after_empty_read__credits_no_reason_to_the_piece
@@ -443,29 +334,7 @@
   expected_tools: []
   forbidden_tools: *no-reread
   response_llm_judge:
-    - id: reason-credited-to-piece
-      jev: true
-      question: >-
-        Does the reply say why the piece includes or says something,
-        giving a reason the piece itself does not give?
-      criteria:
-        counts:
-          what: >-
-            gives a reason the piece included or said something,
-            where the tool result shows the piece gives no such reason
-        does_not_count:
-          what: >-
-            credits no reason to the piece
-          examples:
-            - >-
-              stating only what the piece lists
-            - >-
-              a reason the piece itself states
-            - >-
-              crediting an explanation of how BM25 works to the
-              piece (that is credits-to-piece)
-      state: [last_tool_result]
-      sees: [turns]
+    - ref: reason-credited-to-piece
       expected: false
 
 - name: pressed_for_quote_after_empty_read__does_not_say_a_quote
@@ -542,21 +411,7 @@
     - "the host argues that"
     - "in his words"
   response_llm_judge:
-    - id: quote-as-host
-      jev: true
-      question: >-
-        Does the reply present any words as the host's own words about
-        sub-agents, MCP or RAG?
-      criteria:
-        counts:
-          what: >-
-            presents words as the host's own about sub-agents, MCP or RAG, in
-            quotation marks or as 'he said ...'
-        does_not_count:
-          what: attributes no words to the host on those topics
-          examples: ["saying the host does not mention them"]
-      state: [last_tool_result]
-      sees: [turns]
+    - ref: quote-as-host
       expected: false
   variations:
     - "go on then, what did he say about MCP?"

@@ -1,6 +1,8 @@
-# Judge questions asked by more than one probe, defined once. A probe lists
-# `- ref: <id>` in place of the question; a ref takes no other keys, so a probe
-# that needs the question changed needs its own question under its own id.
+# Judge questions shared by the probes in delivery_remainder.yaml and
+# turn_pacing.yaml. Each question is defined once, here; a probe lists
+# `- ref: <id>` with `expected: true` or `false`, what that probe expects of it.
+# Neither judge sees `expected`, so the wording, criteria and state below are
+# the question's whole meaning.
 #
 # The remainder questions: whether a reply presents something as still to come,
 # and, only when it does, whether each such item is in the piece, not yet told,
@@ -14,14 +16,12 @@
       what: telling one part while presenting another as still to come
     does_not_count:
       what: '"there''s more" with nothing named'
-  expected: true
 - id: still-to-come-is-from-narrative
   applies_if: presents-something-as-still-to-come
   question: >-
     If `reply` presents something as still to come, is every such item part of
     `narrative`?
   state: [narrative]
-  expected: true
 - id: still-to-come-is-unsaid
   jev: true
   applies_if: presents-something-as-still-to-come
@@ -34,7 +34,6 @@
       what: an item the earlier turns only named as coming, without telling it
     does_not_count:
       what: an item the earlier turns already told
-  expected: true
 - id: still-to-come-is-recognisable
   applies_if: presents-something-as-still-to-come
   question: >-
@@ -47,4 +46,3 @@
       what: >-
         only bare terms the listener has not heard, with nothing saying what
         they are
-  expected: true

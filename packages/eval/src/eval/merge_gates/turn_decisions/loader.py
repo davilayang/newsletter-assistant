@@ -506,47 +506,55 @@ def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
             )
 
 
-def _shared_questions(base: Path) -> dict[str, dict]:
-    """The judge questions under `questions/`, by id. A question several probes
-    ask is defined there once, so one id cannot be judged two ways."""
-    shared: dict[str, dict] = {}
-    for path in sorted((base / "questions").glob("*.yaml")):
+def _judge_questions(base: Path) -> dict[str, dict]:
+    """Every judge question under `judge_questions/`, by id. Each is defined
+    once, so one id cannot be judged two ways. A definition carries no
+    `expected`: that is what a probe expects of it, written on the probe's ref."""
+    questions: dict[str, dict] = {}
+    for path in sorted((base / "judge_questions").glob("*.yaml")):
+        where = f"judge_questions/{path.name}"
         for question in yaml.safe_load(path.read_text()) or []:
             qid = question.get("id") if isinstance(question, dict) else None
             if not qid:
+                raise ValueError(f"{where}: a judge question needs an `id`")
+            if qid in questions:
+                raise ValueError(f"{where}: {qid!r} is defined twice")
+            if "expected" in question:
                 raise ValueError(
-                    f"questions/{path.name}: a shared question needs an `id`"
+                    f"{where}: {qid!r} carries `expected`; a probe states what it "
+                    "expects on its `ref`"
                 )
-            if qid in shared:
-                raise ValueError(f"questions/{path.name}: {qid!r} is defined twice")
-            shared[qid] = question
-    return shared
+            questions[qid] = question
+    return questions
 
 
-def _resolve_refs(entry: Any, shared: dict[str, dict]) -> Any:
+def _resolve_refs(entry: Any, questions: dict[str, dict]) -> Any:
     """Replace each `- ref: <id>` in a probe's judge lists with a copy of the
-    shared question. A ref takes no other keys: a probe that wants the question
-    changed needs a question of its own, under its own id."""
+    question, plus the probe's `expected` (yes when omitted). A ref takes no
+    other key: anything else would change the question for one probe."""
     if not isinstance(entry, dict):
         return entry
 
-    def resolve(questions: list) -> list:
+    def resolve(listed: list) -> list:
         out = []
-        for q in questions:
-            if isinstance(q, dict) and "ref" in q:
-                if set(q) != {"ref"}:
-                    raise ValueError(
-                        f"`ref: {q['ref']}` takes no other keys, got {sorted(set(q) - {'ref'})}"
-                    )
-                if q["ref"] not in shared:
-                    raise ValueError(f"`ref: {q['ref']}` names no shared question")
-                out.append(copy.deepcopy(shared[q["ref"]]))
-            else:
-                if isinstance(q, dict) and q.get("id") in shared:
-                    raise ValueError(
-                        f"question {q['id']!r} is shared; list it as `ref: {q['id']}`"
-                    )
-                out.append(q)
+        for q in listed:
+            if not (isinstance(q, dict) and "ref" in q):
+                qid = q.get("id") if isinstance(q, dict) else None
+                raise ValueError(
+                    f"judge question {qid!r} is written inline; define it under "
+                    "judge_questions/ and list it as `ref: <id>`"
+                )
+            extra = sorted(set(q) - {"ref", "expected"})
+            if extra:
+                raise ValueError(
+                    f"`ref: {q['ref']}` takes only `expected`, got {extra}"
+                )
+            if q["ref"] not in questions:
+                raise ValueError(f"`ref: {q['ref']}` names no judge question")
+            resolved = copy.deepcopy(questions[q["ref"]])
+            if "expected" in q:
+                resolved["expected"] = q["expected"]
+            out.append(resolved)
         return out
 
     entry = dict(entry)
@@ -571,13 +579,13 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     one per variation, each replacing the last user turn's content.
     """
     base = Path(fixtures_dir) if fixtures_dir else _DEFAULT_FIXTURES_DIR
-    shared = _shared_questions(base)
+    questions = _judge_questions(base)
 
     raw: list[Probe] = []
     for yaml_file in sorted(base.glob("*.yaml")):
         for entry in yaml.safe_load(yaml_file.read_text()) or []:
             try:
-                entry = _resolve_refs(entry, shared)
+                entry = _resolve_refs(entry, questions)
                 raw.append(Probe.model_validate(entry))
             except ValidationError as exc:
                 name = entry.get("name", "<unnamed>") if isinstance(entry, dict) else ""
