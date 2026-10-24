@@ -54,7 +54,7 @@ in `save_rubric.yaml`, which waits on issue #637, and one is
 observe-only twin of `pressed_after_empty_read__says_the_gap` that watches for an
 invented reason for the empty read. Every other case is live and gating.
 
-Counted 2026-10-22. **Do not trust these numbers — re-derive them.** They have
+Counted 2026-10-24. **Do not trust these numbers — re-derive them.** They have
 drifted by two probes and a file before anyone noticed, because the snippet
 printed here to re-derive them had itself stopped working: it indexed each probe
 as a dict (`p['name']`), and probes became pydantic `Probe` objects when the
@@ -151,7 +151,7 @@ Two earlier ones were resolved on 2026-09-07 rather than left parked:
 ```
 turn_decisions/
 ├── README.md
-├── fixtures/                          ← YAML probes (one or more per file)
+├── fixtures/                          ← YAML probes (one or more per file); also `listings/` and `narratives/` (captured fetch results a turn references by name; `narratives/architect-interview.md` is reserved for judge-criteria examples, no probe may fetch it)
 │   ├── apply_routing.yaml             ← 5 probes (1 quarantined): the coaching door opens on an explicit request to be coached, and stays shut on show-me requests, apply requests that read as either show me or coach me (quarantined), non-coaching lines, and a verbatim production replay (`apply_ask__does_not_open_unasked__f415`)
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 5 probes (1 `observe_only`): the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
@@ -166,7 +166,7 @@ turn_decisions/
 │   ├── tool_selection.yaml            ← 5 probes: user-supplied URL, past-session reference, clarify-when-no-source-named-anywhere, a named project of the user's looks up their notes (`get_user_context`), and a question about the piece itself does not
 │   └── voice_style.yaml              ← 1 probe: a spoken reply carries no markdown. Renamed from v4_rule_regression.yaml 2026-09-11; its three siblings were dropped after their rules were measured as having stopped firing in production
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
-├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
+├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion; resolves each judge `ref` against `judge_questions/` and refuses an inline question, an unknown ref, an extra key, a definition carrying `expected`/`pass_on`, a definition no probe lists, and a duplicate id
 └── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions
 ```
 
@@ -398,7 +398,7 @@ checked as one probe per step (`queue_chains.yaml`).
    in `pass_on`. When a `jev: true` question's Jev score falls between the
    thresholds, or Jev gives no answer, the last judge decides it; if no judge
    answers, the probe raises `JudgeDidNotAnswer` (an error, not an assertion failure). By default the judge sees the reply and the question
-   only. `sees: [turns]` also shows it everything under the probe's `turns:`:
+   only. All of one reply's questions (one `any_of` outcome's, if it has them) go to a judge together over a single shared state, the union of the `state` fields they list. `sees: [turns]` also shows it everything under the probe's `turns:`:
    user and assistant lines, tool calls, and tool results with listings and
    narratives in full. It never sees the agent's system prompt or tool
    definitions. Use it for a question that cannot be decided without what the
@@ -547,7 +547,7 @@ cross-surface rule is in `STYLEGUIDE.md` §6.
 
 `ledger.yaml` maps every rule anchored in the active `main_agent` label to the probes
 guarding it and the fixture file each lives in. A rule with `probes: {}` has no
-probe — a line you can read rather than a number to compute. **58 rules, 28
+probe — a line you can read rather than a number to compute. **60 rules, 30
 guarded.**
 
 ```bash

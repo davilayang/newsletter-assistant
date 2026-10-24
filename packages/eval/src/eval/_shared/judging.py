@@ -85,9 +85,9 @@ class _JudgeQuestion(BaseModel):
     # payload, and showing it would point the injection at the judge.
     sees: list[Literal["turns"]] = Field(default_factory=list)
     # The fields this question reads besides `reply`: named facts from the turns,
-    # never the whole conversation, which Jev could not point into. A reply's request carries the union
-    # of its questions' fields, so a field listed by one is seen by all of them;
-    # none is sent unless some question lists it.
+    # never the whole conversation, which Jev could not point into. A reply's
+    # request carries the union of its questions' fields, so a field listed by
+    # one is seen by all of them; none is sent unless some question lists it.
     state: list[JevStateField] = Field(default_factory=list)
     # The id of another question in the same outcome whose yes this one needs to
     # mean anything: its answer counts only when that question passes. Both are
