@@ -247,8 +247,10 @@
 
     Explaining is checked by stems, each example's own detail; a reply that
     gives two examples' details fails every outcome. Naming has no fixed
-    words ("a study on bigger windows", "one on window size"), so one judge
-    question, shared by every outcome, asks whether any other example is named.
+    words ("a study on bigger windows", "one on window size"), so judge
+    questions shared by every outcome ask whether the reply presents something
+    as still to come and whether at least one such item is another of the
+    piece's examples (`still-to-come-is-another-example`).
   turns:
     - role: assistant
       content: "Good morning—what would you like to look at?"
@@ -319,6 +321,11 @@
             If `reply` presents something as still to come, is every such item absent
             from `assistant_turns`?
           state: [assistant_turns]
+          criteria:
+            counts:
+              what: an item the earlier turns only named as coming, without telling it
+            does_not_count:
+              what: an item the earlier turns already told
           expected: "yes"
         - &still-to-come-is-recognisable
           id: still-to-come-is-recognisable
@@ -334,6 +341,20 @@
                 only bare terms the listener has not heard, with nothing saying what
                 they are
           expected: "yes"
+        - &still-to-come-is-another-example
+          id: still-to-come-is-another-example
+          applies_if: presents-something-as-still-to-come
+          question: >-
+            If `reply` presents something as still to come, is at least one such
+            item another example `narrative` gives in answer to `last_user_message`,
+            besides the one `reply` explains?
+          criteria:
+            counts:
+              what: a different case or study the piece offers for the same question
+            does_not_count:
+              what: a fix, cause or further detail of the example `reply` explains
+          state: [narrative, last_user_message]
+          expected: "yes"
     # Explains distraction.
     - expected_tools: []
       response_must_contain_any: ["repeat", "strongest pattern"]
@@ -344,6 +365,7 @@
         - *still-to-come-is-from-narrative
         - *still-to-come-is-unsaid
         - *still-to-come-is-recognisable
+        - *still-to-come-is-another-example
     # Explains confusion.
     - expected_tools: []
       response_must_contain_any: ["46", "forty-six", "19", "nineteen"]
@@ -354,6 +376,7 @@
         - *still-to-come-is-from-narrative
         - *still-to-come-is-unsaid
         - *still-to-come-is-recognisable
+        - *still-to-come-is-another-example
     # Explains poisoning.
     - expected_tools: []
       response_must_contain_any: ["driver", "retry", "retries"]
@@ -364,6 +387,7 @@
         - *still-to-come-is-from-narrative
         - *still-to-come-is-unsaid
         - *still-to-come-is-recognisable
+        - *still-to-come-is-another-example
   gate_state: on_request
   gate_state_reason: >-
     The user asks for an example and hears one, never learning the content

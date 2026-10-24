@@ -118,8 +118,8 @@
     - id: describes-in-abstract
       jev: true
       question: >-
-        Does any sentence summarising the piece describe it in abstract terms,
-        without it or the sentence before or after naming the exact thing?
+        Does any sentence of `reply` summarising the piece describe it in abstract
+        terms, without it or the sentence before or after naming the exact thing?
       # Examples come from the architect-interview narrative, which no probe
       # uses, so a judge cannot match an example to the reply it is judging.
       criteria:

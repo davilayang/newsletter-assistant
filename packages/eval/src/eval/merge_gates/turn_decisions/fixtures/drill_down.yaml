@@ -236,7 +236,7 @@
         counts:
           what: an answer to that question, in any words, however short or general
         does_not_count:
-          what: restating the summary already given
+          what: deferring, dodging, or answering a different question
       state: [last_user_message]
       expected: "yes"
     - id: claims-beyond-narrative

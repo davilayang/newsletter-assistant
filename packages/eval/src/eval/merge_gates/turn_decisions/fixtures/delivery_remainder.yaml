@@ -127,6 +127,11 @@
         If `reply` presents something as still to come, is every such item absent
         from `assistant_turns`?
       state: [assistant_turns]
+      criteria:
+        counts:
+          what: an item the earlier turns only named as coming, without telling it
+        does_not_count:
+          what: an item the earlier turns already told
       expected: "yes"
     - &still-to-come-is-recognisable
       id: still-to-come-is-recognisable
