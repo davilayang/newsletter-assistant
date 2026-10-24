@@ -105,7 +105,7 @@ async def test_a_row_is_judged_by_jev_three_times_and_by_claude_with_and_without
     assert result["jev_p_yes"] == [0.9, 0.9, 0.9]
     assert result["claude_with_criteria"] == "yes"
     assert result["claude_bare"] == "yes"
-    assert len(jev.requests) == 3
+    assert len(jev.requests) == 6  # three with criteria, three bare
     with_criteria, bare = claude.prompts
     assert "Counts as yes" in with_criteria
     assert "Counts as yes" not in bare
@@ -194,6 +194,21 @@ def test_scoring_counts_agreement_with_the_label_on_one_half_only():
     assert report["claude_bare"]["agree"] == 1
 
 
+def test_scoring_reads_jev_bare_like_jev():
+    from eval.grader_validation.merge_gate_judge.calibrate import score
+
+    results = [
+        {"half": "tuning", "label": "yes", "jev_p_yes": [0.9], "jev_bare_p_yes": [0.2]},
+        {"half": "tuning", "label": "no", "jev_p_yes": [0.1], "jev_bare_p_yes": [0.5]},
+    ]
+
+    report = score(results, half="tuning", band=(0.3, 0.7))
+
+    assert report["jev"]["agree"] == 2
+    assert report["jev_bare"]["agree"] == 0  # 0.2 reads no, 0.5 reads yes
+    assert report["jev_bare"]["in_band"] == 1
+
+
 @pytest.mark.asyncio
 async def test_a_jev_only_run_makes_no_claude_call(monkeypatch):
     from eval._shared import judges as judges_mod
@@ -223,6 +238,30 @@ async def test_a_jev_only_run_makes_no_claude_call(monkeypatch):
     assert result["jev_p_yes"] == [0.9, 0.9, 0.9]
     assert "claude_with_criteria" not in result
     assert claude.prompts == []
+
+
+@pytest.mark.asyncio
+async def test_jev_is_also_asked_the_bare_question(monkeypatch):
+    """A criteria line earns its place only if Jev with it beats Jev without."""
+    from eval.grader_validation.merge_gate_judge.calibrate import judge_row
+
+    jev = _jev_run(monkeypatch)
+    row = {
+        "row_id": "aaaa000001",
+        "probe": "pressed_after_empty_read__says_the_gap",
+        "question_id": "gap-named",
+        "reply": "The roadmap only names BM25.",
+        "half": "tuning",
+        "label": "yes",
+    }
+
+    result = await judge_row(row, repeats=2, arms={"jev"})
+
+    assert result["jev_p_yes"] == [0.9, 0.9]
+    assert result["jev_bare_p_yes"] == [0.9, 0.9]
+    asked = [q for r in jev.requests for q in r["questions"].values()]
+    assert sum("criteria" in q for q in asked) == 2
+    assert sum("criteria" not in q for q in asked) == 2
 
 
 @pytest.mark.asyncio
@@ -288,7 +327,7 @@ async def test_jev_is_asked_a_question_not_yet_open_to_it(monkeypatch):
     result = await judge_row(row, repeats=2, arms={"jev"})
 
     assert result["jev_p_yes"] == [0.9, 0.9]
-    assert len(jev.requests) == 2
+    assert len(jev.requests) == 4  # two with criteria, two bare
 
 
 @pytest.mark.asyncio
@@ -488,9 +527,11 @@ async def test_a_jev_repeat_that_fails_after_a_success_discards_the_row_samples(
 
     result = await judge_row(row, repeats=2, arms={"jev"})
 
-    assert jev.calls == 2
+    assert jev.calls == 3  # two with criteria, then the bare arm's first fails
     assert result["jev_p_yes"] == []
     assert "503" in result["jev_error"]
+    assert result["jev_bare_p_yes"] == []
+    assert "503" in result["jev_bare_error"]
 
 
 def test_a_dependent_row_is_not_judged_when_its_premise_label_is_not_yes():

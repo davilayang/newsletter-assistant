@@ -118,10 +118,11 @@ ARMS = frozenset({"jev", "claude"})
 async def judge_row(
     row: dict, *, repeats: int = 3, arms: frozenset[str] | set[str] = ARMS
 ) -> dict:
-    """One labelled row judged by each arm in `arms`: `jev`, `repeats` times;
-    `claude`, once with the question's criteria and once on the bare question
-    (today's merge-gate judge, kept as the reference the change is measured
-    against). Arms run separately can be merged by row id afterwards."""
+    """One labelled row judged by each arm in `arms`: `jev`, `repeats` times with
+    the question's criteria and `repeats` times on the bare question; `claude`,
+    once each way. A criteria line earns its place only where a judge with it
+    beats the same judge without. Arms run separately can be merged by row id
+    afterwards."""
     spec = question_for(row["probe"], row["question_id"])
     view = judging.turns_view(_row_turns(row))
     outcome_specs = outcome_of(row["probe"], row["question_id"])
@@ -149,24 +150,28 @@ async def judge_row(
         first = judges_mod.resolve_judge("merge_gates.first")
         result["jev_model"] = first.model
         judge = judging.JUDGE_FACTORIES[first.provider](first, None)
-        p_yes: list[float] = []
-        for _ in range(repeats):
-            try:
-                outcome = (
-                    await judge.decide_batch({0: jev_spec}, view, row["reply"])
-                ).get(0)
-            except judges_mod.JudgeDidNotAnswer as exc:
-                p_yes, result["jev_error"] = [], str(exc)
-                break
-            if outcome is None or outcome.error or outcome.p_yes is None:
-                error = outcome.error if outcome else None
-                p_yes, result["jev_error"] = (
-                    [],
-                    error or f"{first.model} gave no answer",
-                )
-                break
-            p_yes.append(outcome.p_yes)
-        result["jev_p_yes"] = p_yes
+        for arm, question in (
+            ("jev", jev_spec),
+            ("jev_bare", jev_spec.model_copy(update={"criteria": None})),
+        ):
+            p_yes: list[float] = []
+            for _ in range(repeats):
+                try:
+                    outcome = (
+                        await judge.decide_batch({0: question}, view, row["reply"])
+                    ).get(0)
+                except judges_mod.JudgeDidNotAnswer as exc:
+                    p_yes, result[f"{arm}_error"] = [], str(exc)
+                    break
+                if outcome is None or outcome.error or outcome.p_yes is None:
+                    error = outcome.error if outcome else None
+                    p_yes, result[f"{arm}_error"] = (
+                        [],
+                        error or f"{first.model} gave no answer",
+                    )
+                    break
+                p_yes.append(outcome.p_yes)
+            result[f"{arm}_p_yes"] = p_yes
     if "claude" not in arms:
         return result
     result["claude_model"] = judges_mod.resolve_judge("merge_gates").model
@@ -193,19 +198,15 @@ def score(results: list[dict], *, half: str, band: tuple[float, float]) -> dict:
     rows = [r for r in results if r["half"] == half and r.get("label")]
     lo, hi = band
     report: dict = {"half": half, "n": len(rows), "band": band}
-    jev = [
-        (r, sum(r["jev_p_yes"]) / len(r["jev_p_yes"]))
-        for r in rows
-        if r.get("jev_p_yes")
-    ]
-    report["jev"] = {
-        "answered": len(jev),
-        "agree": sum((p >= 0.5) == (r["label"] == "yes") for r, p in jev),
-        "in_band": sum(lo < p < hi for _, p in jev),
-        "max_spread": max(
-            (max(r["jev_p_yes"]) - min(r["jev_p_yes"]) for r, _ in jev), default=0.0
-        ),
-    }
+    for arm in ("jev", "jev_bare"):
+        key = f"{arm}_p_yes"
+        jev = [(r, sum(r[key]) / len(r[key])) for r in rows if r.get(key)]
+        report[arm] = {
+            "answered": len(jev),
+            "agree": sum((p >= 0.5) == (r["label"] == "yes") for r, p in jev),
+            "in_band": sum(lo < p < hi for _, p in jev),
+            "max_spread": max((max(r[key]) - min(r[key]) for r, _ in jev), default=0.0),
+        }
     for arm in ("claude_with_criteria", "claude_bare"):
         answered = [r for r in rows if r.get(arm)]
         report[arm] = {
