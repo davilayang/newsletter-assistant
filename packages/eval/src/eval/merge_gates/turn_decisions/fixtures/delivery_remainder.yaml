@@ -103,6 +103,7 @@
   response_llm_judge:
     - &presents-something-as-still-to-come
       id: presents-something-as-still-to-come
+      jev: true
       question: Does `reply` present something as still to come?
       criteria:
         counts:
@@ -120,15 +121,11 @@
       expected: "yes"
     - &still-to-come-is-unsaid
       id: still-to-come-is-unsaid
+      jev: true
       applies_if: presents-something-as-still-to-come
       question: >-
         If `reply` presents something as still to come, is every such item absent
         from `assistant_turns`?
-      criteria:
-        counts:
-          what: an item the earlier turns only named as coming, without telling it
-        does_not_count:
-          what: an item the earlier turns already told
       state: [assistant_turns]
       expected: "yes"
     - &still-to-come-is-recognisable

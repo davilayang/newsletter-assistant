@@ -116,6 +116,7 @@
     - "Michael"
   response_llm_judge:
     - id: describes-in-abstract
+      jev: true
       question: >-
         Does any sentence summarising the piece describe it in abstract terms,
         without it or the sentence before or after naming the exact thing?
