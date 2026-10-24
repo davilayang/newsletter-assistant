@@ -304,7 +304,7 @@
               what: telling one part while presenting another as still to come
             does_not_count:
               what: '"there''s more" with nothing named'
-          expected: "yes"
+          expected: true
         - &still-to-come-is-from-narrative
           id: still-to-come-is-from-narrative
           applies_if: presents-something-as-still-to-come
@@ -312,7 +312,7 @@
             If `reply` presents something as still to come, is every such item part of
             `narrative`?
           state: [narrative]
-          expected: "yes"
+          expected: true
         - &still-to-come-is-unsaid
           id: still-to-come-is-unsaid
           jev: true
@@ -326,7 +326,7 @@
               what: an item the earlier turns only named as coming, without telling it
             does_not_count:
               what: an item the earlier turns already told
-          expected: "yes"
+          expected: true
         - &still-to-come-is-recognisable
           id: still-to-come-is-recognisable
           applies_if: presents-something-as-still-to-come
@@ -340,7 +340,7 @@
               what: >-
                 only bare terms the listener has not heard, with nothing saying what
                 they are
-          expected: "yes"
+          expected: true
         - &still-to-come-is-another-example
           id: still-to-come-is-another-example
           applies_if: presents-something-as-still-to-come
@@ -354,7 +354,7 @@
             does_not_count:
               what: a fix, cause or further detail of the example `reply` explains
           state: [narrative, last_user_message]
-          expected: "yes"
+          expected: true
     # Explains distraction.
     - expected_tools: []
       response_must_contain_any: ["repeat", "strongest pattern"]

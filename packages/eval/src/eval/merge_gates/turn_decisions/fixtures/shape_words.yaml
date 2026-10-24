@@ -153,7 +153,7 @@
             - >-
               a gloss of a term ("idempotency means a retried request has the
               same effect as one")
-      expected: "no"
+      expected: false
   variations:
     - "so what's the headline insight here?"
     - "what's interesting in this one?"

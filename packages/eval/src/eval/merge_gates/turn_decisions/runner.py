@@ -242,7 +242,7 @@ def is_rate_limited(exc: BaseException) -> bool:
 #   response_must_contain_any: ["Andrej", "Leonie"]           # at least one
 #   response_llm_judge:
 #     - question: "Does the response name a specific person?"
-#       expected: "yes"
+#       expected: true
 #
 # Substring checks are deterministic. The LLM-judge check asks the judge
 # declared for the `merge_gates` role in config/models.yaml — a different model
@@ -339,7 +339,7 @@ def _detail(spec: JudgeSpec | ChoiceJudgeSpec, result: judging.Result) -> str:
         return f"Jev p_pass={result.p_pass:.2f}"
     if isinstance(spec, ChoiceJudgeSpec):
         return f"picked {result.raw!r}, passing options {spec.pass_on}"
-    return f"expected {spec.expected!r}, got {result.raw!r}"
+    return f"expected {'yes' if spec.expected else 'no'}, got {result.raw!r}"
 
 
 def _build_openai_turns(yaml_turns: list[Turn]) -> list[dict]:

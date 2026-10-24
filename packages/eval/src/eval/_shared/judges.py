@@ -65,7 +65,7 @@ class JudgeDidNotAnswer(RuntimeError):
     """The call produced no verdict — distinct from a verdict of "no".
 
     Reading an empty reply as "no" records a call that never answered as the
-    answer, and every `expected: "no"` rubric then passes on it."""
+    answer, and every `expected: false` rubric then passes on it."""
 
 
 _SYSTEM = (
@@ -89,7 +89,7 @@ def _answer_schema(answers: tuple[str, ...]) -> dict:
 
 
 def pass_probability(
-    answer: dict, *, expected: str | None = None, pass_on: list[str] | None = None
+    answer: dict, *, expected: bool = True, pass_on: list[str] | None = None
 ) -> float:
     """The chance a rubric passed, read from a Jev answer.
 
@@ -107,7 +107,7 @@ def pass_probability(
             raise JudgeDidNotAnswer(f"choice answer has no probability for {missing}")
         return sum(probs[o] for o in pass_on or [])
     p_yes = answer["noul"]
-    return p_yes if expected == "yes" else 1 - p_yes
+    return p_yes if expected else 1 - p_yes
 
 
 def band_verdict(p_pass: float, *, band: tuple[float, float]) -> bool | None:

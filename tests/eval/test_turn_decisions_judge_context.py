@@ -51,7 +51,7 @@ def judge(monkeypatch):
 
 
 def _probe(sees: list[str] | None) -> Probe:
-    spec: dict = {"question": "Does the response quote the host?", "expected": "no"}
+    spec: dict = {"question": "Does the response quote the host?", "expected": False}
     if sees is not None:
         spec["sees"] = sees
     return Probe(
@@ -217,7 +217,7 @@ def _premise_probe() -> Probe:
                         "id": "recognisable",
                         "applies_if": "presents",
                         "question": "DEPENDENT: if so, is it recognisable?",
-                        "expected": "yes",
+                        "expected": True,
                     }
                 ),
                 _probe(None)
@@ -226,7 +226,7 @@ def _premise_probe() -> Probe:
                     update={
                         "id": "presents",
                         "question": "PREMISE: does it present something?",
-                        "expected": "yes",
+                        "expected": True,
                     }
                 ),
             ]

@@ -29,6 +29,16 @@ def _probe(*judges: dict) -> Probe:
     )
 
 
+def test_a_yes_no_question_expects_a_boolean_never_the_word():
+    """`expected` reads like Jev's own `true` / `false`; the quoted word is
+    refused so one question cannot be written two ways."""
+    probe = _probe({"question": "Does `reply` name the gap?", "expected": False})
+    (spec,) = probe.response_llm_judge
+    assert spec.expected is False
+    with pytest.raises(ValueError, match="expected"):
+        _probe({"question": "Does `reply` name the gap?", "expected": "no"})
+
+
 def test_a_choice_judge_loads_with_its_options_and_passing_options():
     probe = _probe(
         {

@@ -359,7 +359,7 @@ async def test_a_text_judges_reasoning_is_kept_on_its_verdict(spans, judges):
     )
 
     await _run_response_assertions(
-        _probe({"question": "Does it name the gap?", "expected": "yes"}), "r"
+        _probe({"question": "Does it name the gap?", "expected": True}), "r"
     )
 
     (verdict,) = _named(spans, "verdict")

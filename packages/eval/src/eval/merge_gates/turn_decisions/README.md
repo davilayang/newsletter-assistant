@@ -289,7 +289,7 @@ reserved for `session_scores` checks only.
   response_must_contain_any:  ["Hablich", "Michael"]
   response_llm_judge:
     - question: "Does the response name a specific person?"
-      expected: yes
+      expected: true                          # the passing answer, true (yes) or false (no)
       sees: [turns]                           # optional — also show the judge every scripted turn
       id: names-a-person                      # optional, but required with `jev: true`; unique within
                                               # the probe (or within one `any_of` outcome)

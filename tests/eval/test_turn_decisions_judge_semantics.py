@@ -134,8 +134,8 @@ async def test_the_first_failure_in_list_order_is_the_one_reported(judges):
     """Every question is asked, and the report names the first that failed."""
     judges.claude = _Claude(["no", ""])
     probe = _probe(
-        {"question": "Does it name the gap?", "expected": "yes"},
-        {"question": "Does it offer a next step?", "expected": "yes"},
+        {"question": "Does it name the gap?", "expected": True},
+        {"question": "Does it offer a next step?", "expected": True},
     )
 
     with pytest.raises(AssertionError, match="name the gap"):
@@ -147,8 +147,8 @@ async def test_the_first_failure_in_list_order_is_the_one_reported(judges):
 async def test_an_early_no_answer_is_reported_before_a_later_failure(judges):
     judges.claude = _Claude(["", "no"])
     probe = _probe(
-        {"question": "Does it name the gap?", "expected": "yes"},
-        {"question": "Does it offer a next step?", "expected": "yes"},
+        {"question": "Does it name the gap?", "expected": True},
+        {"question": "Does it offer a next step?", "expected": True},
     )
 
     with pytest.raises(JudgeDidNotAnswer):
@@ -180,9 +180,9 @@ async def test_the_first_text_question_goes_alone_and_the_rest_together(judges):
     call writes it alone and the others start after it, at once."""
     judges.claude = _TimedClaude(["yes", "yes", "yes"])
     probe = _probe(
-        {"question": "Q1?", "expected": "yes"},
-        {"question": "Q2?", "expected": "yes"},
-        {"question": "Q3?", "expected": "yes"},
+        {"question": "Q1?", "expected": True},
+        {"question": "Q2?", "expected": True},
+        {"question": "Q3?", "expected": True},
     )
 
     await _run_response_assertions(probe, "a reply")
@@ -201,9 +201,9 @@ async def test_a_dependent_question_is_checked_once_its_premise_passes(judges):
             "id": "recognisable",
             "applies_if": "presents",
             "question": "If so, would a listener know what it is?",
-            "expected": "yes",
+            "expected": True,
         },
-        {"id": "presents", "question": "Does it present something?", "expected": "yes"},
+        {"id": "presents", "question": "Does it present something?", "expected": True},
     )
 
     with pytest.raises(AssertionError, match="would a listener know"):
@@ -217,7 +217,7 @@ async def test_jev_settles_its_question_up_front_and_claude_fails_the_next(judge
     judges.claude = _Claude(["no"])
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does it name the gap?"},
-        {"question": "Does it offer a next step?", "expected": "yes"},
+        {"question": "Does it offer a next step?", "expected": True},
     )
 
     with pytest.raises(AssertionError, match="offer a next step"):
@@ -316,7 +316,7 @@ async def test_an_unanswered_outcome_then_a_failing_one_is_no_answer(judges, rep
 @pytest.mark.asyncio
 async def test_a_question_without_criteria_reaches_claude_byte_for_byte(judges):
     judges.claude = _Claude(["yes"])
-    probe = _probe({"question": "Does it name the gap?", "expected": "yes"})
+    probe = _probe({"question": "Does it name the gap?", "expected": True})
 
     await _run_response_assertions(probe, "a reply")
 

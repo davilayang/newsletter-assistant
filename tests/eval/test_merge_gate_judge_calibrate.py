@@ -493,7 +493,7 @@ async def test_calibration_records_raw_answers_not_pass_decisions(monkeypatch):
     monkeypatch.setattr("httpx.AsyncClient", lambda *a, **kw: _Jev())
     expects_no = calibrate.question_for(
         "pressed_after_empty_read__says_the_gap", "gap-named"
-    ).model_copy(update={"id": "gap-named-expects-no", "expected": "no"})
+    ).model_copy(update={"id": "gap-named-expects-no", "expected": False})
     monkeypatch.setattr(calibrate, "question_for", lambda probe, qid: expects_no)
     row = {
         "row_id": "aaaa000001",

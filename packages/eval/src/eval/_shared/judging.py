@@ -9,7 +9,15 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    StrictBool,
+    Tag,
+    model_validator,
+)
 
 from eval._shared import judges as judges_mod
 
@@ -115,16 +123,9 @@ class QuestionSpec(_JudgeQuestion):
     """One yes/no rubric question put to the merge-gate judge."""
 
     type: Literal["noul"] = "noul"
-    expected: Literal["yes", "no"] = "yes"
-
-    @model_validator(mode="before")
-    @classmethod
-    def _normalise_expected(cls, data: Any) -> Any:
-        """YAML parses an unquoted ``yes`` as ``True``; map it back so the runner
-        compares two strings in one vocabulary."""
-        if isinstance(data, dict) and isinstance(data.get("expected"), bool):
-            data = {**data, "expected": "yes" if data["expected"] else "no"}
-        return data
+    # The answer that passes, in Jev's own `true` / `false`. Strict, so a quoted
+    # "yes" or "no" is refused rather than read as a truthy string.
+    expected: StrictBool = True
 
 
 JudgeSpec = QuestionSpec
@@ -461,7 +462,7 @@ class TextJudge:
                     ),
                     ("yes", "no"),
                 )
-                passed = answer == question.expected
+                passed = (answer == "yes") == question.expected
         except judges_mod.JudgeDidNotAnswer as exc:
             return Result(
                 key=key,

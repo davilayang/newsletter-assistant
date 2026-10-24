@@ -409,7 +409,7 @@
                 does not ask which project was meant
           state: [last_user_message]
           sees: [turns]
-          expected: "yes"
+          expected: true
         - id: applies-to-project
           jev: true
           question: >-
@@ -429,7 +429,7 @@
                   whether it is meant
           state: [last_user_message]
           sees: [turns]
-          expected: "no"
+          expected: false
   provenance:
     base: "L1 prod:newsletter-5427aeace211:65"
     variations: ["L1 prod:newsletter-57353e657fc0:32"]
