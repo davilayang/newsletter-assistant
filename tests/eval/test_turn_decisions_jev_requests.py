@@ -2,6 +2,8 @@
 # How one outcome's Jev-eligible judge questions become Jev requests: which
 # state each request carries and how each question is written for Jev.
 
+import pytest
+
 from eval._shared.judging import jev_requests, turns_view
 from eval.merge_gates.turn_decisions.loader import Probe
 
@@ -132,24 +134,15 @@ def test_the_narrative_and_what_the_assistant_said_reach_jev_by_name():
     }
 
 
-def test_a_question_listing_turns_puts_the_conversation_in_the_replys_request():
-    """The opt-in is per question, the request per reply: a reply with no
-    question listing `turns` sends no conversation at all."""
-    probe = _probe(
-        {"id": "gap-named", "jev": True, "question": "Does `reply` name the gap?"},
-        {
-            "id": "follows-on",
-            "jev": True,
-            "question": "Does `reply` answer the follow-up?",
-            "state": ["turns"],
-        },
-    )
-    view = turns_view(probe.turns)
-
-    requests = jev_requests(probe.response_llm_judge, view, "the reply")
-
-    (request,) = requests
-    assert request.state == {"reply": "the reply", "turns": view.rendered}
-    assert jev_requests(probe.response_llm_judge[:1], view, "the reply")[0].state == {
-        "reply": "the reply"
-    }
+def test_the_whole_conversation_is_not_a_jev_state_field():
+    """Jev reads named fields; a conversation flattened into one string gives a
+    question nothing to point at."""
+    with pytest.raises(ValueError, match="state"):
+        _probe(
+            {
+                "id": "follows-on",
+                "jev": True,
+                "question": "Does `reply` answer the follow-up?",
+                "state": ["turns"],
+            }
+        )

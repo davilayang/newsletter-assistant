@@ -20,11 +20,10 @@ string to a one-element list)."""
 
 
 JevStateField = Literal[
-    "last_tool_result", "last_user_message", "turns", "narrative", "assistant_turns"
+    "last_tool_result", "last_user_message", "narrative", "assistant_turns"
 ]
 """``last_tool_result``: content of the last ``role: tool`` turn.
 ``last_user_message``: content of the last ``role: user`` turn.
-``turns``: the whole conversation, rendered as the text judge sees it.
 ``narrative``: the fetched piece, from the turn that declares ``narrative:``,
 never the last tool result by position.
 ``assistant_turns``: everything the assistant has said, its text lines only."""
@@ -78,7 +77,7 @@ class _JudgeQuestion(BaseModel):
     # payload, and showing it would point the injection at the judge.
     sees: list[Literal["turns"]] = Field(default_factory=list)
     # The fields this question reads besides `reply`: named facts from the turns,
-    # or `turns` for the whole conversation. A reply's request carries the union
+    # never the whole conversation, which Jev could not point into. A reply's request carries the union
     # of its questions' fields, so a field listed by one is seen by all of them;
     # none is sent unless some question lists it.
     state: list[JevStateField] = Field(default_factory=list)
@@ -291,7 +290,7 @@ def union_state(
         for f in spec.state:
             if f in state:
                 continue
-            value = turns.rendered if f == "turns" else getattr(turns, f)
+            value = getattr(turns, f)
             if value is None:
                 raise ValueError(
                     f"a question needs state {f!r}, but the conversation has "
@@ -413,7 +412,7 @@ def _text_judge_state(
     question does not already see the turns, which carry them."""
     shown: dict[str, str] = {}
     for f in question.state:
-        if f != "turns" and "turns" not in question.sees:
+        if "turns" not in question.sees:
             value = getattr(turns, f)
             if value is not None:
                 shown[f] = value
@@ -590,7 +589,7 @@ class JudgeChain:
         shared = {
             f: v
             for f, v in union_state(questions, turns, reply).items()
-            if f not in ("reply", "turns")
+            if f != "reply"
         }
         # The first undecided question goes alone: its response writes the shared
         # prefix to the cache, which is readable only once a response has begun.

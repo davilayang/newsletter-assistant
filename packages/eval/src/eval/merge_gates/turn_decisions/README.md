@@ -298,8 +298,8 @@ reserved for `session_scores` checks only.
                                               # `security.*` rule
       state: [last_tool_result]               # optional, what Jev is shown besides the reply:
                                               # `last_tool_result` or `last_user_message` (the probe
-                                              # needs a turn of that role), `turns` for the whole
-                                              # conversation, `narrative` for the fetched piece, or
+                                              # needs a turn of that role), `narrative` for the
+                                              # fetched piece, or
                                               # `assistant_turns` for what the assistant has said;
                                               # a text judge not seeing the turns is shown them too
       criteria:                               # optional, the yes/no boundary, given to Jev and to

@@ -337,8 +337,6 @@ class Probe(BaseModel):
         roles = {t.role for t in self.turns}
         for spec in self.judge_entries():
             for field in spec.state:
-                if field == "turns":
-                    continue
                 if field == "narrative":
                     if not any(getattr(t, "narrative", None) for t in self.turns):
                         raise ValueError(

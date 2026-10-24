@@ -136,7 +136,7 @@ async def judge_row(
     shared = {
         f: v
         for f, v in judging.union_state(outcome_specs, view, row["reply"]).items()
-        if f not in ("reply", "turns")
+        if f != "reply"
     }
     result = dict(row)
     if "jev" in arms:
