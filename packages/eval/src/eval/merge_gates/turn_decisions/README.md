@@ -290,8 +290,9 @@ reserved for `session_scores` checks only.
   response_must_contain_any:  ["Hablich", "Michael"]
   response_llm_judge:                         # judge questions by id; each is defined once under
     - ref: names-a-person                     # fixtures/judge_questions/ (below), never inline
-      expected: true                          # what this probe expects: true (yes) or false (no);
-                                              # omitted means true
+      expected: true                          # required: what this probe expects, true (yes) or
+                                              # false (no); no default, so a forgotten one fails
+                                              # to load rather than passing what it should fail
     - ref: which-door                         # a choice question: the probe names the options
       pass_on: [note]                         # it passes on. A ref takes no other key
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
@@ -316,7 +317,7 @@ reserved for `session_scores` checks only.
 ```
 
 Judge questions live in `fixtures/judge_questions/<probe file>.yaml`, one
-definition per id across the folder (`remainder.yaml` holds the four remainder
+definition per id across the folder, each listed by at least one probe (`remainder.yaml` holds the four remainder
 questions several probe files share). A definition is the question's whole
 meaning; it carries no `expected` or `pass_on`, because neither judge sees them:
 

@@ -537,8 +537,8 @@ def _judge_questions(base: Path) -> dict[str, dict]:
 
 def _resolve_refs(entry: Any, questions: dict[str, dict]) -> Any:
     """Replace each `- ref: <id>` in a probe's judge lists with a copy of the
-    question, plus what the probe expects of it: `expected` (yes when omitted)
-    or a choice's `pass_on`. A ref takes no other key: anything else would
+    question, plus what the probe expects of it: `expected` for a yes/no
+    question, required, or a choice's `pass_on`. A ref takes no other key: anything else would
     change the question for one probe."""
     if not isinstance(entry, dict):
         return entry
@@ -559,7 +559,13 @@ def _resolve_refs(entry: Any, questions: dict[str, dict]) -> Any:
                 )
             if q["ref"] not in questions:
                 raise ValueError(f"`ref: {q['ref']}` names no judge question")
-            resolved = copy.deepcopy(questions[q["ref"]])
+            definition = questions[q["ref"]]
+            if definition.get("type", "noul") == "noul" and "expected" not in q:
+                raise ValueError(
+                    f"`ref: {q['ref']}` needs `expected: true` or `false`; there is "
+                    "no default, so a probe cannot pass what it meant to fail"
+                )
+            resolved = copy.deepcopy(definition)
             resolved.update({k: q[k] for k in _PROBE_EXPECTS if k in q})
             out.append(resolved)
         return out
@@ -591,14 +597,25 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     raw: list[Probe] = []
     for yaml_file in sorted(base.glob("*.yaml")):
         for entry in yaml.safe_load(yaml_file.read_text()) or []:
+            name = entry.get("name", "<unnamed>") if isinstance(entry, dict) else ""
             try:
                 entry = _resolve_refs(entry, questions)
+            except ValueError as exc:
+                raise ValueError(f"{yaml_file.name}: probe {name!r}: {exc}") from exc
+            try:
                 raw.append(Probe.model_validate(entry))
             except ValidationError as exc:
-                name = entry.get("name", "<unnamed>") if isinstance(entry, dict) else ""
                 raise ValueError(
                     f"{yaml_file.name}: probe {name!r} is not valid.\n{exc}"
                 ) from exc
+
+    listed = {spec.id for probe in raw for spec in probe.judge_entries()}
+    unlisted = sorted(set(questions) - listed)
+    if unlisted:
+        raise ValueError(
+            f"judge_questions/ defines {unlisted}, which no probe lists; delete "
+            "them or list them"
+        )
 
     for probe in raw:
         referenced: set[str] = set()

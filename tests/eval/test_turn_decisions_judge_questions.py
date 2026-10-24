@@ -71,9 +71,11 @@ def test_a_reference_loads_the_question_with_the_probes_own_expectation(
     assert in_outcome.expected is False
 
 
-def test_a_reference_without_expected_expects_yes(tmp_path: Path):
-    (probe,) = load_probes(_corpus(tmp_path, probes=_one("ref: names-a-person")))
-    assert probe.response_llm_judge[0].expected is True
+def test_a_yes_no_reference_states_its_expected(tmp_path: Path):
+    """No default: some questions only make sense expected false, and a probe
+    that forgot would pass exactly the replies it should fail."""
+    with pytest.raises(ValueError, match="needs `expected"):
+        load_probes(_corpus(tmp_path, probes=_one("ref: names-a-person")))
 
 
 _CHOICE = """- id: which-door
@@ -132,3 +134,15 @@ def test_a_choice_definition_carries_no_pass_on(tmp_path: Path):
 def test_a_question_id_is_defined_once(tmp_path: Path):
     with pytest.raises(ValueError, match="defined twice"):
         load_probes(_corpus(tmp_path, shared=_SHARED + _SHARED))
+
+
+def test_a_question_no_probe_lists_is_refused(tmp_path: Path):
+    """A question left behind by a deleted or renamed probe would read as live."""
+    unused = "- id: names-a-place\n  question: Does `reply` name a place?\n"
+    with pytest.raises(ValueError, match="names-a-place.*no probe"):
+        load_probes(_corpus(tmp_path, shared=_SHARED + unused))
+
+
+def test_a_bad_reference_names_the_file_and_probe(tmp_path: Path):
+    with pytest.raises(ValueError, match=r"a\.yaml: probe 'only'"):
+        load_probes(_corpus(tmp_path, probes=_one("ref: names-a-place")))
