@@ -23,3 +23,9 @@ not script.
 different content captures a different row; editing a file here silently changes
 every probe that references it, and the file no longer matches the row its
 frontmatter claims.
+
+**`architect-interview` is reserved for judge criteria.** Examples in a judge
+question's `criteria` are written on it rather than on the piece the probe
+fetched, so a judge cannot pass or fail a reply by matching it to an example. No
+probe may fetch it; `tests/eval/test_turn_decisions_narrative_ref.py` fails if one
+does.

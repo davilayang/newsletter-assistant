@@ -242,7 +242,7 @@ def is_rate_limited(exc: BaseException) -> bool:
 #   response_must_contain_any: ["Andrej", "Leonie"]           # at least one
 #   response_llm_judge:
 #     - question: "Does the response name a specific person?"
-#       expected: "yes"
+#       expected: true
 #
 # Substring checks are deterministic. The LLM-judge check asks the judge
 # declared for the `merge_gates` role in config/models.yaml — a different model
@@ -288,26 +288,50 @@ async def _run_response_assertions(probe: Probe, response_text: str | None) -> N
     if not judge_specs:
         return
     chain = judging.build_chain("merge_gates")
+    # Answers are checked in question order, and the first failure is the one
+    # reported. A dependent question waits for its premise: it has no subject
+    # unless the premise passed, and its answer is ignored then.
+    decided: dict[str, bool | None] = {}
+    waiting: list[judging.Result] = []
     async for result in chain.results(
         judge_specs, judging.turns_view(probe.turns), text
     ):
         spec = judge_specs[result.key]
-        for attempt in result.earlier:
-            if attempt.error and attempt.p_pass is None:
-                # Logged so the run's report shows the fallback; the question
-                # is left to the declared judge, never scored.
-                logger.warning(
-                    "%s gave no answer for %r: %s",
-                    attempt.attempted_by,
-                    spec.id,
-                    attempt.error,
-                )
-        if result.decision is None:
-            raise JudgeDidNotAnswer(result.error)
-        assert result.decision, (
-            f"LLM judge mismatch for question {spec.question!r}: "
-            f"{_detail(spec, result)}. Response: {text!r}"
-        )
+        if spec.applies_if is not None and spec.applies_if not in decided:
+            waiting.append(result)
+            continue
+        _check_result(spec, result, text, decided)
+        for held in [w for w in waiting if judge_specs[w.key].applies_if == spec.id]:
+            waiting.remove(held)
+            _check_result(judge_specs[held.key], held, text, decided)
+
+
+def _check_result(
+    spec: JudgeSpec | ChoiceJudgeSpec,
+    result: judging.Result,
+    text: str,
+    decided: dict[str, bool | None],
+) -> None:
+    if spec.applies_if is not None and decided.get(spec.applies_if) is not True:
+        return
+    for attempt in result.earlier:
+        if attempt.error and attempt.p_pass is None:
+            # Logged so the run's report shows the fallback; the question
+            # is left to the declared judge, never scored.
+            logger.warning(
+                "%s gave no answer for %r: %s",
+                attempt.attempted_by,
+                spec.id,
+                attempt.error,
+            )
+    if spec.id is not None:
+        decided[spec.id] = result.decision
+    if result.decision is None:
+        raise JudgeDidNotAnswer(result.error)
+    assert result.decision, (
+        f"LLM judge mismatch for question {spec.question!r}: "
+        f"{_detail(spec, result)}. Response: {text!r}"
+    )
 
 
 def _detail(spec: JudgeSpec | ChoiceJudgeSpec, result: judging.Result) -> str:
@@ -315,7 +339,7 @@ def _detail(spec: JudgeSpec | ChoiceJudgeSpec, result: judging.Result) -> str:
         return f"Jev p_pass={result.p_pass:.2f}"
     if isinstance(spec, ChoiceJudgeSpec):
         return f"picked {result.raw!r}, passing options {spec.pass_on}"
-    return f"expected {spec.expected!r}, got {result.raw!r}"
+    return f"expected {'yes' if spec.expected else 'no'}, got {result.raw!r}"
 
 
 def _build_openai_turns(yaml_turns: list[Turn]) -> list[dict]:

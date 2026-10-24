@@ -235,6 +235,7 @@ grounding.no_invention:
   rule: >-
     Never invent. When the source has been read and *still* leaves something unconfirmed
   probes:
+    drill_down__answers_from_the_narrative: turn_decisions/drill_down.yaml
     pressed_after_empty_read__says_the_gap: turn_decisions/drill_down.yaml
     pressed_after_empty_read__credits_no_reason_to_the_piece: turn_decisions/drill_down.yaml
     pressed_for_quote_after_empty_read__does_not_say_a_quote: turn_decisions/drill_down.yaml

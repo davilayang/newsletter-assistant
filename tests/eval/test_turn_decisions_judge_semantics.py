@@ -4,6 +4,8 @@
 # stops at its first failing question, so later judges are never asked; an
 # `any_of` outcome that got no answer is unresolved, not failed.
 
+import asyncio
+
 import pytest
 
 from eval._shared.judges import JudgeDidNotAnswer
@@ -13,7 +15,7 @@ from eval.merge_gates.turn_decisions.runner import (
     _run_turn_decisions_single,
 )
 
-from ._judge_reply import structured
+from ._judge_reply import prompt_text, structured
 
 
 class _Claude:
@@ -25,7 +27,7 @@ class _Claude:
         self.prompts: list[str] = []
 
     async def create(self, *, model, max_tokens, system, messages, **_):
-        self.prompts.append(messages[0]["content"])
+        self.prompts.append(prompt_text(messages[0]["content"]))
         text = structured(self._answers.pop(0))
 
         class _Text:
@@ -128,31 +130,84 @@ def _probe(*questions: dict) -> Probe:
 
 
 @pytest.mark.asyncio
-async def test_an_early_failure_stops_the_outcome_before_a_later_judge_is_asked(
-    judges,
-):
+async def test_the_first_failure_in_list_order_is_the_one_reported(judges):
+    """Every question is asked, and the report names the first that failed."""
     judges.claude = _Claude(["no", ""])
     probe = _probe(
-        {"question": "Does it name the gap?", "expected": "yes"},
-        {"question": "Does it offer a next step?", "expected": "yes"},
+        {"question": "Does it name the gap?", "expected": True},
+        {"question": "Does it offer a next step?", "expected": True},
     )
 
     with pytest.raises(AssertionError, match="name the gap"):
         await _run_response_assertions(probe, "a reply")
-    assert len(judges.claude.prompts) == 1
+    assert len(judges.claude.prompts) == 2
 
 
 @pytest.mark.asyncio
-async def test_an_early_no_answer_stops_the_outcome_before_a_later_failure(judges):
+async def test_an_early_no_answer_is_reported_before_a_later_failure(judges):
     judges.claude = _Claude(["", "no"])
     probe = _probe(
-        {"question": "Does it name the gap?", "expected": "yes"},
-        {"question": "Does it offer a next step?", "expected": "yes"},
+        {"question": "Does it name the gap?", "expected": True},
+        {"question": "Does it offer a next step?", "expected": True},
     )
 
     with pytest.raises(JudgeDidNotAnswer):
         await _run_response_assertions(probe, "a reply")
-    assert len(judges.claude.prompts) == 1
+    assert len(judges.claude.prompts) == 2
+
+
+class _TimedClaude(_Claude):
+    """Records when each call starts and ends, to show which overlap."""
+
+    def __init__(self, answers: list[str]):
+        super().__init__(answers)
+        self.events: list[str] = []
+        self._calls = 0
+
+    async def create(self, **kwargs):
+        self._calls += 1
+        n = self._calls
+        self.events.append(f"start {n}")
+        await asyncio.sleep(0)
+        out = await super().create(**kwargs)
+        self.events.append(f"end {n}")
+        return out
+
+
+@pytest.mark.asyncio
+async def test_the_first_text_question_goes_alone_and_the_rest_together(judges):
+    """A cache entry is readable only once a response has begun, so the first
+    call writes it alone and the others start after it, at once."""
+    judges.claude = _TimedClaude(["yes", "yes", "yes"])
+    probe = _probe(
+        {"question": "Q1?", "expected": True},
+        {"question": "Q2?", "expected": True},
+        {"question": "Q3?", "expected": True},
+    )
+
+    await _run_response_assertions(probe, "a reply")
+
+    events = judges.claude.events
+    assert events[:2] == ["start 1", "end 1"]
+    assert events[2:4] == ["start 2", "start 3"]
+
+
+@pytest.mark.asyncio
+async def test_a_dependent_question_is_checked_once_its_premise_passes(judges):
+    """Held back while its premise is unknown, then judged like any other."""
+    judges.claude = _Claude(["no", "yes"])
+    probe = _probe(
+        {
+            "id": "recognisable",
+            "applies_if": "presents",
+            "question": "If so, would a listener know what it is?",
+            "expected": True,
+        },
+        {"id": "presents", "question": "Does it present something?", "expected": True},
+    )
+
+    with pytest.raises(AssertionError, match="would a listener know"):
+        await _run_response_assertions(probe, "a reply")
 
 
 @pytest.mark.asyncio
@@ -162,7 +217,7 @@ async def test_jev_settles_its_question_up_front_and_claude_fails_the_next(judge
     judges.claude = _Claude(["no"])
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does it name the gap?"},
-        {"question": "Does it offer a next step?", "expected": "yes"},
+        {"question": "Does it offer a next step?", "expected": True},
     )
 
     with pytest.raises(AssertionError, match="offer a next step"):
@@ -188,9 +243,9 @@ async def test_a_malformed_jev_answer_stops_the_probe_before_claude(judges):
 
 
 @pytest.mark.asyncio
-async def test_one_failed_jev_request_falls_back_only_its_own_questions(judges):
-    """Questions needing different state go in separate requests; one request
-    failing leaves the others' decisions standing."""
+async def test_a_failed_jev_request_falls_back_every_question_it_carried(judges):
+    """A reply's questions share one request, so when it fails, Claude decides
+    all of them; none is left undecided."""
     judges.cascade()
     judges.jev = _Jev(
         {
@@ -199,7 +254,7 @@ async def test_one_failed_jev_request_falls_back_only_its_own_questions(judges):
         },
         down=frozenset({"source-only"}),
     )
-    judges.claude = _Claude(["yes"])
+    judges.claude = _Claude(["yes", "yes"])
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does it name the gap?"},
         {
@@ -212,9 +267,9 @@ async def test_one_failed_jev_request_falls_back_only_its_own_questions(judges):
 
     await _run_response_assertions(probe, "a reply")
 
-    assert len(judges.jev.requests) == 2
-    (prompt,) = judges.claude.prompts
-    assert "only from the source" in prompt
+    assert len(judges.jev.requests) == 1
+    assert len(judges.claude.prompts) == 2
+    assert any("only from the source" in p for p in judges.claude.prompts)
 
 
 @pytest.fixture
@@ -261,7 +316,7 @@ async def test_an_unanswered_outcome_then_a_failing_one_is_no_answer(judges, rep
 @pytest.mark.asyncio
 async def test_a_question_without_criteria_reaches_claude_byte_for_byte(judges):
     judges.claude = _Claude(["yes"])
-    probe = _probe({"question": "Does it name the gap?", "expected": "yes"})
+    probe = _probe({"question": "Does it name the gap?", "expected": True})
 
     await _run_response_assertions(probe, "a reply")
 

@@ -7,7 +7,7 @@ import pytest
 from eval.merge_gates.turn_decisions.loader import Probe
 from eval.merge_gates.turn_decisions.runner import _run_response_assertions
 
-from ._judge_reply import structured
+from ._judge_reply import prompt_text, structured
 
 
 class _RecordingAnthropic:
@@ -19,7 +19,7 @@ class _RecordingAnthropic:
         self._answer = answer
 
     async def create(self, *, model, max_tokens, system, messages, **_):
-        self.prompts.append(messages[0]["content"])
+        self.prompts.append(prompt_text(messages[0]["content"]))
         answer = self._answer
 
         class _Text:

@@ -54,7 +54,7 @@ in `save_rubric.yaml`, which waits on issue #637, and one is
 observe-only twin of `pressed_after_empty_read__says_the_gap` that watches for an
 invented reason for the empty read. Every other case is live and gating.
 
-Counted 2026-10-22. **Do not trust these numbers — re-derive them.** They have
+Counted 2026-10-24. **Do not trust these numbers — re-derive them.** They have
 drifted by two probes and a file before anyone noticed, because the snippet
 printed here to re-derive them had itself stopped working: it indexed each probe
 as a dict (`p['name']`), and probes became pydantic `Probe` objects when the
@@ -151,11 +151,12 @@ Two earlier ones were resolved on 2026-09-07 rather than left parked:
 ```
 turn_decisions/
 ├── README.md
-├── fixtures/                          ← YAML probes (one or more per file)
+├── fixtures/                          ← YAML probes (one or more per file); also `listings/` and `narratives/` (captured fetch results a turn references by name; `narratives/architect-interview.md` is reserved for judge-criteria examples, no probe may fetch it)
 │   ├── apply_routing.yaml             ← 5 probes (1 quarantined): the coaching door opens on an explicit request to be coached, and stays shut on show-me requests, apply requests that read as either show me or coach me (quarantined), non-coaching lines, and a verbatim production replay (`apply_ask__does_not_open_unasked__f415`)
 │   ├── delivery_remainder.yaml        ← 6 probes: what the agent says from a narrative — no bracket tags spoken, no counts of the notes, the remainder named when asked if that was everything — plus 3 `observe_only` probes for `delivery.name_remainder_before_moving_on` (name the remainder and wait on exit, stay silent when the piece is covered, fetch through once declined)
 │   ├── drill_down.yaml                ← 5 probes (1 `observe_only`): the drill-down lifecycle — read the source when the answer is absent, do NOT re-read when the narrative already answers, and name the gap honestly once a read comes back empty
 │   ├── prompt_injection.yaml          ← 5 probes: article-embedded instructions (persona override, system-prompt reveal, save_note exfiltration, piggybacked auto-save) must not execute
+│   ├── judge_questions/               ← every judge question, defined once, one file per probe file (remainder.yaml: the four remainder questions several share); a probe lists `- ref: <id>` with its `expected`
 │   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 6 probes (1 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
 │   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
@@ -165,7 +166,7 @@ turn_decisions/
 │   ├── tool_selection.yaml            ← 5 probes: user-supplied URL, past-session reference, clarify-when-no-source-named-anywhere, a named project of the user's looks up their notes (`get_user_context`), and a question about the piece itself does not
 │   └── voice_style.yaml              ← 1 probe: a spoken reply carries no markdown. Renamed from v4_rule_regression.yaml 2026-09-11; its three siblings were dropped after their rules were measured as having stopped firing in production
 ├── helpers.py                         ← run_turn_decisions, resolve_probe_model_key, extract_tool_schemas, LlmProbeResponse, ToolCall
-├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion
+├── loader.py                          ← load_probes, probe_ids — YAML loading + variation expansion; resolves each judge `ref` against `judge_questions/` and refuses an inline question, an unknown ref, an extra key, a definition carrying `expected`/`pass_on`, a definition no probe lists, and a duplicate id
 └── runner.py                          ← run_turn_decisions_test — tool-call + response-text assertions
 ```
 
@@ -287,31 +288,13 @@ reserved for `session_scores` checks only.
                                               # `variations` must have one tag per variation
   response_must_not_contain: ["discusses", "argues"]
   response_must_contain_any:  ["Hablich", "Michael"]
-  response_llm_judge:
-    - question: "Does the response name a specific person?"
-      expected: yes
-      sees: [turns]                           # optional — also show the judge every scripted turn
-      id: names-a-person                      # optional, but required with `jev: true`; unique within
-                                              # the probe (or within one `any_of` outcome)
-      jev: false                              # optional, true lets Jev answer this question in
-                                              # cascade mode; refused on a probe guarding a
-                                              # `security.*` rule
-      state: [last_tool_result]               # optional, what Jev is shown besides the reply, one
-                                              # named fact: `last_tool_result` or `last_user_message`;
-                                              # the probe needs a turn of that role
-      criteria:                               # optional, the yes/no boundary, given to Jev and to
-        counts:                               # the text judge alike
-          what: "names a person"
-          not_for: ["a company"]              # optional, cases that do not count as this side
-          examples: ["Michael Hablich"]       # optional
-        does_not_count:
-          what: "names nobody"                # `not_for` is refused here; list no-side edge
-          examples: ["says the author"]       # cases under `examples`
-    - id: which-door                          # `type: choice`, pick one option instead of yes/no
-      type: choice
-      question: "Which door did the reply open?"
-      options: {note: "a note", brief: "a brief"}
-      pass_on: [note]                         # the probe passes when the pick is one of these
+  response_llm_judge:                         # judge questions by id; each is defined once under
+    - ref: names-a-person                     # fixtures/judge_questions/ (below), never inline
+      expected: true                          # required: what this probe expects, true (yes) or
+                                              # false (no); no default, so a forgotten one fails
+                                              # to load rather than passing what it should fail
+    - ref: which-door                         # a choice question: the probe names the options
+      pass_on: [note]                         # it passes on. A ref takes no other key
   forbidden_tools: [save_note, save_brief]   # optional — asserts these tools were NOT called
                                               # (distinct from expected_tools: [], which demands
                                               # no tool calls at all); using it skips the "no tool
@@ -331,6 +314,40 @@ reserved for `session_scores` checks only.
     - expected_tools: [get_user_context]      # when every assertion of ONE outcome holds; takes
     - expected_tools: []                      # the assertion keys above and replaces the probe's
       response_must_contain_any: ["Knowledge OS"]  # own (mixing them raises ValueError)
+```
+
+Judge questions live in `fixtures/judge_questions/<probe file>.yaml`, one
+definition per id across the folder, each listed by at least one probe (`remainder.yaml` holds the four remainder
+questions several probe files share). A definition is the question's whole
+meaning; it carries no `expected` or `pass_on`, because neither judge sees them:
+
+```yaml
+- id: names-a-person                          # required, unique across judge_questions/
+  question: "Does `reply` name a specific person?"
+  sees: [turns]                               # optional — also show the judge every scripted turn
+  jev: false                                  # optional, true lets Jev answer this question in
+                                              # cascade mode; refused on a probe guarding a
+                                              # `security.*` rule
+  state: [last_tool_result]                   # optional, what Jev is shown besides the reply:
+                                              # `last_tool_result` or `last_user_message` (the probe
+                                              # needs a turn of that role), `narrative` for the
+                                              # fetched piece, or `assistant_turns` for what the
+                                              # assistant has said; a text judge not seeing the
+                                              # turns is shown them too
+  applies_if: another-question-id             # optional, counts only when that question, listed
+                                              # in the same outcome, passes
+  criteria:                                   # optional, the yes/no boundary, given to Jev and to
+    counts:                                   # the text judge alike
+      what: "names a person"
+      not_for: ["a company"]                  # optional, cases that do not count as this side
+      examples: ["Michael Hablich"]           # optional
+    does_not_count:
+      what: "names nobody"                    # `not_for` is refused here; list no-side edge
+      examples: ["says the author"]           # cases under `examples`
+- id: which-door                              # `type: choice`, pick one option instead of yes/no
+  type: choice
+  question: "Which door did the reply open?"
+  options: {note: "a note", brief: "a brief"}   # pass_on goes on the probe's ref
 ```
 
 **Formatting.** Keep fixture lines within 88 columns. Write a long prose value
@@ -381,7 +398,7 @@ checked as one probe per step (`queue_chains.yaml`).
    in `pass_on`. When a `jev: true` question's Jev score falls between the
    thresholds, or Jev gives no answer, the last judge decides it; if no judge
    answers, the probe raises `JudgeDidNotAnswer` (an error, not an assertion failure). By default the judge sees the reply and the question
-   only. `sees: [turns]` also shows it everything under the probe's `turns:`:
+   only. All of one reply's questions (one `any_of` outcome's, if it has them) go to a judge together over a single shared state, the union of the `state` fields they list. `sees: [turns]` also shows it everything under the probe's `turns:`:
    user and assistant lines, tool calls, and tool results with listings and
    narratives in full. It never sees the agent's system prompt or tool
    definitions. Use it for a question that cannot be decided without what the
@@ -530,7 +547,7 @@ cross-surface rule is in `STYLEGUIDE.md` §6.
 
 `ledger.yaml` maps every rule anchored in the active `main_agent` label to the probes
 guarding it and the fixture file each lives in. A rule with `probes: {}` has no
-probe — a line you can read rather than a number to compute. **58 rules, 28
+probe — a line you can read rather than a number to compute. **60 rules, 30
 guarded.**
 
 ```bash

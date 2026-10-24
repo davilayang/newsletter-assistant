@@ -1,0 +1,17 @@
+# Judge questions for the probes in turn_pacing.yaml. Each question is defined once, here;
+# a probe lists `- ref: <id>` with `expected: true` or `false`, what that probe
+# expects of it. Neither judge sees `expected`, so the wording, criteria and
+# state below are the question's whole meaning.
+
+- id: still-to-come-is-another-example
+  applies_if: presents-something-as-still-to-come
+  question: >-
+    If `reply` presents something as still to come, is at least one such
+    item another example `narrative` gives in answer to `last_user_message`,
+    besides the one `reply` explains?
+  criteria:
+    counts:
+      what: a different case or study the piece offers for the same question
+    does_not_count:
+      what: a fix, cause or further detail of the example `reply` explains
+  state: [narrative, last_user_message]

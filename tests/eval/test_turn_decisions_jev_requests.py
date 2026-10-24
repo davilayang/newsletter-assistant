@@ -2,6 +2,8 @@
 # How one outcome's Jev-eligible judge questions become Jev requests: which
 # state each request carries and how each question is written for Jev.
 
+import pytest
+
 from eval._shared.judging import jev_requests, turns_view
 from eval.merge_gates.turn_decisions.loader import Probe
 
@@ -26,8 +28,9 @@ def _probe(*judges: dict) -> Probe:
     )
 
 
-def test_questions_needing_different_state_go_in_separate_requests():
-    """A reply-only question must not be shown another question's source."""
+def test_a_replys_questions_share_one_request_with_the_union_of_their_state():
+    """Questions over one reply are asked together and cannot see each other's
+    answers; the source is sent once rather than once per question."""
     probe = _probe(
         {"id": "gap-named", "jev": True, "question": "Does `reply` name the gap?"},
         {
@@ -44,12 +47,9 @@ def test_questions_needing_different_state_go_in_separate_requests():
         probe.response_llm_judge, turns_view(probe.turns), "the reply"
     )
 
-    by_ids = {tuple(sorted(r.questions)): r.state for r in requests}
-    assert len(requests) == 2
-    assert by_ids == {
-        ("gap-named",): {"reply": "the reply"},
-        ("provenance",): {"reply": "the reply", "last_tool_result": _SOURCE},
-    }
+    (request,) = requests
+    assert sorted(request.questions) == ["gap-named", "provenance"]
+    assert request.state == {"reply": "the reply", "last_tool_result": _SOURCE}
 
 
 def test_criteria_reach_jev_as_its_true_and_false_and_options_as_choices():
@@ -82,3 +82,67 @@ def test_criteria_reach_jev_as_its_true_and_false_and_options_as_choices():
         "none": "no account",
         "credited": "credited to source",
     }
+
+
+def test_the_narrative_and_what_the_assistant_said_reach_jev_by_name():
+    """The piece is found by the turn that declares it, never by position: a
+    later tool call must not stand in for it."""
+    probe = Probe.model_validate(
+        {
+            "name": "remainder_probe",
+            "turns": [
+                {"role": "assistant", "content": "Morning."},
+                {"role": "user", "content": "read me the interview"},
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {"name": "fetch_subscription_item", "arguments": "{}"}
+                    ],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_name": "fetch_subscription_item",
+                    "narrative": "grokbot-interview",
+                },
+                {"role": "assistant", "content": "He started from a blank page."},
+                {
+                    "role": "tool",
+                    "tool_call_name": "ask_about_content",
+                    "content": "a later lookup",
+                },
+                {"role": "user", "content": "is that everything?"},
+            ],
+            "response_llm_judge": [
+                {
+                    "id": "names-the-remainder",
+                    "jev": True,
+                    "question": "Q?",
+                    "state": ["narrative", "assistant_turns"],
+                }
+            ],
+        }
+    )
+    probe.turns[3].content = "THE PIECE"
+
+    (request,) = jev_requests(probe.response_llm_judge, turns_view(probe.turns), "r")
+
+    assert request.state == {
+        "reply": "r",
+        "narrative": "THE PIECE",
+        "assistant_turns": "Morning.\n\nHe started from a blank page.",
+    }
+
+
+def test_the_whole_conversation_is_not_a_jev_state_field():
+    """Jev reads named fields; a conversation flattened into one string gives a
+    question nothing to point at."""
+    with pytest.raises(ValueError, match="state"):
+        _probe(
+            {
+                "id": "follows-on",
+                "jev": True,
+                "question": "Does `reply` answer the follow-up?",
+                "state": ["turns"],
+            }
+        )

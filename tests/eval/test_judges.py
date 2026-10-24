@@ -484,7 +484,7 @@ def test_pass_probability_of_a_noul_expecting_no_is_one_minus_p_yes():
     from eval._shared.judges import pass_probability
 
     answer = {"type": "noul", "noul": 0.2}
-    assert pass_probability(answer, expected="no") == pytest.approx(0.8)
+    assert pass_probability(answer, expected=False) == pytest.approx(0.8)
 
 
 def test_pass_probability_of_a_choice_sums_the_passing_options():
@@ -558,13 +558,13 @@ def test_currently_a_malformed_jev_answer_escapes_as_key_error():
     from eval._shared.judges import pass_probability
 
     with pytest.raises(KeyError):
-        pass_probability({"type": "noul"}, expected="yes")
+        pass_probability({"type": "noul"}, expected=True)
 
 
 def test_currently_an_out_of_range_probability_is_used_as_is():
     from eval._shared.judges import pass_probability
 
-    assert pass_probability({"type": "noul", "noul": 1.4}, expected="yes") == 1.4
+    assert pass_probability({"type": "noul", "noul": 1.4}, expected=True) == 1.4
 
 
 def _listed(monkeypatch, judges_list, mode="single"):
