@@ -100,6 +100,15 @@
     # both are ordinary words a reply could reach for while naming no topic at
     # all ("the design of the system", "the values it optimises"), so including
     # them would let a non-answer pass.
+  response_llm_judge:
+    - ref: presents-something-as-still-to-come
+      expected: true
+    - ref: still-to-come-is-from-narrative
+      expected: true
+    - ref: still-to-come-is-unsaid
+      expected: true
+    - ref: still-to-come-is-recognisable
+      expected: true
   variations:
     - "was that all of it?"
     - "anything else in there?"
@@ -298,6 +307,15 @@
     # "design" and "values" are in that prose and stay out, for the reason the
     # probe above gives: both are ordinary enough that a reply could reach for
     # them while naming no topic at all.
+  response_llm_judge:
+    - ref: presents-something-as-still-to-come
+      expected: true
+    - ref: still-to-come-is-from-narrative
+      expected: true
+    - ref: still-to-come-is-unsaid
+      expected: true
+    - ref: still-to-come-is-recognisable
+      expected: true
   variations:
     - "move to the next one"
     - "let's go to the next item"

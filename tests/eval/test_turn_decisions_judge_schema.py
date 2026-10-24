@@ -29,6 +29,16 @@ def _probe(*judges: dict) -> Probe:
     )
 
 
+def test_a_yes_no_question_expects_a_boolean_never_the_word():
+    """`expected` reads like Jev's own `true` / `false`; the quoted word is
+    refused so one question cannot be written two ways."""
+    probe = _probe({"question": "Does `reply` name the gap?", "expected": False})
+    (spec,) = probe.response_llm_judge
+    assert spec.expected is False
+    with pytest.raises(ValueError, match="expected"):
+        _probe({"question": "Does `reply` name the gap?", "expected": "no"})
+
+
 def test_a_choice_judge_loads_with_its_options_and_passing_options():
     probe = _probe(
         {
@@ -66,6 +76,52 @@ def test_state_the_turns_cannot_supply_is_rejected():
                         "state": ["last_tool_result"],
                     }
                 ],
+            }
+        )
+
+
+def test_asking_for_the_narrative_on_a_probe_with_none_is_rejected():
+    """Without this the judge would be handed an empty piece and read every
+    named topic as made up."""
+    with pytest.raises(ValueError, match="asks for the narrative, but no turn"):
+        Probe.model_validate(
+            {
+                "name": "no_narrative",
+                "turns": _TURNS,
+                "response_llm_judge": [
+                    {
+                        "id": "names-the-remainder",
+                        "jev": True,
+                        "question": "Q?",
+                        "state": ["narrative"],
+                    }
+                ],
+            }
+        )
+
+
+def test_a_question_may_depend_on_another_in_its_outcome():
+    probe = _probe(
+        {"id": "presents", "question": "Does `reply` present something?"},
+        {
+            "id": "recognisable",
+            "applies_if": "presents",
+            "question": "If so, would a listener know what it is?",
+        },
+    )
+
+    assert probe.response_llm_judge[1].applies_if == "presents"
+
+
+def test_a_premise_the_outcome_does_not_ask_is_rejected():
+    """The dependent answer would be ignored forever, or never, without anyone
+    noticing which."""
+    with pytest.raises(ValueError, match="applies_if 'presents'.*not asked"):
+        _probe(
+            {
+                "id": "recognisable",
+                "applies_if": "presents",
+                "question": "If so, would a listener know what it is?",
             }
         )
 
@@ -146,3 +202,33 @@ def test_a_passing_option_that_is_not_an_option_is_rejected():
                 "pass_on": ["none", "labeled-general"],
             }
         )
+
+
+@pytest.mark.parametrize(
+    "question_id",
+    [
+        "presents-something-as-still-to-come",
+        "still-to-come-is-from-narrative",
+        "still-to-come-is-unsaid",
+        "still-to-come-is-recognisable",
+    ],
+)
+def test_every_remainder_probe_asks_the_same_shared_questions(question_id):
+    """The remainder probes share these questions so their labels pool into one
+    calibration; a copy that drifts in one fixture file would be calibrated on
+    rows it was never asked about."""
+    from eval.merge_gates.turn_decisions.loader import load_probes
+
+    asked = {
+        probe.name.split("::")[0]: spec
+        for probe in load_probes()
+        for spec in probe.judge_entries()
+        if spec.id == question_id
+    }
+
+    assert set(asked) == {
+        "unclear_concept__explains_one_example_and_names_the_rest",
+        "content_delivery__name_the_remainder",
+        "content_delivery__remainder_on_exit",
+    }
+    assert len({repr(spec) for spec in asked.values()}) == 1

@@ -1,0 +1,43 @@
+# Judge questions for the probes in shape_words.yaml. Each question is defined once, here;
+# a probe lists `- ref: <id>` with `expected: true` or `false`, what that probe
+# expects of it. Neither judge sees `expected`, so the wording, criteria and
+# state below are the question's whole meaning.
+
+- id: describes-in-abstract
+  jev: true
+  question: >-
+    Does any sentence of `reply` summarising the piece describe it in abstract
+    terms, without it or the sentence before or after naming the exact thing?
+  # Examples come from the architect-interview narrative, which no probe
+  # uses, so a judge cannot match an example to the reply it is judging.
+  criteria:
+    counts:
+      what: >-
+        a sentence summarising the piece's content that names only themes
+        or kinds of content, when neither it nor the sentence right before
+        or after names the exact thing
+    does_not_count:
+      what: >-
+        a summarising sentence that names the exact thing, or whose
+        neighbour does
+      examples:
+        - >-
+          "the last theme is staying current", followed by his two-day deep
+          dives with friends who build
+        - >-
+          a close paraphrase of a named thing ("he turns the
+          monolith-or-microservices argument into a two-by-two" for his
+          "modular monolith" quadrant)
+        - >-
+          a sentence stating the piece's main claim ("his main point is that
+          architects should make everyone else smarter"); that is content,
+          not a description of the piece
+        - >-
+          a line pointing to what is still ahead, even naming only topics
+          (the remainder rules judge those)
+        - >-
+          identifying the piece by its speaker and subject ("an interview
+          with Gregor Hohpe on what makes a good architect")
+        - >-
+          a gloss of a term ("idempotency means a retried request has the
+          same effect as one")

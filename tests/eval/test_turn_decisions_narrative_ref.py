@@ -77,3 +77,20 @@ def test_pinned_content_id_must_match_the_referenced_snapshot(tmp_path: Path):
     article, and the answer reads correct — so nothing downstream notices."""
     with pytest.raises(ValueError, match="a-different-item"):
         load_probes(_corpus(tmp_path, probe=_MISMATCH))
+
+
+# Judge criteria draw their examples from this narrative. A probe that fetched it
+# would let a judge match an example against the reply it is judging.
+_CRITERIA_ONLY_NARRATIVE = "architect-interview"
+
+
+def test_no_probe_fetches_the_narrative_criteria_examples_come_from():
+    fetching = [
+        probe.name
+        for probe in load_probes()
+        if any(
+            getattr(t, "narrative", None) == _CRITERIA_ONLY_NARRATIVE
+            for t in probe.turns
+        )
+    ]
+    assert fetching == []

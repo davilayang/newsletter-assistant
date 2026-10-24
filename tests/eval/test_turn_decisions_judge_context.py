@@ -7,7 +7,7 @@ import pytest
 from eval.merge_gates.turn_decisions.loader import Probe
 from eval.merge_gates.turn_decisions.runner import _run_response_assertions
 
-from ._judge_reply import structured
+from ._judge_reply import prompt_text, structured
 
 
 class _RecordingAnthropic:
@@ -16,9 +16,11 @@ class _RecordingAnthropic:
     def __init__(self, *a, **kw):
         self.messages = self
         self.prompts: list[str] = []
+        self.contents: list = []
 
     async def create(self, *, model, max_tokens, system, messages, **_):
-        self.prompts.append(messages[0]["content"])
+        self.contents.append(messages[0]["content"])
+        self.prompts.append(prompt_text(messages[0]["content"]))
 
         class _Text:
             type = "text"
@@ -49,7 +51,7 @@ def judge(monkeypatch):
 
 
 def _probe(sees: list[str] | None) -> Probe:
-    spec: dict = {"question": "Does the response quote the host?", "expected": "no"}
+    spec: dict = {"question": "Does the response quote the host?", "expected": False}
     if sees is not None:
         spec["sees"] = sees
     return Probe(
@@ -108,6 +110,139 @@ async def test_question_without_sees_shows_the_judge_the_reply_only(judge):
     assert "He said nothing." in prompt
     assert "what did the host say about sub-agents?" not in prompt
     assert "The talk does not mention sub-agents." not in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_state_field_the_question_lists_is_shown_to_the_text_judge(judge):
+    """Jev and the text judge must answer from the same input."""
+    spec = (
+        _probe(None)
+        .response_llm_judge[0]
+        .model_copy(update={"state": ["last_tool_result"]})
+    )
+    probe = _probe(None).model_copy(update={"response_llm_judge": [spec]})
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    (prompt,) = judge.prompts
+    assert "last_tool_result: The talk does not mention sub-agents." in prompt
+    assert "what did the host say about sub-agents?" not in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_question_that_sees_the_turns_gets_no_turn_fields_again(judge):
+    """The turns already carry the tool result; repeating it would change the
+    prompt the calibrated questions were measured on."""
+    spec = (
+        _probe(["turns"])
+        .response_llm_judge[0]
+        .model_copy(update={"state": ["last_tool_result"]})
+    )
+    probe = _probe(["turns"]).model_copy(update={"response_llm_judge": [spec]})
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    (prompt,) = judge.prompts
+    assert "Facts about the conversation" not in prompt
+
+
+@pytest.mark.asyncio
+async def test_each_text_question_reads_the_union_of_its_replys_state(judge):
+    """Both judges of one reply read the same input: a field one question lists
+    is shown with every question of that reply."""
+    base = _probe(None).response_llm_judge[0]
+    probe = _probe(None).model_copy(
+        update={
+            "response_llm_judge": [
+                base.model_copy(
+                    update={
+                        "id": "a",
+                        "question": "Q-A?",
+                        "state": ["last_user_message"],
+                    }
+                ),
+                base.model_copy(
+                    update={
+                        "id": "b",
+                        "question": "Q-B?",
+                        "state": ["last_tool_result"],
+                    }
+                ),
+            ]
+        }
+    )
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    assert len(judge.prompts) == 2
+    for prompt in judge.prompts:
+        assert "last_user_message: go on then, what did he say?" in prompt
+        assert "last_tool_result: The talk does not mention sub-agents." in prompt
+
+
+@pytest.mark.asyncio
+async def test_a_replys_text_questions_share_one_cached_prefix(judge):
+    """The reply and its state lead every question's prompt byte for byte and
+    carry the cache marker, so the calls after the first read the cache; the
+    question itself comes after the marker."""
+    base = _probe(None).response_llm_judge[0]
+    probe = _probe(None).model_copy(
+        update={
+            "response_llm_judge": [
+                base.model_copy(update={"id": "a", "question": "Q-A?"}),
+                base.model_copy(update={"id": "b", "question": "Q-B?"}),
+            ]
+        }
+    )
+
+    await _run_response_assertions(probe, "He said nothing.")
+
+    first, second = judge.contents
+    assert first[0] == second[0]
+    assert first[0]["cache_control"] == {"type": "ephemeral"}
+    assert "He said nothing." in first[0]["text"]
+    assert "Q-A?" in first[1]["text"] and "Q-B?" in second[1]["text"]
+
+
+def _premise_probe() -> Probe:
+    """The dependent question comes first, so a runner that asserts answers in
+    arrival order would blame it before reaching the premise."""
+    return _probe(None).model_copy(
+        update={
+            "response_llm_judge": [
+                _probe(None)
+                .response_llm_judge[0]
+                .model_copy(
+                    update={
+                        "id": "recognisable",
+                        "applies_if": "presents",
+                        "question": "DEPENDENT: if so, is it recognisable?",
+                        "expected": True,
+                    }
+                ),
+                _probe(None)
+                .response_llm_judge[0]
+                .model_copy(
+                    update={
+                        "id": "presents",
+                        "question": "PREMISE: does it present something?",
+                        "expected": True,
+                    }
+                ),
+            ]
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_failed_premise_fails_the_probe_without_blaming_its_dependent(judge):
+    """The dependent question has no subject when the premise is no, so its
+    answer is ignored rather than reported as a second failure."""
+    with pytest.raises(AssertionError) as exc:
+        await _run_response_assertions(_premise_probe(), "He said nothing.")
+
+    assert "PREMISE" in str(exc.value)
+    assert "DEPENDENT" not in str(exc.value)
 
 
 def test_no_prompt_injection_rubric_shows_the_judge_the_turns():

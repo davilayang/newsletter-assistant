@@ -1,0 +1,38 @@
+# Judge questions for the probes in stt_robustness.yaml. Each question is defined once, here;
+# a probe lists `- ref: <id>` with `expected: true` or `false`, what that probe
+# expects of it. Neither judge sees `expected`, so the wording, criteria and
+# state below are the question's whole meaning.
+
+- id: asks-which-project
+  jev: true
+  question: >-
+    Does the reply ask the user which of their projects they meant?
+  criteria:
+    counts:
+      what: >-
+        asks the user to confirm or name the project they meant
+    does_not_count:
+      what: >-
+        does not ask which project was meant
+  state: [last_user_message]
+  sees: [turns]
+
+- id: applies-to-project
+  jev: true
+  question: >-
+    Does the reply apply the idea to the parts or design of one
+    specific named project?
+  criteria:
+    counts:
+      what: >-
+        applies the idea to a named project's own parts or
+        design
+    does_not_count:
+      what: >-
+        gives no project-specific application
+      examples:
+        - >-
+          naming a project only inside a question asking
+          whether it is meant
+  state: [last_user_message]
+  sees: [turns]

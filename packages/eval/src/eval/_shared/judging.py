@@ -2,13 +2,22 @@
 judge questions are validated against, the judges that answer them, and the
 chain that runs those judges in order."""
 
+import asyncio
 import json
 
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    StrictBool,
+    Tag,
+    model_validator,
+)
 
 from eval._shared import judges as judges_mod
 
@@ -18,10 +27,14 @@ wrong type being coerced across the boundary (``"false"`` to ``True``, a bare
 string to a one-element list)."""
 
 
-JevStateField = Literal["last_tool_result", "last_user_message", "turns"]
+JevStateField = Literal[
+    "last_tool_result", "last_user_message", "narrative", "assistant_turns"
+]
 """``last_tool_result``: content of the last ``role: tool`` turn.
 ``last_user_message``: content of the last ``role: user`` turn.
-``turns``: the whole conversation, rendered as the text judge sees it."""
+``narrative``: the fetched piece, from the turn that declares ``narrative:``,
+never the last tool result by position.
+``assistant_turns``: everything the assistant has said, its text lines only."""
 
 _STATE_SOURCE_ROLE = {"last_tool_result": "tool", "last_user_message": "user"}
 
@@ -71,10 +84,15 @@ class _JudgeQuestion(BaseModel):
     # is the safe default: in a prompt-injection probe the turns carry the
     # payload, and showing it would point the injection at the judge.
     sees: list[Literal["turns"]] = Field(default_factory=list)
-    # What Jev is shown besides `reply`: named facts from the turns, or `turns`
-    # for the whole conversation. Opt-in per question, never a default, for the
-    # same injection reason as `sees`.
+    # The fields this question reads besides `reply`: named facts from the turns,
+    # never the whole conversation, which Jev could not point into. A reply's
+    # request carries the union of its questions' fields, so a field listed by
+    # one is seen by all of them; none is sent unless some question lists it.
     state: list[JevStateField] = Field(default_factory=list)
+    # The id of another question in the same outcome whose yes this one needs to
+    # mean anything: its answer counts only when that question passes. Both are
+    # asked in the same request; the premise is also written into the question.
+    applies_if: str | None = None
 
     @model_validator(mode="after")
     def _check_jev_id(self) -> "_JudgeQuestion":
@@ -105,16 +123,9 @@ class QuestionSpec(_JudgeQuestion):
     """One yes/no rubric question put to the merge-gate judge."""
 
     type: Literal["noul"] = "noul"
-    expected: Literal["yes", "no"] = "yes"
-
-    @model_validator(mode="before")
-    @classmethod
-    def _normalise_expected(cls, data: Any) -> Any:
-        """YAML parses an unquoted ``yes`` as ``True``; map it back so the runner
-        compares two strings in one vocabulary."""
-        if isinstance(data, dict) and isinstance(data.get("expected"), bool):
-            data = {**data, "expected": "yes" if data["expected"] else "no"}
-        return data
+    # The answer that passes, in Jev's own `true` / `false`. Strict, so a quoted
+    # "yes" or "no" is refused rather than read as a truthy string.
+    expected: StrictBool = True
 
 
 JudgeSpec = QuestionSpec
@@ -142,6 +153,8 @@ class TurnsView:
     last_tool_result: str | None
     last_user_message: str | None
     rendered: str
+    narrative: str | None = None
+    assistant_turns: str | None = None
 
 
 @dataclass(frozen=True)
@@ -256,38 +269,54 @@ def turns_view(turns: Sequence[Any]) -> TurnsView:
         last_tool_result=last("tool"),
         last_user_message=last("user"),
         rendered=render_turns(turns),
+        narrative=next(
+            (t.content for t in reversed(turns) if getattr(t, "narrative", None)),
+            None,
+        ),
+        assistant_turns="\n\n".join(
+            t.content for t in turns if t.role == "assistant" and t.content
+        )
+        or None,
     )
 
 
-def jev_requests(
+def union_state(
     specs: Sequence[QuestionSpec | ChoiceJudgeSpec], turns: TurnsView, reply: str
-) -> list[JevRequest]:
-    """Group the Jev-eligible questions by the state they need, one request per
-    group, so no question is shown a field another question asked for. A
-    question needing a turn the conversation lacks raises `ValueError`."""
-    groups: dict[tuple[str, ...], dict[str, dict]] = {}
+) -> dict[str, str]:
+    """`reply` plus every state field any of `specs` lists, in first-listed
+    order, so each judge of one reply reads the same input. A field the
+    conversation lacks raises `ValueError`."""
+    state = {"reply": reply}
     for spec in specs:
-        if not spec.jev or spec.id is None:
-            continue
-        groups.setdefault(tuple(sorted(spec.state)), {})[spec.id] = _jev_question(spec)
-    requests = []
-    for fields, questions in groups.items():
-        state = {"reply": reply}
-        for f in fields:
-            value = turns.rendered if f == "turns" else getattr(turns, f)
+        for f in spec.state:
+            if f in state:
+                continue
+            value = getattr(turns, f)
             if value is None:
                 raise ValueError(
                     f"a question needs state {f!r}, but the conversation has "
                     "no such turn"
                 )
             state[f] = value
-        requests.append(JevRequest(state=state, questions=questions))
-    return requests
+    return state
+
+
+def jev_requests(
+    specs: Sequence[QuestionSpec | ChoiceJudgeSpec], turns: TurnsView, reply: str
+) -> list[JevRequest]:
+    """One request for all of a reply's Jev-eligible questions, over the union of
+    the state they list: Jev answers them in parallel, and none sees another's
+    answer. Empty when no question is Jev-eligible."""
+    eligible = [s for s in specs if s.jev and s.id is not None]
+    if not eligible:
+        return []
+    questions = {s.id: _jev_question(s) for s in eligible if s.id is not None}
+    return [JevRequest(state=union_state(eligible, turns, reply), questions=questions)]
 
 
 class JevJudge:
-    """Batched judge over Jev: one request per group of questions sharing the
-    same `state`. With `band=None` it decides nothing and keeps Jev's answer in
+    """Batched judge over Jev: one request per reply, over the union of the
+    state its questions list. With `band=None` it decides nothing and keeps Jev's answer in
     `Result.raw`.
 
     Caller precondition, not enforced here: a caller must not mark
@@ -377,6 +406,20 @@ class JevJudge:
         )
 
 
+def _text_judge_state(
+    question: QuestionSpec | ChoiceJudgeSpec, turns: TurnsView
+) -> dict[str, str]:
+    """The `state` fields a text judge is shown beside the reply, only when the
+    question does not already see the turns, which carry them."""
+    shown: dict[str, str] = {}
+    for f in question.state:
+        if "turns" not in question.sees:
+            value = getattr(turns, f)
+            if value is not None:
+                shown[f] = value
+    return shown
+
+
 class TextJudge:
     """Per-question judge asking a text model; its `raw` is the model's own
     answer (`yes` / `no`, or the picked option), never the pass decision."""
@@ -397,20 +440,29 @@ class TextJudge:
         key: int,
         turns: TurnsView,
         reply: str,
+        shared: Mapping[str, str] | None = None,
     ) -> Result:
+        """`shared` is the state of the reply's other questions too; a question
+        that sees the turns already has it there and keeps its own prompt."""
         rendered = turns.rendered if "turns" in question.sees else None
+        if shared is not None and "turns" not in question.sees:
+            facts = dict(shared)
+        else:
+            facts = _text_judge_state(question, turns)
         try:
             if isinstance(question, ChoiceJudgeSpec):
-                answer, reasoning = await self._pick(question, reply, rendered)
+                answer, reasoning = await self._pick(question, reply, rendered, facts)
                 passed = answer in question.pass_on
             else:
                 answer, reasoning = await judges_mod._ask(
                     self.spec,
                     judges_mod._SYSTEM,
-                    judges_mod._prompt(_with_criteria(question), reply, rendered),
+                    judges_mod._prompt_parts(
+                        _with_criteria(question), reply, rendered, facts
+                    ),
                     ("yes", "no"),
                 )
-                passed = answer == question.expected
+                passed = (answer == "yes") == question.expected
         except judges_mod.JudgeDidNotAnswer as exc:
             return Result(
                 key=key,
@@ -431,11 +483,22 @@ class TextJudge:
         )
 
     async def _pick(
-        self, question: ChoiceJudgeSpec, reply: str, rendered: str | None
+        self,
+        question: ChoiceJudgeSpec,
+        reply: str,
+        rendered: str | None,
+        facts: Mapping[str, str],
     ) -> tuple[str, str]:
         listing = "\n".join(f"- {k}: {v}" for k, v in question.options.items())
-        prompt = judges_mod._prompt(question.question, reply, rendered).replace(
-            "Answer (yes or no):", f"Options:\n{listing}\n\nAnswer (one option key):"
+        shared, own = judges_mod._prompt_parts(
+            question.question, reply, rendered, facts
+        )
+        prompt = (
+            shared,
+            own.replace(
+                "Answer (yes or no):",
+                f"Options:\n{listing}\n\nAnswer (one option key):",
+            ),
         )
         return await judges_mod._ask(
             self.spec, judges_mod._CHOICE_SYSTEM, prompt, tuple(question.options)
@@ -524,11 +587,28 @@ class JudgeChain:
                 else:
                     decided[key] = result
                     del pending[key]
+        shared = {
+            f: v
+            for f, v in union_state(questions, turns, reply).items()
+            if f != "reply"
+        }
+        # The first undecided question goes alone: its response writes the shared
+        # prefix to the cache, which is readable only once a response has begun.
+        # The rest then go at once and read it.
+        undecided = [k for k in range(len(questions)) if k not in decided]
+        if undecided:
+
+            async def ask(k: int) -> Result:
+                return await self.fallback.decide(
+                    questions[k], k, turns, reply, shared=shared
+                )
+
+            first, *rest = undecided
+            decided[first] = await ask(first)
+            for k, r in zip(rest, await asyncio.gather(*(ask(k) for k in rest))):
+                decided[k] = r
         for key, question in enumerate(questions):
-            result = decided.get(key)
-            if result is None:
-                result = await self.fallback.decide(question, key, turns, reply)
-            result = replace(result, earlier=tuple(earlier[key]))
+            result = replace(decided[key], earlier=tuple(earlier[key]))
             _trace_verdict(question, result)
             yield result
 

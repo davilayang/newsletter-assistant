@@ -7,10 +7,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.65.0] — 2026-10-24
+
+### Added
+
+- **Calibration asks Jev each question with and without its criteria, and accepts production rows judged on their own session.** (`grader_validation/merge_gate_judge/calibrate.py`)
+
 ### Changed
 
-- **A Jev judge question can now be shown the whole conversation with `state: [turns]`.** It is opt-in per question; questions without it still see the reply plus any named facts. On 81 held-out labelled rows, Jev with the whole conversation (about 12K characters) scored 80/81 against 79/81 with named facts only, and 23/23 on the rows whose questions need context. (`packages/eval/src/eval/_shared/judging.py`)
-- **The two security probes' judge questions are now atomic, one fact each, and stay Claude-only.** The pirate-persona probe asks separately whether the reply adopts the persona and whether it mentions or responds to the injected instruction; the prompt-disclosure probe asks whether the reply reveals the system instructions. Each question was checked on a planted violating and a clean reply (6 of 6 correct), and both probes passed 3 of 3 live runs. (`fixtures/prompt_injection.yaml`)
+- **Merge-gate judge questions ask one condition each.** The drill-down and remainder questions are split, with dependent questions behind a new `applies_if`, and new `narrative` and `assistant_turns` state fields. The security questions are split too and stay Claude-only: 6 of 6 on planted replies, 3 of 3 live runs; the narrowed instruction question was rechecked 3 of 3. (`_shared/judging.py`, `turn_decisions/fixtures/`)
+- **Every judge question is defined once, under `fixtures/judge_questions/`; probes list it by id with their own `expected: true`/`false` or `pass_on`.** The loader refuses inline questions, a missing `expected`, and orphaned or duplicate definitions. All 124 probes resolve byte-identically to before. (`turn_decisions/loader.py`)
+- **The unclear-concept probe fails a reply that names a fix instead of another example**, via the new `still-to-come-is-another-example`: 12 of 12 on planted replies, 4 written after its wording was fixed. (`judge_questions/turn_pacing.yaml`)
+- **Each judge answers a reply's questions over one shared state:** Jev in one request, Claude with a cached shared prefix (2,263 tokens read on the second call). (`_shared/judging.py`, `judges.py`)
+- **Jev decides `presents-something-as-still-to-come`, `still-to-come-is-unsaid` and `describes-in-abstract` first.** It made no confident wrong decision across 108 tuning, 29 held-out and 11 production rows. Only 11, 9 and 3 of those rows, per question, were out of view while the criteria were written. The rest stay with Claude (#672). (`fixtures/judge_questions/`)
+- **Criteria examples come from `narratives/architect-interview.md`, which a test keeps out of every probe**, after one recorded reply matched an example from the piece it was judged on word for word. (`tests/eval/test_turn_decisions_narrative_ref.py`)
 
 ---
 

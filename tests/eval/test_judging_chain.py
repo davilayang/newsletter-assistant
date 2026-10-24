@@ -54,7 +54,7 @@ class _Fallback:
         self._answers = answers
         self.asked: list[int] = []
 
-    async def decide(self, question, key, turns, reply):
+    async def decide(self, question, key, turns, reply, shared=None):
         self.asked.append(key)
         d = self._answers[key]
         return Result(
@@ -143,8 +143,10 @@ async def test_the_fallback_is_asked_only_what_the_batch_left_undecided():
 
 
 @pytest.mark.asyncio
-async def test_a_caller_that_stops_reading_stops_the_fallback_calls():
-    """The gate stops at its first failing question; a later judge must not run."""
+async def test_the_fallback_answers_every_undecided_question_first_one_alone():
+    """The first undecided question is asked alone so its response writes the
+    shared prefix to the cache; the rest are asked after it, together, even when
+    the reader stops at the first failure."""
     fallback = _Fallback({0: False, 1: True, 2: True})
     chain = JudgeChain(batch=[], fallback=fallback)
 
@@ -152,7 +154,8 @@ async def test_a_caller_that_stops_reading_stops_the_fallback_calls():
         if result.decision is False:
             break
 
-    assert fallback.asked == [0]
+    assert fallback.asked[0] == 0
+    assert sorted(fallback.asked) == [0, 1, 2]
 
 
 @pytest.mark.asyncio

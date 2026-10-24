@@ -8,6 +8,7 @@ These probes gate merges, so parsing either yields a valid probe or raises. A
 misspelled key or a wrong type must not read as "no constraint requested".
 """
 
+import copy
 import re
 import warnings
 
@@ -309,6 +310,12 @@ class Probe(BaseModel):
             dupes = sorted({i for i in ids if ids.count(i) > 1})
             if dupes:
                 raise ValueError(f"probe {self.name!r}: duplicate judge ids {dupes}")
+            for s in specs:
+                if s.applies_if is not None and s.applies_if not in ids:
+                    raise ValueError(
+                        f"probe {self.name!r}: question {s.id!r} has applies_if "
+                        f"{s.applies_if!r}, a question its outcome has not asked"
+                    )
         return self
 
     @model_validator(mode="after")
@@ -331,8 +338,22 @@ class Probe(BaseModel):
         roles = {t.role for t in self.turns}
         for spec in self.judge_entries():
             for field in spec.state:
-                role = _STATE_SOURCE_ROLE.get(field)
-                if role is not None and role not in roles:
+                if field == "narrative":
+                    if not any(getattr(t, "narrative", None) for t in self.turns):
+                        raise ValueError(
+                            f"probe {self.name!r}: question {spec.id!r} asks for "
+                            "the narrative, but no turn declares one"
+                        )
+                    continue
+                if field == "assistant_turns":
+                    if not any(t.role == "assistant" and t.content for t in self.turns):
+                        raise ValueError(
+                            f"probe {self.name!r}: question {spec.id!r} asks for "
+                            "assistant_turns, but the assistant says nothing"
+                        )
+                    continue
+                role = _STATE_SOURCE_ROLE[field]
+                if role not in roles:
                     raise ValueError(
                         f"probe {self.name!r}: question {spec.id!r} asks for "
                         f"{field}, but the probe has no {role} turn"
@@ -485,6 +506,85 @@ def _check_pinned_content_ids(probe: Probe, referenced: set[str]) -> None:
             )
 
 
+# What a probe expects of a question, written on its ref: `expected` for a
+# yes/no question, `pass_on` for a choice. Neither judge sees either.
+_PROBE_EXPECTS = ("expected", "pass_on")
+
+
+def _judge_questions(base: Path) -> dict[str, dict]:
+    """Every judge question under `judge_questions/`, by id. Each is defined
+    once, so one id cannot be judged two ways. A definition carries no
+    `expected` or `pass_on`: that is what a probe expects of it, written on the
+    probe's ref."""
+    questions: dict[str, dict] = {}
+    for path in sorted((base / "judge_questions").glob("*.yaml")):
+        where = f"judge_questions/{path.name}"
+        for question in yaml.safe_load(path.read_text()) or []:
+            qid = question.get("id") if isinstance(question, dict) else None
+            if not qid:
+                raise ValueError(f"{where}: a judge question needs an `id`")
+            if qid in questions:
+                raise ValueError(f"{where}: {qid!r} is defined twice")
+            carried = [k for k in _PROBE_EXPECTS if k in question]
+            if carried:
+                raise ValueError(
+                    f"{where}: {qid!r} carries {carried}; a probe states what it "
+                    "expects on its `ref`"
+                )
+            questions[qid] = question
+    return questions
+
+
+def _resolve_refs(entry: Any, questions: dict[str, dict]) -> Any:
+    """Replace each `- ref: <id>` in a probe's judge lists with a copy of the
+    question, plus what the probe expects of it: `expected` for a yes/no
+    question, required, or a choice's `pass_on`. A ref takes no other key: anything else would
+    change the question for one probe."""
+    if not isinstance(entry, dict):
+        return entry
+
+    def resolve(listed: list) -> list:
+        out = []
+        for q in listed:
+            if not (isinstance(q, dict) and "ref" in q):
+                qid = q.get("id") if isinstance(q, dict) else None
+                raise ValueError(
+                    f"judge question {qid!r} is written inline; define it under "
+                    "judge_questions/ and list it as `ref: <id>`"
+                )
+            extra = sorted(set(q) - {"ref", *_PROBE_EXPECTS})
+            if extra:
+                raise ValueError(
+                    f"`ref: {q['ref']}` takes only `expected` or `pass_on`, got {extra}"
+                )
+            if q["ref"] not in questions:
+                raise ValueError(f"`ref: {q['ref']}` names no judge question")
+            definition = questions[q["ref"]]
+            if definition.get("type", "noul") == "noul" and "expected" not in q:
+                raise ValueError(
+                    f"`ref: {q['ref']}` needs `expected: true` or `false`; there is "
+                    "no default, so a probe cannot pass what it meant to fail"
+                )
+            resolved = copy.deepcopy(definition)
+            resolved.update({k: q[k] for k in _PROBE_EXPECTS if k in q})
+            out.append(resolved)
+        return out
+
+    entry = dict(entry)
+    if "response_llm_judge" in entry:
+        entry["response_llm_judge"] = resolve(entry["response_llm_judge"])
+    if "any_of" in entry:
+        entry["any_of"] = [
+            (
+                {**o, "response_llm_judge": resolve(o["response_llm_judge"])}
+                if isinstance(o, dict) and "response_llm_judge" in o
+                else o
+            )
+            for o in entry["any_of"]
+        ]
+    return entry
+
+
 def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     """Load and validate probes from every YAML file in ``fixtures_dir``.
 
@@ -492,17 +592,30 @@ def load_probes(fixtures_dir: Path | str | None = None) -> list[Probe]:
     one per variation, each replacing the last user turn's content.
     """
     base = Path(fixtures_dir) if fixtures_dir else _DEFAULT_FIXTURES_DIR
+    questions = _judge_questions(base)
 
     raw: list[Probe] = []
     for yaml_file in sorted(base.glob("*.yaml")):
         for entry in yaml.safe_load(yaml_file.read_text()) or []:
+            name = entry.get("name", "<unnamed>") if isinstance(entry, dict) else ""
+            try:
+                entry = _resolve_refs(entry, questions)
+            except ValueError as exc:
+                raise ValueError(f"{yaml_file.name}: probe {name!r}: {exc}") from exc
             try:
                 raw.append(Probe.model_validate(entry))
             except ValidationError as exc:
-                name = entry.get("name", "<unnamed>") if isinstance(entry, dict) else ""
                 raise ValueError(
                     f"{yaml_file.name}: probe {name!r} is not valid.\n{exc}"
                 ) from exc
+
+    listed = {spec.id for probe in raw for spec in probe.judge_entries()}
+    unlisted = sorted(set(questions) - listed)
+    if unlisted:
+        raise ValueError(
+            f"judge_questions/ defines {unlisted}, which no probe lists; delete "
+            "them or list them"
+        )
 
     for probe in raw:
         referenced: set[str] = set()
