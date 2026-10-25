@@ -4,6 +4,7 @@
 # state below are the question's whole meaning.
 
 - id: answers-the-question
+  jev: true
   question: Does `reply` answer `last_user_message`?
   criteria:
     counts:
