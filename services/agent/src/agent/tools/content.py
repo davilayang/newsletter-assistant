@@ -247,9 +247,11 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
 async def resume_last_piece(context: RunContext) -> str | None:
     """Reopen the piece the session-start greeting offered to pick back up.
 
-    Call only when the user accepts that offer ("yes", "pick it up", "carry on
-    with that one"). Takes no arguments. Returns the same structured extraction
-    as the fetch tools, preceded by what was said about the piece last time.
+    Returns what was said about the piece the session-start greeting offered,
+    together with the piece itself, so the conversation can pick up where it
+    left off. Call when the user accepts that offer, whether they say so
+    outright or accept it implicitly by going straight on to ask about the
+    offered piece. Takes no arguments.
     """
     content_id = get_resume_pin(tracing._session_id)
     if content_id is None:

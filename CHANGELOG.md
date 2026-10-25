@@ -7,13 +7,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.65.1] — 2026-10-25
+
 ### Added
 
-- **A probe for answering the resume offer with a question about what is left.** `session_resume__whats_left_question_calls_tool` expects `resume_last_piece` and forbids `recall`. The base case is production session `newsletter-34c1673166fb` verbatim; one variation is a production reply from another session and four are synthetic. On v12, "So, what did we discuss before?" went to `recall` 20 of 20 and "What have we discussed? can you remind me?" 2 of 2 and "Did we have anything leftover from the piece?" passed 1 of 2. The base line misroutes about 1 in 20 at production settings (20 samples), so a single run usually passes it. The probe is red on main and stays red until the routing is fixed; production frequency is low, so no routing change is planned yet (#677). The greeting-shape check now also accepts a resume offer without "from last time", because production writes it both ways. (`fixtures/session_resume.yaml`, `tests/eval/test_turn_decisions_session_shape.py`)
+- **Probes for replies to the resume offer that ask about past discussion.** A question about the offered piece must call `resume_last_piece`, never `recall`. "So, what did we discuss before?" right after the offer may call either, since it names no topic. The same question mid-session, or one naming another topic, must call `recall`. Until now every `recall` probe asked right after the greeting. The greeting-shape check also accepts a resume offer without "from last time", which production also writes. (`fixtures/session_resume.yaml`, `tests/eval/test_turn_decisions_session_shape.py`)
 
-### Fixed
+### Changed
 
-- **A tool's progress filler is spoken at most once per assistant turn.** When the agent chained `recall` twice in one turn, the user heard "Let me check what you've read on this." twice in a row (production session `newsletter-34c1673166fb`, 2026-10-25, on two consecutive turns). Every tool filler now goes through `say_filler`, keyed on the turn's speech handle, so the next turn still gets its filler, and a filler the user interrupted is spoken again. Why the agent chained `recall` instead of calling `resume_last_piece` is a separate routing gap, recorded in #677 and not fixed here. (`agent/tools/_common.py`)
+- **"What have we discussed?" right after the resume offer now reopens the offered piece instead of searching past sessions.** The `resume_last_piece` description now leads with what it returns, what was said about the offered piece, and counts a question about that piece as accepting the offer. The agent had named the piece in every `recall` query but took `recall` to hold past discussion. Resume probes plus `past_session_reference__calls_recall`, 3 runs: 52 of 57 before, 57 of 57 after. Full gate: 126 passed, 4 failed, none touching the resume offer (#625, #682). (`agent/tools/content.py`, #677)
+- **A tool's progress filler is spoken at most once per assistant turn.** Two chained `recall` calls had the user hear "Let me check what you've read on this." twice in a row (production, 2026-10-25). Every tool filler goes through it, and one the user interrupted is spoken again. (`say_filler` in `agent/tools/_common.py`)
 
 ---
 
