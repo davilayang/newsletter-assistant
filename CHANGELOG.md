@@ -15,6 +15,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.65.1] — 2026-10-25
+
+### Added
+
+- **Probes for replies to the resume offer that ask about past discussion.** A question about the offered piece must call `resume_last_piece`, never `recall`. "So, what did we discuss before?" right after the offer may call either, since it names no topic. The same question mid-session, or one naming another topic, must call `recall`. Until now every `recall` probe asked right after the greeting. The greeting-shape check also accepts a resume offer without "from last time", which production also writes. (`fixtures/session_resume.yaml`, `tests/eval/test_turn_decisions_session_shape.py`)
+
+### Changed
+
+- **"What have we discussed?" right after the resume offer now reopens the offered piece instead of searching past sessions.** The `resume_last_piece` description now leads with what it returns, what was said about the offered piece, and counts a question about that piece as accepting the offer. The agent had named the piece in every `recall` query but took `recall` to hold past discussion. Resume probes plus `past_session_reference__calls_recall`, 3 runs: 52 of 57 before, 57 of 57 after. Full gate: 126 passed, 4 failed, none touching the resume offer (#625, #682). (`agent/tools/content.py`, #677)
+- **A tool's progress filler is spoken at most once per assistant turn.** Two chained `recall` calls had the user hear "Let me check what you've read on this." twice in a row (production, 2026-10-25). Every tool filler goes through it, and one the user interrupted is spoken again. (`say_filler` in `agent/tools/_common.py`)
+
+---
+
 ## [0.65.0] — 2026-10-24
 
 ### Added

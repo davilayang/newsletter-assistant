@@ -14,6 +14,7 @@ from knowledge.wiki_pages import WikiPage
 from livekit.agents import RunContext, ToolError, function_tool
 
 from agent.subscriptions.registry import SUBSCRIPTIONS
+from agent.tools._common import say_filler
 
 logger = logging.getLogger(__name__)
 
@@ -384,7 +385,7 @@ async def recall(context: RunContext, query: str) -> str:
     ask_about_content.
     """
     logger.info("recall: query=%r", query)
-    context.session.say("Let me check what you've read on this.")
+    say_filler(context, "Let me check what you've read on this.")
     loop = asyncio.get_running_loop()
     pages = await loop.run_in_executor(None, lambda: _load_wiki(query))
     briefs = await loop.run_in_executor(None, lambda: _load_briefs(query))

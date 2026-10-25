@@ -4,6 +4,7 @@
 import asyncio
 import json
 import logging
+import weakref
 
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
@@ -13,6 +14,7 @@ from core.extraction.schemas import Followups, TopicCard
 from core.extraction_format import format_tool_result, wrap_extraction
 from knowledge import session_store, store
 from livekit.agents import RunContext, ToolError
+from livekit.agents.voice import SpeechHandle
 from pydantic import ValidationError
 
 if TYPE_CHECKING:
@@ -56,6 +58,28 @@ def get_active_content_id(session_id: str | None) -> str | None:
 def clear_active_content_id(session_id: str | None) -> None:
     if session_id:
         _ACTIVE_CONTENT_ID_BY_SESSION.pop(session_id, None)
+
+
+# Filler lines already spoken, per assistant turn, with the handle that spoke
+# each. One SpeechHandle spans the whole turn, tool steps included, so a model
+# that chains the same tool twice would otherwise say the same filler twice in
+# a row. Every tool filler goes through `say_filler`; a direct `session.say`
+# brings the repeat back.
+_FILLERS_SPOKEN: "weakref.WeakKeyDictionary[object, dict[str, SpeechHandle]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def say_filler(context: RunContext, text: str) -> None:
+    """Speak a tool's progress filler unless this turn already spoke it.
+
+    A filler the user interrupted was not heard, so it is spoken again.
+    """
+    spoken = _FILLERS_SPOKEN.setdefault(context.speech_handle, {})
+    earlier = spoken.get(text)
+    if earlier is not None and not earlier.interrupted:
+        return
+    spoken[text] = context.session.say(text)
 
 
 # Piece the session-start greeting offered to resume, per session.
