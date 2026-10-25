@@ -16,9 +16,14 @@ from knowledge.wiki_pages import WikiPage
 _recall = knowledge.recall._func
 
 
+def _handle() -> SimpleNamespace:
+    return SimpleNamespace(interrupted=False)
+
+
 def _ctx() -> SimpleNamespace:
     return SimpleNamespace(
-        session=SimpleNamespace(say=lambda *a, **k: None), speech_handle=MagicMock()
+        session=SimpleNamespace(say=lambda *a, **k: _handle()),
+        speech_handle=MagicMock(),
     )
 
 
@@ -127,14 +132,17 @@ async def test_recall_speaks_filler_once_per_turn(
     said: list[str] = []
     turn = MagicMock()
     ctx = SimpleNamespace(
-        session=SimpleNamespace(say=lambda text, **k: said.append(text)),
+        session=SimpleNamespace(
+            say=lambda text, **k: (said.append(text), _handle())[1]
+        ),
         speech_handle=turn,
     )
 
     await _recall(ctx, "lyft evals: what was left")
-    await _recall(ctx, "lyft evals: unreached topics")
+    second = await _recall(ctx, "lyft evals: unreached topics")
 
     assert said == ["Let me check what you've read on this."]
+    assert second.startswith("Nothing found")
 
 
 async def test_recall_speaks_filler_again_on_next_turn(
@@ -142,9 +150,28 @@ async def test_recall_speaks_filler_again_on_next_turn(
 ) -> None:
     monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
     said: list[str] = []
-    session = SimpleNamespace(say=lambda text, **k: said.append(text))
+    session = SimpleNamespace(say=lambda text, **k: (said.append(text), _handle())[1])
 
     await _recall(SimpleNamespace(session=session, speech_handle=MagicMock()), "a")
     await _recall(SimpleNamespace(session=session, speech_handle=MagicMock()), "b")
+
+    assert said == ["Let me check what you've read on this."] * 2
+
+
+async def test_recall_speaks_filler_again_after_an_interrupted_one(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    # A filler the user cut off was never heard, so it does not count as spoken.
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    said: list[str] = []
+
+    def say(text: str, **k: object) -> SimpleNamespace:
+        said.append(text)
+        return SimpleNamespace(interrupted=True)
+
+    ctx = SimpleNamespace(session=SimpleNamespace(say=say), speech_handle=MagicMock())
+
+    await _recall(ctx, "lyft evals: what was left")
+    await _recall(ctx, "lyft evals: unreached topics")
 
     assert said == ["Let me check what you've read on this."] * 2

@@ -19,7 +19,8 @@ _recall = knowledge.recall._func
 
 def _ctx() -> SimpleNamespace:
     return SimpleNamespace(
-        session=SimpleNamespace(say=lambda *a, **k: None), speech_handle=MagicMock()
+        session=SimpleNamespace(say=lambda *a, **k: SimpleNamespace(interrupted=False)),
+        speech_handle=MagicMock(),
     )
 
 

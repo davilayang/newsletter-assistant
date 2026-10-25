@@ -17,6 +17,7 @@ def _make_context() -> MagicMock:
 
     ctx = MagicMock()
     ctx.session = MagicMock()
+    ctx.session.say.return_value.interrupted = False
     ctx.speech_handle = MagicMock()
     ctx.speech_handle.interrupted = False
     ctx.speech_handle.wait_if_not_interrupted = _wait
@@ -176,3 +177,32 @@ async def test_fetch_subscription_item_orphaned_source_returns_resolve_message()
     assert content_id in result
     assert "no longer configured" in result.lower()
     mock_fetch.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_fetch_subscription_speaks_filler_once_per_turn() -> None:
+    ctx = _make_context()
+    with (
+        patch.dict(
+            "agent.tools.subscriptions.subscriptions.SUBSCRIPTIONS",
+            {
+                "rss_src": {
+                    "type": "rss_podcast",
+                    "type_attrs": {"feed_url": "https://x"},
+                    "label": "RSS",
+                }
+            },
+        ),
+        patch(
+            "agent.tools.subscriptions.subscriptions.fetch_rss_subscription",
+            new_callable=AsyncMock,
+            return_value="ok",
+        ),
+    ):
+        from agent.tools.subscriptions import fetch_subscription
+
+        await fetch_subscription._func(ctx, source="rss_src", page=1)
+        second = await fetch_subscription._func(ctx, source="rss_src", page=2)
+
+    ctx.session.say.assert_called_once_with("Fetching from RSS now.")
+    assert "ok" in second

@@ -63,7 +63,8 @@ from eval.merge_gates.turn_decisions.loader import load_probes
 _GREETING_SHAPE = re.compile(
     # Production writes the dash with or without spaces around it.
     r"Good (morning|afternoon|evening)( ?— ?what would you like to look at\?"
-    r"| ?— ?would you like to pick up .+?( from last time)?\?)"
+    # Any offer ending in "?" passes, "from last time" or not: production writes both.
+    r"| ?— ?would you like to pick up .+\?)"
 )
 
 

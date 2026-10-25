@@ -15,6 +15,7 @@ def _make_context() -> MagicMock:
 
     ctx = MagicMock()
     ctx.session = MagicMock()
+    ctx.session.say.return_value.interrupted = False
     ctx.speech_handle = MagicMock()
     ctx.speech_handle.interrupted = False
     ctx.speech_handle.wait_if_not_interrupted = _wait
@@ -403,6 +404,9 @@ async def test_ask_about_content_speaks_filler_once_per_turn() -> None:
         from agent.tools.content import ask_about_content
 
         await ask_about_content._func(ctx, content_id="c1", question="How many?")
-        await ask_about_content._func(ctx, content_id="c1", question="Which kind?")
+        second = await ask_about_content._func(
+            ctx, content_id="c1", question="Which kind?"
+        )
 
     ctx.session.say.assert_called_once_with("Let me look that up in the content.")
+    assert second == "Seven GPUs."

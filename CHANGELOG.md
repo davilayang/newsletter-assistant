@@ -13,7 +13,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Fixed
 
-- **A tool's progress filler is spoken at most once per assistant turn.** When the agent chained `recall` twice in one turn, the user heard "Let me check what you've read on this." twice in a row (production session `newsletter-34c1673166fb`, 2026-10-25, on two consecutive turns). `recall` and `ask_about_content` now speak through `say_filler`, keyed on the turn's speech handle, so the next turn still gets its filler. Why the agent chained `recall` instead of calling `resume_last_piece` is a separate routing gap, recorded in #677 and not fixed here. (`agent/tools/_common.py`)
+- **A tool's progress filler is spoken at most once per assistant turn.** When the agent chained `recall` twice in one turn, the user heard "Let me check what you've read on this." twice in a row (production session `newsletter-34c1673166fb`, 2026-10-25, on two consecutive turns). Every tool filler now goes through `say_filler`, keyed on the turn's speech handle, so the next turn still gets its filler, and a filler the user interrupted is spoken again. Why the agent chained `recall` instead of calling `resume_last_piece` is a separate routing gap, recorded in #677 and not fixed here. (`agent/tools/_common.py`)
 
 ---
 
