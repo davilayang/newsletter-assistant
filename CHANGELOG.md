@@ -7,6 +7,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **A probe for answering the resume offer with a question about what is left.** `session_resume__whats_left_question_calls_tool` expects `resume_last_piece` and forbids `recall`. The base case is production session `newsletter-34c1673166fb` verbatim; one variation is a production reply from another session and four are synthetic. On v12, "So, what did we discuss before?" went to `recall` 20 of 20 and "What have we discussed? can you remind me?" 2 of 2 and "Did we have anything leftover from the piece?" passed 1 of 2. The base line misroutes about 1 in 20 at production settings (20 samples), so a single run usually passes it. The probe is red on main and stays red until the routing is fixed; production frequency is low, so no routing change is planned yet (#677). The greeting-shape check now also accepts a resume offer without "from last time", because production writes it both ways. (`fixtures/session_resume.yaml`, `tests/eval/test_turn_decisions_session_shape.py`)
+
+### Fixed
+
+- **A tool's progress filler is spoken at most once per assistant turn.** When the agent chained `recall` twice in one turn, the user heard "Let me check what you've read on this." twice in a row (production session `newsletter-34c1673166fb`, 2026-10-25, on two consecutive turns). Every tool filler now goes through `say_filler`, keyed on the turn's speech handle, so the next turn still gets its filler, and a filler the user interrupted is spoken again. Why the agent chained `recall` instead of calling `resume_last_piece` is a separate routing gap, recorded in #677 and not fixed here. (`agent/tools/_common.py`)
+
 ---
 
 ## [0.65.0] — 2026-10-24

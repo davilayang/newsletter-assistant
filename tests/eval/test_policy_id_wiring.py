@@ -46,7 +46,7 @@ def test_every_policy_id_resolves_to_an_anchor_in_the_prompt():
 def test_only_known_probes_may_carry_no_policy_id():
     """An empty list is a claim that no prompt rule backs this probe.
 
-    The two `session_resume__*` probes guard the `resume_last_piece` tool
+    The `session_resume__*` probes guard the `resume_last_piece` tool
     description, which lives in code rather than the main_agent prompt, so no
     prompt rule exists for them to name.
 
@@ -59,6 +59,7 @@ def test_only_known_probes_may_carry_no_policy_id():
         "content_question__does_not_call_get_user_context",
         "session_resume__accept_calls_tool",
         "session_resume__decline_does_not_resume",
+        "session_resume__whats_left_question_calls_tool",
     }
     # `load_probes` returns expanded cases: a probe with `variations` becomes
     # `<name>::<slug>` per variation, so compare the base name.

@@ -15,6 +15,7 @@ def _make_context() -> MagicMock:
 
     ctx = MagicMock()
     ctx.session = MagicMock()
+    ctx.session.say.return_value.interrupted = False
     ctx.speech_handle = MagicMock()
     ctx.speech_handle.interrupted = False
     ctx.speech_handle.wait_if_not_interrupted = _wait
@@ -379,3 +380,33 @@ async def test_ask_about_content_never_suppresses_uncited_claim() -> None:
         )
 
     assert out == "It cost two million dollars."
+
+
+@pytest.mark.asyncio
+async def test_ask_about_content_speaks_filler_once_per_turn() -> None:
+    from core.grounding import ContentAnswer, Statement
+
+    async def fake_structured(*, content, instruction, schema, caller_name):
+        ans = ContentAnswer(
+            rendered_answer="Seven GPUs.",
+            statements=[Statement(text="seven GPUs", cited_indices=[0])],
+        )
+        return ans, MagicMock()
+
+    ctx = _make_context()
+    with (
+        patch(
+            "agent.tools.content.store.get_content_by_id", return_value=_verify_row()
+        ),
+        patch("agent.tools.content.store.touch_content"),
+        patch("agent.tools.content.llm_call_structured", new=fake_structured),
+    ):
+        from agent.tools.content import ask_about_content
+
+        await ask_about_content._func(ctx, content_id="c1", question="How many?")
+        second = await ask_about_content._func(
+            ctx, content_id="c1", question="Which kind?"
+        )
+
+    ctx.session.say.assert_called_once_with("Let me look that up in the content.")
+    assert second == "Seven GPUs."

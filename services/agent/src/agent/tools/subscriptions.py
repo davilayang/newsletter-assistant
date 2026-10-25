@@ -24,6 +24,7 @@ from ._common import (
     extract_content,
     open_precomputed_extraction,
     persist_topic_card,
+    say_filler,
     spawn_publish_followups,
     wrap_untrusted,
 )
@@ -112,7 +113,7 @@ async def fetch_subscription(
     # lookup is safe (no fuzzy matching needed).
     cfg = subscriptions.SUBSCRIPTIONS[source]
 
-    context.session.say(f"Fetching from {cfg['label']} now.")
+    say_filler(context, f"Fetching from {cfg['label']} now.")
 
     match cfg["type"]:
         case "rss_podcast":
@@ -265,7 +266,7 @@ async def fetch_subscription_item(
         try:
             await asyncio.wait_for(asyncio.shield(fetch_task), timeout=_FILLER_GRACE_S)
         except asyncio.TimeoutError:
-            context.session.say("Fetching the content now.")
+            say_filler(context, "Fetching the content now.")
 
         await context.speech_handle.wait_if_not_interrupted([fetch_task])
         # Speech interruption alone is not a reason to drop a completed fetch —

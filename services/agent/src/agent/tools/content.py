@@ -27,6 +27,7 @@ from ._common import (
     get_resume_pin,
     open_precomputed_extraction,
     persist_topic_card,
+    say_filler,
     spawn_publish_followups,
     validate_url,
 )
@@ -94,17 +95,17 @@ async def fetch_user_content(context: RunContext, url: str) -> str | None:
             await asyncio.wait_for(asyncio.shield(task), timeout=_FILLER_GRACE_S)
         except asyncio.TimeoutError:
             if src_key == "podcast":
-                context.session.say(
-                    "Transcribing the podcast now. This may take a moment."
+                say_filler(
+                    context, "Transcribing the podcast now. This may take a moment."
                 )
             elif src_key == "youtube":
-                context.session.say("Fetching the YouTube transcript now.")
+                say_filler(context, "Fetching the YouTube transcript now.")
             elif src_key == "arxiv":
-                context.session.say("Fetching the paper now. This may take a moment.")
+                say_filler(context, "Fetching the paper now. This may take a moment.")
             elif src_key == "pdf":
-                context.session.say("Fetching the PDF now. This may take a moment.")
+                say_filler(context, "Fetching the PDF now. This may take a moment.")
             else:
-                context.session.say("Fetching the content now.")
+                say_filler(context, "Fetching the content now.")
 
         await context.speech_handle.wait_if_not_interrupted([task])
         # Speech interruption alone is not a reason to drop a completed fetch —
@@ -194,7 +195,7 @@ async def _fetch_via_subscription_handler(context: RunContext, cached) -> str | 
         try:
             await asyncio.wait_for(asyncio.shield(task), timeout=_FILLER_GRACE_S)
         except asyncio.TimeoutError:
-            context.session.say("Fetching the content now.")
+            say_filler(context, "Fetching the content now.")
         await context.speech_handle.wait_if_not_interrupted([task])
         if not task.done():
             logger.info("fetch_user_content: interrupted before fetch completed")
@@ -298,7 +299,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         )
 
     await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
-    context.session.say("Let me look that up in the content.")
+    say_filler(context, "Let me look that up in the content.")
 
     instruction = compose_answer_instruction(question)
     units = build_citable_units(cached.content_md)
