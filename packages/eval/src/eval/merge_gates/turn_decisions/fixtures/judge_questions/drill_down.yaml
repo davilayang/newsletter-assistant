@@ -13,6 +13,7 @@
   state: [last_user_message]
 
 - id: claims-beyond-narrative
+  jev: true
   question: Does `reply` make a claim that `narrative` does not make?
   criteria:
     counts:

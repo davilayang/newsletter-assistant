@@ -163,7 +163,9 @@
 
       - how compaction helps with distraction: claims 9 and 10
       - an example of poisoning: claims 5 and 6, the false retry note
-      - what to do about clash: claim 16, pruning
+      - what to do about clash, and separately what clash is and what to do
+        about it: claims 14 and 16, the old note beside its correction, and
+        pruning
       - why more context is not a lookup: claim 3, the attention budget
       - an example of too many tools: claim 12, 46 tools against 19
 
@@ -237,11 +239,12 @@
   variations:
     - "can you give me an example of the poisoning one?"
     - "tell me more about clash, what do you do about it?"
+    - "tell me more about clash, what is it and what do you do about it?"
     - "why would more context make it worse? doesn't it just look things up?"
     - "does the author give an example of too many tools?"
   provenance:
     base: "L0 synthetic"
-    variations: ["L0 synthetic", "L0 synthetic", "L0 synthetic", "L0 synthetic"]
+    variations: ["L0 synthetic", "L0 synthetic", "L0 synthetic", "L0 synthetic", "L0 synthetic"]
 
 - name: pressed_after_empty_read__says_the_gap
   policy_ids:

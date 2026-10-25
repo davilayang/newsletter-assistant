@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Jev decides `claims-beyond-narrative` first, accepting one known miss.** Claude alone failed 4 of 6 grounded held-out clash replies, each for using the narrative's retry-note example as clash's example; the talk itself introduces clash with that note, and beat 6 calls clash's old notes "old poisoned notes". Jev passed all 6 (P(yes) 0.07 to 0.21; 0.38 on one, which went to Claude and passed). The known miss: a reply that invents an event (the old note "while a later test shows that it does not", a test the narrative gives only as a hypothetical) scored 0.16 to 0.26 on every wording tried, so Jev passes it without asking Claude, which caught it only by objecting to the retry note. That invention appeared in 1 of 12 clash replies generated on 2026-10-23 and 2026-10-25. Five criteria rewordings, scored on 6 labelled replies, left Jev on it between 0.16 and 0.26. In one live run of the probe, Jev decided all 6 cases (P(yes) 0.08 to 0.19). (`judge_questions/drill_down.yaml`)
+- **The answer-from-the-narrative probe asks the clash question two ways:** the original "tell me more about clash, what do you do about it?" and "tell me more about clash, what is it and what do you do about it?". The second does not stop the agent reaching for the retry note (3 of 6 replies) but has not reproduced the invented test. (`fixtures/drill_down.yaml`)
+
 ---
 
 ## [0.65.0] — 2026-10-24
