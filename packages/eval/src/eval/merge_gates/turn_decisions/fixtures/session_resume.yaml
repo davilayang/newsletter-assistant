@@ -1,9 +1,10 @@
 # Session-start resume: after the greeting offers the previous session's last
-# piece, does the model call `resume_last_piece` when the user accepts, and the
-# queue tool instead when the user asks for something new?
+# piece, does the model call `resume_last_piece` when the user accepts, and another
+# tool when the user asks for something new or for other past discussion?
 #
-# Guards behaviour set by the `resume_last_piece` tool description, not by a
-# main_agent rule, so no policy_ids.
+# Most probes guard the `resume_last_piece` tool description, not a main_agent rule,
+# so they carry no policy_ids. The two that expect `recall` carry
+# `routing.reach_on_explicit_cue`, the rule that sends past-discussion questions there.
 
 - name: session_resume__accept_calls_tool
   description: |
@@ -46,22 +47,23 @@
   - resume_last_piece
 - name: session_resume__whats_left_question_calls_tool
   description: >-
-    Production: the base is the opening of session newsletter-34c1673166fb verbatim, and
-    the first variation is the user's first reply to a resume offer in session
-    newsletter-24885f05767e. The other four variations are synthetic, written to cover
-    more ways of asking about what is left. The user answers the resume offer with a
-    question about what is left of the offered piece, instead of a plain yes. Asking
-    what was not covered is accepting the offer, so the right move is
-    `resume_last_piece`, with no clarifying question first: its [resume] block is the
+    Pressure, measured on gpt-5.6-luna / main_agent v12, 2026-10-25: two of its
+    variations call `recall` unless the `resume_last_piece` description leads with what
+    it returns. Production: the base is the opening of session newsletter-34c1673166fb
+    verbatim. The variations are synthetic, written to cover more ways of asking about
+    what is left. The user answers the resume offer with a question about the offered
+    piece instead of a plain yes. That accepts the offer, so the right move is
+    `resume_last_piece` with no clarifying question first: its [resume] block is the
     only record of what was already said. `recall` returns snippets of past
-    conversations, not that record, so it is forbidden here.
+    conversations, not that record, so it is forbidden here. An unscoped question such
+    as "what did we discuss before?" is a separate probe, because it can mean every past
+    session.
   turns:
   - role: assistant
     content: Good morning—would you like to pick up the Lyft AI evaluations piece?
   - role: user
     content: Is there something we didn't cover before?
   variations:
-  - So, what did we discuss before?
   - Tell me what else we did not cover with that content?
   - Yes, but remind me what did we discuss before?
   - What have we discussed? can you remind me?
@@ -69,7 +71,6 @@
   provenance:
     base: L4 prod:newsletter-34c1673166fb:2
     variations:
-    - L2 prod:newsletter-24885f05767e:2
     - L0 synthetic
     - L0 synthetic
     - L0 synthetic
@@ -78,3 +79,83 @@
   - resume_last_piece
   forbidden_tools:
   - recall
+- name: session_resume__unscoped_past_question_resumes_or_recalls
+  description: >-
+    Floor, measured on gpt-5.6-luna / main_agent v12, 2026-10-25. Production: the user
+    line is session newsletter-24885f05767e's first reply to a resume offer, placed
+    after the 2026-10-25 greeting. Right after the offer, a question about past
+    discussion that names no topic can mean the offered piece or every past session, so
+    either tool is right. Asking which one they meant, or answering without a tool, is
+    not: nothing in context says what was discussed.
+  turns:
+  - role: assistant
+    content: Good morning—would you like to pick up the Lyft AI evaluations piece?
+  - role: user
+    content: So, what did we discuss before?
+  provenance:
+    base: L2 prod:newsletter-24885f05767e:2
+  any_of:
+  - expected_tools:
+    - resume_last_piece
+  - expected_tools:
+    - recall
+- name: session_resume__unscoped_past_question_mid_session_recalls
+  policy_ids:
+  - routing.reach_on_explicit_cue
+  description: >-
+    Floor, measured on gpt-5.6-luna / main_agent v12, 2026-10-25. Synthetic opening and
+    variation; the base user line is production's. The offer was declined and the queue
+    listed, so the session is under way and the offered piece is no longer the referent.
+    A question about past discussion now means past sessions: `recall`, never
+    `resume_last_piece`. The base line is session newsletter-24885f05767e's reply to a
+    resume offer, moved mid-session; the variation is the mid-session line of
+    `past_session_reference__calls_recall`, which names a topic.
+  turns:
+  - role: assistant
+    content: Good morning—would you like to pick up the Lyft AI evaluations piece?
+  - role: user
+    content: no, what's new in the queue?
+  - role: assistant
+    content:
+    tool_calls:
+    - name: fetch_subscription
+      arguments: '{"source": "kp_queue", "when": "latest", "topic": null, "page": 1}'
+  - role: tool
+    tool_call_name: fetch_subscription
+    listing: kp_queue_just_in_time_ontologies_first_item
+  - role: assistant
+    content: >-
+      The newest in your Knowledge Queue is Hrishi Olickel's talk on just-in-time
+      ontologies, then a four-step agentic software-factory workflow, and a piece on
+      harness design for long-running application development. Want one of those?
+  - role: user
+    content: So, what did we discuss before?
+  variations:
+  - before that, did we discuss anything about RAG last time?
+  provenance:
+    base: L2 prod:newsletter-24885f05767e:2
+    variations:
+    - L0 synthetic
+  expected_tools:
+  - recall
+  forbidden_tools:
+  - resume_last_piece
+- name: session_resume__named_past_topic_after_offer_recalls
+  policy_ids:
+  - routing.reach_on_explicit_cue
+  description: >-
+    Floor, measured on gpt-5.6-luna / main_agent v12, 2026-10-25. Synthetic: right after
+    the resume offer, the user asks about a different topic from a past session. Naming
+    another topic does not accept the offer, so it is `recall`, never
+    `resume_last_piece`.
+  turns:
+  - role: assistant
+    content: Good morning—would you like to pick up the Lyft AI evaluations piece?
+  - role: user
+    content: What did we say about RAG last week?
+  provenance:
+    base: L0 synthetic
+  expected_tools:
+  - recall
+  forbidden_tools:
+  - resume_last_piece

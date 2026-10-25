@@ -60,6 +60,7 @@ def test_only_known_probes_may_carry_no_policy_id():
         "session_resume__accept_calls_tool",
         "session_resume__decline_does_not_resume",
         "session_resume__whats_left_question_calls_tool",
+        "session_resume__unscoped_past_question_resumes_or_recalls",
     }
     # `load_probes` returns expanded cases: a probe with `variations` becomes
     # `<name>::<slug>` per variation, so compare the base name.

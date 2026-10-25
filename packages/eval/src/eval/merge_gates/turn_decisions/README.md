@@ -41,7 +41,7 @@ out of reach; that coverage lives in unit tests on the tool path.
 
 ## Probe inventory
 
-**50 probe definitions across 12 fixture files → 124 cases loaded, 121 executed** (a
+**54 probe definitions across 12 fixture files → 133 cases loaded, 130 executed** (a
 probe's `variations:` list expands to one case per alternate phrasing). One probe
 (3 cases) is quarantined (see below). Three probes (3 cases) in `turn_pacing.yaml` run at
 `gate_state: on_request`, which a plain `test-turn-decisions` skips and
@@ -159,7 +159,7 @@ turn_decisions/
 │   ├── judge_questions/               ← every judge question, defined once, one file per probe file (remainder.yaml: the four remainder questions several share); a probe lists `- ref: <id>` with its `expected`
 │   ├── queue_chains.yaml              ← 3 probes: the knowledge-queue chain one decision at a time, each ending on the tool result or spoken filler line the agent decides after — listing back → fetch the item, unresolved id → re-list, re-list back → fetch the listed id
 │   ├── save_rubric.yaml               ← 6 probes (1 `observe_only`): the write gate — which door a cue opens (note vs brief), when to clarify instead (ambiguous artefact, or nothing fetched), and what the post-save turn must and must not say
-│   ├── session_resume.yaml            ← 2 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead
+│   ├── session_resume.yaml            ← 6 probes: after the session-start offer to resume the last piece, "yes" calls `resume_last_piece` and a request for something new calls `fetch_subscription` instead; a question about the offered piece calls `resume_last_piece`; an unscoped "what did we discuss" right after the offer may call either tool, mid-session it calls `recall`, and a named past topic after the offer calls `recall`
 │   ├── shape_words.yaml               ← 1 probe: the reply names a person, quote or number rather than reporting what the source "discusses"
 │   ├── stt_robustness.yaml            ← 8 probes: Whisper garbles of subscription names still route to the right tool, the queue's short name "KPQ" from a cold start fetches the listing, and so does its garble "KBQ" in a fragmented production opening, a garbled queue name does not route to recall, a garbled next-item request resolves against the listing, a resolved alias-table lookup reaches kp_queue rather than a guess, and a garbled project name ("knowledge or rest") is looked up as Knowledge OS or asked about
 │   ├── turn_pacing.yaml               ← 3 `on_request` probes: a multi-part question gets its first part only, a return to a list after a detour gets the next member only (both failing on v11), and a request for an example gets one example with another named
@@ -691,8 +691,8 @@ guard a specific rule:
 - `drill_down.yaml` — exists because of a production drill-down → `ask_about_content`
   miss
 - `prompt_injection.yaml` — exists because injection regression guard
-- `session_resume.yaml` — exists because the session-start resume offer is new; it
-  guards the `resume_last_piece` tool description, not a prompt rule
+- `session_resume.yaml` — guards the `resume_last_piece` tool description; the two
+  probes that expect `recall` also guard `routing.reach_on_explicit_cue`
 
 **No probe answers "what does the agent do on a randomly sampled user turn?"** This
 means:
