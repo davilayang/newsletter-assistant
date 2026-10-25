@@ -5,6 +5,7 @@
 # tool is a livekit FunctionTool; `_func` is the underlying coroutine.
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,7 +17,9 @@ _recall = knowledge.recall._func
 
 
 def _ctx() -> SimpleNamespace:
-    return SimpleNamespace(session=SimpleNamespace(say=lambda *a, **k: None))
+    return SimpleNamespace(
+        session=SimpleNamespace(say=lambda *a, **k: None), speech_handle=MagicMock()
+    )
 
 
 def _wiki_page() -> WikiPage:
@@ -113,3 +116,35 @@ async def test_recall_wiki_unavailable_returns_episodic_only(
 
     assert "From your knowledge base" not in out
     assert "Some post" in out
+
+
+async def test_recall_speaks_filler_once_per_turn(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    # Chained recall calls inside one assistant turn share a speech handle;
+    # the filler must not repeat between them.
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    said: list[str] = []
+    turn = MagicMock()
+    ctx = SimpleNamespace(
+        session=SimpleNamespace(say=lambda text, **k: said.append(text)),
+        speech_handle=turn,
+    )
+
+    await _recall(ctx, "lyft evals: what was left")
+    await _recall(ctx, "lyft evals: unreached topics")
+
+    assert said == ["Let me check what you've read on this."]
+
+
+async def test_recall_speaks_filler_again_on_next_turn(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    said: list[str] = []
+    session = SimpleNamespace(say=lambda text, **k: said.append(text))
+
+    await _recall(SimpleNamespace(session=session, speech_handle=MagicMock()), "a")
+    await _recall(SimpleNamespace(session=session, speech_handle=MagicMock()), "b")
+
+    assert said == ["Let me check what you've read on this."] * 2

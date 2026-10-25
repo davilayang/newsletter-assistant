@@ -4,6 +4,7 @@
 import asyncio
 import json
 import logging
+import weakref
 
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
@@ -56,6 +57,23 @@ def get_active_content_id(session_id: str | None) -> str | None:
 def clear_active_content_id(session_id: str | None) -> None:
     if session_id:
         _ACTIVE_CONTENT_ID_BY_SESSION.pop(session_id, None)
+
+
+# Filler lines already spoken, per assistant turn. One SpeechHandle spans the
+# whole turn, tool steps included, so a model that chains the same tool twice
+# would otherwise say the same filler twice in a row.
+_FILLERS_SPOKEN: "weakref.WeakKeyDictionary[object, set[str]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def say_filler(context: RunContext, text: str) -> None:
+    """Speak a tool's progress filler unless this turn already spoke it."""
+    spoken = _FILLERS_SPOKEN.setdefault(context.speech_handle, set())
+    if text in spoken:
+        return
+    spoken.add(text)
+    context.session.say(text)
 
 
 # Piece the session-start greeting offered to resume, per session.

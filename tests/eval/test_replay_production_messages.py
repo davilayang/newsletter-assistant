@@ -191,7 +191,9 @@ def test_filler_table_matches_what_the_tools_say() -> None:
         m.group(1)
         for f in tools_dir.glob("*.py")
         if f.name != "coaching.py"
-        for m in re.finditer(r'session\.say\(\s*f?"([^"]+)"', f.read_text())
+        for m in re.finditer(
+            r'(?:session\.say\(|say_filler\(context,)\s*f?"([^"]+)"', f.read_text()
+        )
     }
     prefixes = [p for ps in _TOOL_FILLERS.values() for p in ps]
     assert all(any(s.startswith(p) for p in prefixes) for s in said), said

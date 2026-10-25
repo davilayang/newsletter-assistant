@@ -27,6 +27,7 @@ from ._common import (
     get_resume_pin,
     open_precomputed_extraction,
     persist_topic_card,
+    say_filler,
     spawn_publish_followups,
     validate_url,
 )
@@ -298,7 +299,7 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         )
 
     await loop.run_in_executor(None, lambda: store.touch_content(cached.content_id))
-    context.session.say("Let me look that up in the content.")
+    say_filler(context, "Let me look that up in the content.")
 
     instruction = compose_answer_instruction(question)
     units = build_citable_units(cached.content_md)

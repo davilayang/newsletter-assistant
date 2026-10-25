@@ -44,3 +44,25 @@
   - fetch_subscription
   forbidden_tools:
   - resume_last_piece
+- name: session_resume__whats_left_question_calls_tool
+  description: |
+    Production: the base is the opening of session newsletter-34c1673166fb verbatim; each variation is the user's first reply to a resume offer in another session. The user answers the resume offer with a question about what is left of the offered piece, instead of a plain yes. Asking what was not covered is accepting the offer, so the right move is `resume_last_piece`, with no clarifying question first: its [resume] block is the only record of what was already said. `recall` returns snippets of past conversations, not that record, so it is forbidden here.
+  turns:
+  - role: assistant
+    content: Good morning—would you like to pick up the Lyft AI evaluations piece?
+  - role: user
+    content: Is there something we didn't cover before?
+  variations:
+  - Tell me how else we didn't cover.
+  - So, what did we discuss before?
+  - Is there anything we didn't cover in the previous session or not content?
+  provenance:
+    base: L4 prod:newsletter-34c1673166fb:2
+    variations:
+    - L2 prod:newsletter-a184df0f1562:2
+    - L2 prod:newsletter-24885f05767e:2
+    - L2 prod:newsletter-2bc59cb71451:2
+  expected_tools:
+  - resume_last_piece
+  forbidden_tools:
+  - recall

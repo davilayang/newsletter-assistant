@@ -7,6 +7,7 @@
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from agent.tools import knowledge
 from agent.tools.knowledge import _format_briefs_section
@@ -17,7 +18,9 @@ _recall = knowledge.recall._func
 
 
 def _ctx() -> SimpleNamespace:
-    return SimpleNamespace(session=SimpleNamespace(say=lambda *a, **k: None))
+    return SimpleNamespace(
+        session=SimpleNamespace(say=lambda *a, **k: None), speech_handle=MagicMock()
+    )
 
 
 def _brief(**kw) -> BriefRow:
