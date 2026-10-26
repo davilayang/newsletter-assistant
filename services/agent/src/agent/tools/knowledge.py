@@ -318,30 +318,22 @@ def _format_episodic_section(
     session_id to its sessions.db row, for the date and stored summary.
 
     A past conversation shows its summary, never the matched chunk: the chunk is
-    the nearest stored window of turns, not the part that answers the query."""
-    if not results:
-        return []
+    the nearest stored window of turns, not the part that answers the query. A
+    conversation with no summary to show is left out."""
     entries: list[list[str]] = []
     seen_sessions: set[str] = set()
     for r in results:
         if r.source == "conversation":
-            # One entry per session, at its best-ranked hit.
-            if r.session_id in seen_sessions:
-                continue
-            if r.session_id:
-                seen_sessions.add(r.session_id)
             row = sessions.get(r.session_id or "")
-            if row is None or not row.summary:
-                entry = [
-                    f"[Past conversation on {r.title}. No summary stored, "
-                    "not the full conversation]\n"
-                ]
-            else:
-                entry = [
-                    f"[Past conversation, {row.started_at.date().isoformat()}. "
-                    "Summary only, not the full conversation]",
-                    f"   Session summary: {row.summary.strip()}\n",
-                ]
+            # One entry per session, at its best-ranked hit.
+            if row is None or not row.summary or row.session_id in seen_sessions:
+                continue
+            seen_sessions.add(row.session_id)
+            entry = [
+                f"[Past conversation, {row.started_at.date().isoformat()}. "
+                "Summary only, not the full conversation]",
+                f"   Session summary: {row.summary.strip()}\n",
+            ]
         elif r.source == "note":
             entry = [f"[Saved note from {r.title}]", f"   {r.chunk[:300].strip()}…\n"]
         else:
@@ -352,6 +344,8 @@ def _format_episodic_section(
                 f"   {r.chunk[:300].strip()}…\n",
             ]
         entries.append(entry)
+    if not entries:
+        return []
     lines = [f"Found {len(entries)} relevant passage(s):\n"]
     for i, (head, *rest) in enumerate(entries, 1):
         lines.append(f"{i}. {head}")
@@ -447,8 +441,8 @@ async def recall(context: RunContext, query: str) -> str:
             None, lambda: {sid: session_store.get_session(sid) for sid in session_ids}
         )
     except sqlite3.Error:
-        # A locked or broken sessions.db costs the summaries, not the other lanes:
-        # every hit falls back to its title line.
+        # A broken sessions.db costs the past-conversation hits, not the other
+        # lanes: with no summaries to show, those hits are left out.
         logger.warning("recall: sessions.db lookup failed", exc_info=True)
         sessions = {}
     episodic_lines = _format_episodic_section(episodic, sessions)

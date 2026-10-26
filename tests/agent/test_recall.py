@@ -251,9 +251,11 @@ async def test_recall_shows_one_entry_per_past_conversation(
     assert out.count("[Past conversation, 2026-10-21.") == 1
 
 
-async def test_recall_falls_back_to_the_title_for_a_conversation_without_a_summary(
+async def test_recall_drops_a_past_conversation_without_a_summary(
     monkeypatch: pytest.MonkeyPatch, no_episodic: None
 ) -> None:
+    # Without a summary the hit has nothing to answer from: its title is
+    # "Session <id prefix>", and the matched chunk is never shown.
     monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
     monkeypatch.setattr(
         knowledge.vector_store,
@@ -263,12 +265,7 @@ async def test_recall_falls_back_to_the_title_for_a_conversation_without_a_summa
 
     out = await _recall(_ctx(), "lyft")
 
-    assert (
-        "[Past conversation on Lyft AI evaluations. No summary stored, "
-        "not the full conversation]"
-    ) in out
-    assert "Session summary:" not in out
-    assert "a chunk" not in out
+    assert out.startswith("Nothing found")
 
 
 async def test_recall_counts_the_entries_it_lists(
@@ -320,5 +317,5 @@ async def test_recall_survives_a_sessions_db_error(
 
     out = await _recall(_ctx(), "lyft")
 
-    assert "[Past conversation on Lyft AI evaluations" in out
+    assert "Past conversation" not in out
     assert "an article" in out
