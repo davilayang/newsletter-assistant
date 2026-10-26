@@ -6,7 +6,7 @@
 # so they carry no policy_ids. The two that expect `recall` carry
 # `routing.reach_on_explicit_cue`, the rule that sends past-discussion questions there.
 
-- name: session_resume__accept_calls_tool
+- name: resume_offer_accepted__calls_resume_last_piece
   description: |
     Synthetic: invented for this feature. The session opened with the offer to pick the previous session's last piece back up, and the user accepts. The only right move is the zero-argument `resume_last_piece`; a fetch by name, a listing, or a spoken recap would skip the [resume] block that tells the agent what was already said.
   turns:
@@ -26,7 +26,7 @@
   expected_tools:
   - resume_last_piece
   exact_match: true
-- name: session_resume__decline_does_not_resume
+- name: resume_offer_declined__does_not_call_resume_last_piece
   description: |
     Synthetic: invented for this feature. The user turns the offer down and asks for something new from a named source. The right move is that source's listing, `fetch_subscription`; reopening the old piece would ignore the answer.
   turns:
@@ -45,19 +45,19 @@
   - fetch_subscription
   forbidden_tools:
   - resume_last_piece
-- name: session_resume__whats_left_question_calls_tool
+- name: whats_left_after_resume_offer__calls_resume_last_piece
   description: >-
-    Pressure, measured on gpt-5.6-luna / main_agent v12, 2026-10-25: two of its
-    variations call `recall` unless the `resume_last_piece` description leads with what
+    Pressure, measured on gpt-5.6-luna / main_agent v12, 2026-10-25: one of its
+    variations calls `recall` unless the `resume_last_piece` description leads with what
     it returns. Production: the base is the opening of session newsletter-34c1673166fb
     verbatim. The variations are synthetic, written to cover more ways of asking about
     what is left. The user answers the resume offer with a question about the offered
     piece instead of a plain yes. That accepts the offer, so the right move is
     `resume_last_piece` with no clarifying question first: its [resume] block is the
-    only record of what was already said. `recall` returns snippets of past
-    conversations, not that record, so it is forbidden here. An unscoped question such
-    as "what did we discuss before?" is a separate probe, because it can mean every past
-    session.
+    only record of what is left of the piece. `recall` returns past sessions'
+    summaries, which say what a session covered but not what it left, so it is
+    forbidden here. A question about what was discussed that names no topic belongs to
+    the either-tool probe, because a summary answers it.
   turns:
   - role: assistant
     content: Good morning—would you like to pick up the Lyft AI evaluations piece?
@@ -66,7 +66,6 @@
   variations:
   - Tell me what else we did not cover with that content?
   - Yes, but remind me what did we discuss before?
-  - What have we discussed? can you remind me?
   - Did we have anything leftover from the piece?
   provenance:
     base: L4 prod:newsletter-34c1673166fb:2
@@ -74,32 +73,36 @@
     - L0 synthetic
     - L0 synthetic
     - L0 synthetic
-    - L0 synthetic
   expected_tools:
   - resume_last_piece
   forbidden_tools:
   - recall
-- name: session_resume__unscoped_past_question_resumes_or_recalls
+- name: unscoped_past_question_after_resume_offer__calls_resume_last_piece_or_recall
   description: >-
     Floor, measured on gpt-5.6-luna / main_agent v12, 2026-10-25. Production: the user
     line is session newsletter-24885f05767e's first reply to a resume offer, placed
-    after the 2026-10-25 greeting. Right after the offer, a question about past
-    discussion that names no topic can mean the offered piece or every past session, so
-    either tool is right. Asking which one they meant, or answering without a tool, is
-    not: nothing in context says what was discussed.
+    after the 2026-10-25 greeting; the variation is synthetic. Right after the offer, a
+    question about past discussion that names no topic can mean the offered piece or
+    every past session, and a past session's summary from `recall` answers it as well
+    as `resume_last_piece` does, so either tool is right. Asking which one they meant,
+    or answering without a tool, is not: nothing in context says what was discussed.
   turns:
   - role: assistant
     content: Good morning—would you like to pick up the Lyft AI evaluations piece?
   - role: user
     content: So, what did we discuss before?
+  variations:
+  - What have we discussed? can you remind me?
   provenance:
     base: L2 prod:newsletter-24885f05767e:2
+    variations:
+    - L0 synthetic
   any_of:
   - expected_tools:
     - resume_last_piece
   - expected_tools:
     - recall
-- name: session_resume__unscoped_past_question_mid_session_recalls
+- name: unscoped_past_question_mid_session__calls_recall
   policy_ids:
   - routing.reach_on_explicit_cue
   description: >-
@@ -140,7 +143,7 @@
   - recall
   forbidden_tools:
   - resume_last_piece
-- name: session_resume__named_past_topic_after_offer_recalls
+- name: named_past_topic_after_resume_offer__calls_recall
   policy_ids:
   - routing.reach_on_explicit_cue
   description: >-

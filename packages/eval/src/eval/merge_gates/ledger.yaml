@@ -342,8 +342,8 @@ routing.reach_on_explicit_cue:
     for material read earlier, not the piece in hand — a quiz cue about what you just delivered
     is answered from that source, not a search of past reading
   probes:
-    session_resume__unscoped_past_question_mid_session_recalls: turn_decisions/session_resume.yaml
-    session_resume__named_past_topic_after_offer_recalls: turn_decisions/session_resume.yaml
+    unscoped_past_question_mid_session__calls_recall: turn_decisions/session_resume.yaml
+    named_past_topic_after_resume_offer__calls_recall: turn_decisions/session_resume.yaml
     past_session_reference__calls_recall: turn_decisions/tool_selection.yaml
 
 routing.subscription_by_name:

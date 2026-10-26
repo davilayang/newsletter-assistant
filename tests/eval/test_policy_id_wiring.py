@@ -46,8 +46,8 @@ def test_every_policy_id_resolves_to_an_anchor_in_the_prompt():
 def test_only_known_probes_may_carry_no_policy_id():
     """An empty list is a claim that no prompt rule backs this probe.
 
-    The `session_resume__*` probes guard the `resume_last_piece` tool
-    description, which lives in code rather than the main_agent prompt, so no
+    The `session_resume.yaml` probes without one guard the `resume_last_piece`
+    tool description, which lives in code rather than the main_agent prompt, so no
     prompt rule exists for them to name.
 
     Kept as an allow-list so a *new* probe cannot join them silently.
@@ -57,10 +57,10 @@ def test_only_known_probes_may_carry_no_policy_id():
     allowed = {
         "named_project__calls_get_user_context",
         "content_question__does_not_call_get_user_context",
-        "session_resume__accept_calls_tool",
-        "session_resume__decline_does_not_resume",
-        "session_resume__whats_left_question_calls_tool",
-        "session_resume__unscoped_past_question_resumes_or_recalls",
+        "resume_offer_accepted__calls_resume_last_piece",
+        "resume_offer_declined__does_not_call_resume_last_piece",
+        "whats_left_after_resume_offer__calls_resume_last_piece",
+        "unscoped_past_question_after_resume_offer__calls_resume_last_piece_or_recall",
     }
     # `load_probes` returns expanded cases: a probe with `variations` becomes
     # `<name>::<slug>` per variation, so compare the base name.
