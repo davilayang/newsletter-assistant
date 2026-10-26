@@ -65,12 +65,10 @@
     content: Is there something we didn't cover before?
   variations:
   - Tell me what else we did not cover with that content?
-  - Yes, but remind me what did we discuss before?
   - Did we have anything leftover from the piece?
   provenance:
     base: L4 prod:newsletter-34c1673166fb:2
     variations:
-    - L0 synthetic
     - L0 synthetic
     - L0 synthetic
   expected_tools:
@@ -81,7 +79,7 @@
   description: >-
     Floor, measured on gpt-5.6-luna / main_agent v12, 2026-10-25. Production: the user
     line is session newsletter-24885f05767e's first reply to a resume offer, placed
-    after the 2026-10-25 greeting; the variation is synthetic. Right after the offer, a
+    after the 2026-10-25 greeting; the variations are synthetic. Right after the offer, a
     question about past discussion that names no topic can mean the offered piece or
     every past session, and a past session's summary from `recall` answers it as well
     as `resume_last_piece` does, so either tool is right. Asking which one they meant,
@@ -93,9 +91,11 @@
     content: So, what did we discuss before?
   variations:
   - What have we discussed? can you remind me?
+  - Yes, but remind me what did we discuss before?
   provenance:
     base: L2 prod:newsletter-24885f05767e:2
     variations:
+    - L0 synthetic
     - L0 synthetic
   any_of:
   - expected_tools:

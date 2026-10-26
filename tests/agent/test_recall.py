@@ -4,6 +4,8 @@
 # session.say sink, assert the lanes flow through and degrade correctly. The
 # tool is a livekit FunctionTool; `_func` is the underlying coroutine.
 
+import sqlite3
+
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -261,6 +263,62 @@ async def test_recall_falls_back_to_the_title_for_a_conversation_without_a_summa
 
     out = await _recall(_ctx(), "lyft")
 
-    assert "[Past conversation on Lyft AI evaluations]" in out
+    assert (
+        "[Past conversation on Lyft AI evaluations. No summary stored, "
+        "not the full conversation]"
+    ) in out
     assert "Session summary:" not in out
     assert "a chunk" not in out
+
+
+async def test_recall_counts_the_entries_it_lists(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_conversations",
+        lambda *a, **k: [
+            _conversation_hit("first chunk", session_id="s1"),
+            _conversation_hit("second chunk", session_id="s1"),
+        ],
+    )
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search",
+        lambda *a, **k: [SearchResult(chunk="an article", distance=0.3, title="Post")],
+    )
+    monkeypatch.setattr(
+        knowledge.session_store,
+        "get_session",
+        lambda sid: _session_row(sid, "Covered Lyft's offline eval suite."),
+    )
+
+    out = await _recall(_ctx(), "lyft")
+
+    assert "Found 2 relevant passage(s)" in out
+
+
+async def test_recall_survives_a_sessions_db_error(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    def locked(sid: str) -> SessionRow:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_conversations",
+        lambda *a, **k: [_conversation_hit("a chunk", session_id="s1")],
+    )
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search",
+        lambda *a, **k: [SearchResult(chunk="an article", distance=0.3, title="Post")],
+    )
+    monkeypatch.setattr(knowledge.session_store, "get_session", locked)
+
+    out = await _recall(_ctx(), "lyft")
+
+    assert "[Past conversation on Lyft AI evaluations" in out
+    assert "an article" in out

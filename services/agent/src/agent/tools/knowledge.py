@@ -4,6 +4,7 @@
 
 import asyncio
 import logging
+import sqlite3
 
 from core.briefs import BriefRow, list_briefs
 from core.briefs import save_brief as _save_brief
@@ -331,7 +332,10 @@ def _format_episodic_section(
                 seen_sessions.add(r.session_id)
             row = sessions.get(r.session_id or "")
             if row is None or not row.summary:
-                entry = [f"[Past conversation on {r.title}]\n"]
+                entry = [
+                    f"[Past conversation on {r.title}. No summary stored, "
+                    "not the full conversation]\n"
+                ]
             else:
                 entry = [
                     f"[Past conversation, {row.started_at.date().isoformat()}. "
@@ -348,7 +352,7 @@ def _format_episodic_section(
                 f"   {r.chunk[:300].strip()}…\n",
             ]
         entries.append(entry)
-    lines = [f"Found {len(results)} relevant passage(s):\n"]
+    lines = [f"Found {len(entries)} relevant passage(s):\n"]
     for i, (head, *rest) in enumerate(entries, 1):
         lines.append(f"{i}. {head}")
         lines.extend(rest)
@@ -438,9 +442,15 @@ async def recall(context: RunContext, query: str) -> str:
 
     wiki_lines = _format_wiki_section(pages)
     session_ids = {r.session_id for r in conversation_results if r.session_id}
-    sessions = await loop.run_in_executor(
-        None, lambda: {sid: session_store.get_session(sid) for sid in session_ids}
-    )
+    try:
+        sessions = await loop.run_in_executor(
+            None, lambda: {sid: session_store.get_session(sid) for sid in session_ids}
+        )
+    except sqlite3.Error:
+        # A locked or broken sessions.db costs the summaries, not the other lanes:
+        # every hit falls back to its title line.
+        logger.warning("recall: sessions.db lookup failed", exc_info=True)
+        sessions = {}
     episodic_lines = _format_episodic_section(episodic, sessions)
     briefs_lines = _format_briefs_section(briefs)
 
