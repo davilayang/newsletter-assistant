@@ -4,11 +4,13 @@
 
 import asyncio
 import logging
+import sqlite3
 
 from core.briefs import BriefRow, list_briefs
 from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
-from knowledge import vector_store, wiki_pages
+from knowledge import session_store, vector_store, wiki_pages
+from knowledge.session_store import SessionRow
 from knowledge.store import get_content_by_id
 from knowledge.wiki_pages import WikiPage
 from livekit.agents import RunContext, ToolError, function_tool
@@ -306,23 +308,48 @@ def _format_briefs_section(briefs: list[BriefRow]) -> list[str]:
     return lines
 
 
-def _format_episodic_section(results: list[vector_store.SearchResult]) -> list[str]:
+def _format_episodic_section(
+    results: list[vector_store.SearchResult],
+    sessions: dict[str, SessionRow | None],
+) -> list[str]:
     """Render the episodic lanes (articles / past conversations / notes) — the
     existing recall passage list, kept in its own labelled block rather than
-    distance-merged with wiki hits."""
-    if not results:
-        return []
-    lines = [f"Found {len(results)} relevant passage(s):\n"]
-    for i, r in enumerate(results, 1):
+    distance-merged with wiki hits. `sessions` maps a conversation hit's
+    session_id to its sessions.db row, for the date and stored summary.
+
+    A past conversation shows its summary, never the matched chunk: the chunk is
+    the nearest stored window of turns, not the part that answers the query. A
+    conversation with no summary to show is left out."""
+    entries: list[list[str]] = []
+    seen_sessions: set[str] = set()
+    for r in results:
         if r.source == "conversation":
-            lines.append(f"{i}. [Past conversation on {r.title}]")
+            row = sessions.get(r.session_id or "")
+            # One entry per session, at its best-ranked hit.
+            if row is None or not row.summary or row.session_id in seen_sessions:
+                continue
+            seen_sessions.add(row.session_id)
+            entry = [
+                f"[Past conversation, {row.started_at.date().isoformat()}. "
+                "Summary only, not the full conversation]",
+                f"   Session summary: {row.summary.strip()}\n",
+            ]
         elif r.source == "note":
-            lines.append(f"{i}. [Saved note from {r.title}]")
+            entry = [f"[Saved note from {r.title}]", f"   {r.chunk[:300].strip()}…\n"]
         else:
             title = r.title or "Untitled"
             head = f"[{title}]({r.url})" if r.url else title
-            lines.append(f"{i}. {head}" + (f" — {r.author}" if r.author else ""))
-        lines.append(f"   {r.chunk[:300].strip()}…\n")
+            entry = [
+                head + (f" — {r.author}" if r.author else ""),
+                f"   {r.chunk[:300].strip()}…\n",
+            ]
+        entries.append(entry)
+    if not entries:
+        return []
+    lines = [f"Found {len(entries)} relevant passage(s):\n"]
+    for i, (head, *rest) in enumerate(entries, 1):
+        lines.append(f"{i}. {head}")
+        lines.extend(rest)
     return lines
 
 
@@ -373,8 +400,8 @@ def _load_wiki(query: str) -> list[WikiPage]:
 
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search what the user has already read: saved articles, past conversations,
-    saved notes, your entity knowledge base, and queued briefs.
+    """Search what the user has already read: saved articles, summaries of past
+    conversations, saved notes, your entity knowledge base, and queued briefs.
 
     Call when the user asks about PAST reading or sessions — "did we discuss this
     before", "what have I saved", "do I have notes on X" — and whenever they ask
@@ -408,7 +435,17 @@ async def recall(context: RunContext, query: str) -> str:
     )
 
     wiki_lines = _format_wiki_section(pages)
-    episodic_lines = _format_episodic_section(episodic)
+    session_ids = {r.session_id for r in conversation_results if r.session_id}
+    try:
+        sessions = await loop.run_in_executor(
+            None, lambda: {sid: session_store.get_session(sid) for sid in session_ids}
+        )
+    except sqlite3.Error:
+        # A broken sessions.db costs the past-conversation hits, not the other
+        # lanes: with no summaries to show, those hits are left out.
+        logger.warning("recall: sessions.db lookup failed", exc_info=True)
+        sessions = {}
+    episodic_lines = _format_episodic_section(episodic, sessions)
     briefs_lines = _format_briefs_section(briefs)
 
     if not wiki_lines and not episodic_lines and not briefs_lines:
