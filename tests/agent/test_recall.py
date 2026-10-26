@@ -190,61 +190,42 @@ def _conversation_hit(chunk: str, session_id: str = "s1") -> SearchResult:
     )
 
 
-async def test_recall_shows_a_past_conversation_excerpt_in_full_as_speaker_lines(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    late_line = "the user simulator is the part we never got to " + "x" * 400
-    chunk = (
-        "<<<TURN role=user ts=2026-10-21T07:01:00>>>\n"
-        "What does Lyft do about synthetic data?\n"
-        "<<<TURN role=assistant ts=2026-10-21T07:01:20>>>\n"
-        f"They sample production traces. {late_line}"
-    )
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_conversations",
-        lambda *a, **k: [_conversation_hit(chunk)],
+def _session_row(sid: str, summary: str | None) -> SessionRow:
+    return SessionRow(
+        session_id=sid,
+        started_at=datetime(2026, 10, 21, 7, 0, tzinfo=UTC),
+        ended_at=None,
+        summary=summary,
     )
 
-    out = await _recall(_ctx(), "lyft synthetic data")
 
-    assert "User: What does Lyft do about synthetic data?" in out
-    assert f"Assistant: They sample production traces. {late_line}" in out
-    assert "<<<TURN" not in out
-
-
-async def test_recall_labels_a_past_conversation_with_its_date_and_full_summary(
+async def test_recall_shows_a_past_conversation_as_its_date_and_full_summary_only(
     monkeypatch: pytest.MonkeyPatch, no_episodic: None
 ) -> None:
+    # The matched chunk is the nearest stored window of turns, not the part that
+    # answers the question, so it is not shown; the session's summary is.
     monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
     summary = "Covered Lyft's offline eval suite and user simulator. " + "y" * 400
+    chunk = "<<<TURN role=user ts=2026-10-21T07:01:00>>>\nWhat about synthetic data?"
     monkeypatch.setattr(
         knowledge.vector_store,
         "search_conversations",
-        lambda *a, **k: [_conversation_hit("hello", session_id="s1")],
+        lambda *a, **k: [_conversation_hit(chunk, session_id="s1")],
     )
     monkeypatch.setattr(
-        knowledge.session_store,
-        "get_session",
-        lambda sid: SessionRow(
-            session_id=sid,
-            started_at=datetime(2026, 10, 21, 7, 0, tzinfo=UTC),
-            ended_at=None,
-            summary=summary,
-        ),
+        knowledge.session_store, "get_session", lambda sid: _session_row(sid, summary)
     )
 
     out = await _recall(_ctx(), "lyft")
 
     assert (
-        "[Past conversation, 2026-10-21. Summary and matched excerpts only, "
-        "not the full conversation]"
+        "[Past conversation, 2026-10-21. Summary only, not the full conversation]"
     ) in out
     assert f"Session summary: {summary}" in out
+    assert "synthetic data" not in out
 
 
-async def test_recall_groups_hits_from_one_past_conversation_under_one_summary(
+async def test_recall_shows_one_entry_per_past_conversation(
     monkeypatch: pytest.MonkeyPatch, no_episodic: None
 ) -> None:
     monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
@@ -252,26 +233,20 @@ async def test_recall_groups_hits_from_one_past_conversation_under_one_summary(
         knowledge.vector_store,
         "search_conversations",
         lambda *a, **k: [
-            _conversation_hit("first excerpt", session_id="s1"),
-            _conversation_hit("second excerpt", session_id="s1"),
+            _conversation_hit("first chunk", session_id="s1"),
+            _conversation_hit("second chunk", session_id="s1"),
         ],
     )
     monkeypatch.setattr(
         knowledge.session_store,
         "get_session",
-        lambda sid: SessionRow(
-            session_id=sid,
-            started_at=datetime(2026, 10, 21, 7, 0, tzinfo=UTC),
-            ended_at=None,
-            summary="Covered Lyft's offline eval suite.",
-        ),
+        lambda sid: _session_row(sid, "Covered Lyft's offline eval suite."),
     )
 
     out = await _recall(_ctx(), "lyft")
 
     assert out.count("Session summary:") == 1
     assert out.count("[Past conversation, 2026-10-21.") == 1
-    assert "first excerpt" in out and "second excerpt" in out
 
 
 async def test_recall_falls_back_to_the_title_for_a_conversation_without_a_summary(
@@ -281,11 +256,11 @@ async def test_recall_falls_back_to_the_title_for_a_conversation_without_a_summa
     monkeypatch.setattr(
         knowledge.vector_store,
         "search_conversations",
-        lambda *a, **k: [_conversation_hit("an excerpt", session_id="gone")],
+        lambda *a, **k: [_conversation_hit("a chunk", session_id="gone")],
     )
 
     out = await _recall(_ctx(), "lyft")
 
     assert "[Past conversation on Lyft AI evaluations]" in out
     assert "Session summary:" not in out
-    assert "an excerpt" in out
+    assert "a chunk" not in out

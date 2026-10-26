@@ -4,7 +4,6 @@
 
 import asyncio
 import logging
-import re
 
 from core.briefs import BriefRow, list_briefs
 from core.briefs import save_brief as _save_brief
@@ -308,16 +307,6 @@ def _format_briefs_section(briefs: list[BriefRow]) -> list[str]:
     return lines
 
 
-# knowledge-pipeline's turn_grouping chunker prefixes each turn of a conversation
-# chunk with `<<<TURN role=<role> ts=<ts>>>>` on its own line.
-_TURN_MARKER = re.compile(r"^<<<TURN role=(\S+) ts=\S+>>>\n", re.MULTILINE)
-
-
-def _speaker_lines(chunk: str) -> str:
-    """Render a conversation chunk's turn markers as `User:` / `Assistant:` prefixes."""
-    return _TURN_MARKER.sub(lambda m: f"{m[1].capitalize()}: ", chunk).strip()
-
-
 def _format_episodic_section(
     results: list[vector_store.SearchResult],
     sessions: dict[str, SessionRow | None],
@@ -325,31 +314,30 @@ def _format_episodic_section(
     """Render the episodic lanes (articles / past conversations / notes) — the
     existing recall passage list, kept in its own labelled block rather than
     distance-merged with wiki hits. `sessions` maps a conversation hit's
-    session_id to its sessions.db row, for the date and stored summary."""
+    session_id to its sessions.db row, for the date and stored summary.
+
+    A past conversation shows its summary, never the matched chunk: the chunk is
+    the nearest stored window of turns, not the part that answers the query."""
     if not results:
         return []
-    # One entry per result, except that hits from one past conversation share an
-    # entry (placed at its best hit) so its summary shows once.
     entries: list[list[str]] = []
-    by_session: dict[str, list[str]] = {}
+    seen_sessions: set[str] = set()
     for r in results:
         if r.source == "conversation":
-            excerpt = ["   Excerpt:", f"   {_speaker_lines(r.chunk)}\n"]
-            if r.session_id and r.session_id in by_session:
-                by_session[r.session_id].extend(excerpt)
+            # One entry per session, at its best-ranked hit.
+            if r.session_id in seen_sessions:
                 continue
+            if r.session_id:
+                seen_sessions.add(r.session_id)
             row = sessions.get(r.session_id or "")
             if row is None or not row.summary:
-                entry = [f"[Past conversation on {r.title}]"]
+                entry = [f"[Past conversation on {r.title}]\n"]
             else:
                 entry = [
                     f"[Past conversation, {row.started_at.date().isoformat()}. "
-                    "Summary and matched excerpts only, not the full conversation]",
-                    f"   Session summary: {row.summary.strip()}",
+                    "Summary only, not the full conversation]",
+                    f"   Session summary: {row.summary.strip()}\n",
                 ]
-            entry.extend(excerpt)
-            if r.session_id:
-                by_session[r.session_id] = entry
         elif r.source == "note":
             entry = [f"[Saved note from {r.title}]", f"   {r.chunk[:300].strip()}…\n"]
         else:
@@ -414,9 +402,8 @@ def _load_wiki(query: str) -> list[WikiPage]:
 
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search what the user has already read: saved articles, summaries and
-    matched excerpts of past conversations, saved notes, your entity knowledge
-    base, and queued briefs.
+    """Search what the user has already read: saved articles, summaries of past
+    conversations, saved notes, your entity knowledge base, and queued briefs.
 
     Call when the user asks about PAST reading or sessions — "did we discuss this
     before", "what have I saved", "do I have notes on X" — and whenever they ask
