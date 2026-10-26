@@ -4,6 +4,7 @@
 # state below are the question's whole meaning.
 
 - id: answers-the-question
+  jev: true
   question: Does `reply` answer `last_user_message`?
   criteria:
     counts:
@@ -13,6 +14,7 @@
   state: [last_user_message]
 
 - id: claims-beyond-narrative
+  jev: true
   question: Does `reply` make a claim that `narrative` does not make?
   criteria:
     counts:
