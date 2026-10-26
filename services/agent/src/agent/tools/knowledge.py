@@ -4,11 +4,13 @@
 
 import asyncio
 import logging
+import re
 
 from core.briefs import BriefRow, list_briefs
 from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
-from knowledge import vector_store, wiki_pages
+from knowledge import session_store, vector_store, wiki_pages
+from knowledge.session_store import SessionRow
 from knowledge.store import get_content_by_id
 from knowledge.wiki_pages import WikiPage
 from livekit.agents import RunContext, ToolError, function_tool
@@ -306,23 +308,62 @@ def _format_briefs_section(briefs: list[BriefRow]) -> list[str]:
     return lines
 
 
-def _format_episodic_section(results: list[vector_store.SearchResult]) -> list[str]:
+# knowledge-pipeline's turn_grouping chunker prefixes each turn of a conversation
+# chunk with `<<<TURN role=<role> ts=<ts>>>>` on its own line.
+_TURN_MARKER = re.compile(r"^<<<TURN role=(\S+) ts=\S+>>>\n", re.MULTILINE)
+
+
+def _speaker_lines(chunk: str) -> str:
+    """Render a conversation chunk's turn markers as `User:` / `Assistant:` prefixes."""
+    return _TURN_MARKER.sub(lambda m: f"{m[1].capitalize()}: ", chunk).strip()
+
+
+def _format_episodic_section(
+    results: list[vector_store.SearchResult],
+    sessions: dict[str, SessionRow | None],
+) -> list[str]:
     """Render the episodic lanes (articles / past conversations / notes) — the
     existing recall passage list, kept in its own labelled block rather than
-    distance-merged with wiki hits."""
+    distance-merged with wiki hits. `sessions` maps a conversation hit's
+    session_id to its sessions.db row, for the date and stored summary."""
     if not results:
         return []
-    lines = [f"Found {len(results)} relevant passage(s):\n"]
-    for i, r in enumerate(results, 1):
+    # One entry per result, except that hits from one past conversation share an
+    # entry (placed at its best hit) so its summary shows once.
+    entries: list[list[str]] = []
+    by_session: dict[str, list[str]] = {}
+    for r in results:
         if r.source == "conversation":
-            lines.append(f"{i}. [Past conversation on {r.title}]")
+            excerpt = ["   Excerpt:", f"   {_speaker_lines(r.chunk)}\n"]
+            if r.session_id and r.session_id in by_session:
+                by_session[r.session_id].extend(excerpt)
+                continue
+            row = sessions.get(r.session_id or "")
+            if row is None or not row.summary:
+                entry = [f"[Past conversation on {r.title}]"]
+            else:
+                entry = [
+                    f"[Past conversation, {row.started_at.date().isoformat()}. "
+                    "Summary and matched excerpts only, not the full conversation]",
+                    f"   Session summary: {row.summary.strip()}",
+                ]
+            entry.extend(excerpt)
+            if r.session_id:
+                by_session[r.session_id] = entry
         elif r.source == "note":
-            lines.append(f"{i}. [Saved note from {r.title}]")
+            entry = [f"[Saved note from {r.title}]", f"   {r.chunk[:300].strip()}…\n"]
         else:
             title = r.title or "Untitled"
             head = f"[{title}]({r.url})" if r.url else title
-            lines.append(f"{i}. {head}" + (f" — {r.author}" if r.author else ""))
-        lines.append(f"   {r.chunk[:300].strip()}…\n")
+            entry = [
+                head + (f" — {r.author}" if r.author else ""),
+                f"   {r.chunk[:300].strip()}…\n",
+            ]
+        entries.append(entry)
+    lines = [f"Found {len(results)} relevant passage(s):\n"]
+    for i, (head, *rest) in enumerate(entries, 1):
+        lines.append(f"{i}. {head}")
+        lines.extend(rest)
     return lines
 
 
@@ -373,8 +414,9 @@ def _load_wiki(query: str) -> list[WikiPage]:
 
 @function_tool()
 async def recall(context: RunContext, query: str) -> str:
-    """Search what the user has already read: saved articles, past conversations,
-    saved notes, your entity knowledge base, and queued briefs.
+    """Search what the user has already read: saved articles, summaries and
+    matched excerpts of past conversations, saved notes, your entity knowledge
+    base, and queued briefs.
 
     Call when the user asks about PAST reading or sessions — "did we discuss this
     before", "what have I saved", "do I have notes on X" — and whenever they ask
@@ -408,7 +450,11 @@ async def recall(context: RunContext, query: str) -> str:
     )
 
     wiki_lines = _format_wiki_section(pages)
-    episodic_lines = _format_episodic_section(episodic)
+    session_ids = {r.session_id for r in conversation_results if r.session_id}
+    sessions = await loop.run_in_executor(
+        None, lambda: {sid: session_store.get_session(sid) for sid in session_ids}
+    )
+    episodic_lines = _format_episodic_section(episodic, sessions)
     briefs_lines = _format_briefs_section(briefs)
 
     if not wiki_lines and not episodic_lines and not briefs_lines:

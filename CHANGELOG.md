@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`recall` shows a past conversation as its date, its full stored summary and the matched excerpts, labelled as not the full conversation.** It used to show the summary cut down to a title and the first 300 characters of the matched chunk, timestamp markers included. Excerpts now come in full, as `User:` / `Assistant:` lines, and several hits from one session share one entry. The description now says `recall` searches "summaries and matched excerpts of past conversations". Resume probes plus `past_session_reference__calls_recall`, 3 runs: 57 of 57 before and after. Full gate: 126 passed, 4 failed; three were red before this change too (#625, #682). Outside the resume offer, production asked what a past conversation covered in 2 of 388 sessions (2026-03-09 to 2026-10-25), so a two-step search that opens a chosen session is deferred (#680). (`agent/tools/knowledge.py`)
+
 ---
 
 ## [0.65.1] — 2026-10-25

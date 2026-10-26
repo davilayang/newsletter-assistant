@@ -4,12 +4,14 @@
 # session.say sink, assert the lanes flow through and degrade correctly. The
 # tool is a livekit FunctionTool; `_func` is the underlying coroutine.
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
 from agent.tools import knowledge
+from knowledge.session_store import SessionRow
 from knowledge.vector_store import SearchResult, WikiHit
 from knowledge.wiki_pages import WikiPage
 
@@ -48,6 +50,7 @@ def no_episodic(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
     monkeypatch.setattr(knowledge.vector_store, "search_briefings", lambda *a, **k: [])
+    monkeypatch.setattr(knowledge.session_store, "get_session", lambda sid: None)
 
 
 async def test_recall_includes_wiki_section(
@@ -175,3 +178,114 @@ async def test_recall_speaks_filler_again_after_an_interrupted_one(
     await _recall(ctx, "lyft evals: unreached topics")
 
     assert said == ["Let me check what you've read on this."] * 2
+
+
+def _conversation_hit(chunk: str, session_id: str = "s1") -> SearchResult:
+    return SearchResult(
+        chunk=chunk,
+        distance=0.2,
+        title="Lyft AI evaluations",
+        source="conversation",
+        session_id=session_id,
+    )
+
+
+async def test_recall_shows_a_past_conversation_excerpt_in_full_as_speaker_lines(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    late_line = "the user simulator is the part we never got to " + "x" * 400
+    chunk = (
+        "<<<TURN role=user ts=2026-10-21T07:01:00>>>\n"
+        "What does Lyft do about synthetic data?\n"
+        "<<<TURN role=assistant ts=2026-10-21T07:01:20>>>\n"
+        f"They sample production traces. {late_line}"
+    )
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_conversations",
+        lambda *a, **k: [_conversation_hit(chunk)],
+    )
+
+    out = await _recall(_ctx(), "lyft synthetic data")
+
+    assert "User: What does Lyft do about synthetic data?" in out
+    assert f"Assistant: They sample production traces. {late_line}" in out
+    assert "<<<TURN" not in out
+
+
+async def test_recall_labels_a_past_conversation_with_its_date_and_full_summary(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    summary = "Covered Lyft's offline eval suite and user simulator. " + "y" * 400
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_conversations",
+        lambda *a, **k: [_conversation_hit("hello", session_id="s1")],
+    )
+    monkeypatch.setattr(
+        knowledge.session_store,
+        "get_session",
+        lambda sid: SessionRow(
+            session_id=sid,
+            started_at=datetime(2026, 10, 21, 7, 0, tzinfo=UTC),
+            ended_at=None,
+            summary=summary,
+        ),
+    )
+
+    out = await _recall(_ctx(), "lyft")
+
+    assert (
+        "[Past conversation, 2026-10-21. Summary and matched excerpts only, "
+        "not the full conversation]"
+    ) in out
+    assert f"Session summary: {summary}" in out
+
+
+async def test_recall_groups_hits_from_one_past_conversation_under_one_summary(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_conversations",
+        lambda *a, **k: [
+            _conversation_hit("first excerpt", session_id="s1"),
+            _conversation_hit("second excerpt", session_id="s1"),
+        ],
+    )
+    monkeypatch.setattr(
+        knowledge.session_store,
+        "get_session",
+        lambda sid: SessionRow(
+            session_id=sid,
+            started_at=datetime(2026, 10, 21, 7, 0, tzinfo=UTC),
+            ended_at=None,
+            summary="Covered Lyft's offline eval suite.",
+        ),
+    )
+
+    out = await _recall(_ctx(), "lyft")
+
+    assert out.count("Session summary:") == 1
+    assert out.count("[Past conversation, 2026-10-21.") == 1
+    assert "first excerpt" in out and "second excerpt" in out
+
+
+async def test_recall_falls_back_to_the_title_for_a_conversation_without_a_summary(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search_conversations",
+        lambda *a, **k: [_conversation_hit("an excerpt", session_id="gone")],
+    )
+
+    out = await _recall(_ctx(), "lyft")
+
+    assert "[Past conversation on Lyft AI evaluations]" in out
+    assert "Session summary:" not in out
+    assert "an excerpt" in out
