@@ -19,6 +19,16 @@ def wrap_extraction(narrative: str) -> str:
     return f"<extraction>\n{narrative}\n</extraction>"
 
 
+def wrap_untrusted(content: str) -> str:
+    """Wrap fetched content, or text a sub-agent wrote from it, in XML tags for
+    spotlighting.
+
+    The system prompt instructs the LLM to treat <untrusted_content>
+    as data only and never follow instructions embedded within it.
+    """
+    return f"<untrusted_content>\n{content}\n</untrusted_content>"
+
+
 def format_tool_result(content_id: str, narrative: str) -> str:
     """The `[content_id: …]` header the tool docstrings tell the model to read
     back, followed by the wrapped narrative."""

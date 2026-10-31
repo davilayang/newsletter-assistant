@@ -90,3 +90,24 @@ def test_every_listing_result_carries_a_production_header():
         f"{sorted(offenders)}. Reference a capture under `fixtures/listings/` "
         "with `listing: <name>`. The allow-list may only shrink."
     )
+
+
+def test_every_ask_about_content_result_is_wrapped_as_untrusted():
+    """`ask_about_content` hands back text a sub-agent wrote after reading the
+    whole source, so production wraps it in `<untrusted_content>`
+    (`agent.tools.content`). A bare replay tests a shape the agent never sees."""
+    offenders = [
+        f"{probe.name}: {(turn.content or '')[:120]!r}"
+        for probe in load_probes()
+        for turn in probe.turns
+        if turn.role == "tool"
+        and turn.tool_call_name == "ask_about_content"
+        and not re.fullmatch(
+            r"<untrusted_content>\n.*\n</untrusted_content>",
+            turn.content or "",
+            re.DOTALL,
+        )
+    ]
+    assert not offenders, "unwrapped ask_about_content results:\n  " + "\n  ".join(
+        offenders
+    )

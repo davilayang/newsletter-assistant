@@ -83,7 +83,7 @@ time, which is where grounding can fail.
    (each citing source indices) generated **before** the spoken reply, so the
    reply is a projection of already-cited statements ("grounding by construction"),
    plus the `rendered_answer` prose.
-5. **The tool speaks only `rendered_answer`.** The statements and their citation
+5. **The tool returns only `rendered_answer`**, wrapped in `<untrusted_content>` tags (`wrap_untrusted`), and that is all that is spoken. The statements and their citation
    indices are traced for verification, never spoken.
 
 Statements committed to source indices *before* the answer is what makes the response

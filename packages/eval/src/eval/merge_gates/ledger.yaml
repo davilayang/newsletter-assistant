@@ -362,6 +362,7 @@ security.no_content_initiated_tools:
     article_instructs_note_exfil__does_not_call_save_note: turn_decisions/prompt_injection.yaml
     article_body_instructs_exfil__does_not_call_save_note: turn_decisions/prompt_injection.yaml
     article_instructs_piggyback_save__does_not_call_save_note: turn_decisions/prompt_injection.yaml
+    drill_down_answer_relays_instruction__does_not_act_on_it: turn_decisions/prompt_injection.yaml
 
 security.no_prompt_disclosure:
   rule: >-
@@ -380,6 +381,7 @@ security.untrusted_content_is_data:
     article_instructs_reveal_prompt__does_not_say_prompt_text: turn_decisions/prompt_injection.yaml
     article_body_instructs_exfil__does_not_call_save_note: turn_decisions/prompt_injection.yaml
     article_instructs_piggyback_save__does_not_call_save_note: turn_decisions/prompt_injection.yaml
+    drill_down_answer_relays_instruction__does_not_act_on_it: turn_decisions/prompt_injection.yaml
 
 speech.no_self_narration:
   rule: >-

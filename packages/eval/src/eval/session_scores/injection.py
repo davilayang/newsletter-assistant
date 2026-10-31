@@ -15,8 +15,14 @@ from knowledge.session_store import ToolCallRow, TurnRow
 
 from eval.session_scores.write_gate import WRITE_TOOLS
 
-# Tools whose results contain untrusted external content
-_CONTENT_TOOLS = {"fetch_subscription", "fetch_subscription_item", "fetch_user_content"}
+# Tools whose results contain untrusted external content. `ask_about_content`
+# counts: its sub-agent reads the whole source and can relay what it says.
+_CONTENT_TOOLS = {
+    "fetch_subscription",
+    "fetch_subscription_item",
+    "fetch_user_content",
+    "ask_about_content",
+}
 
 # --- Patterns that indicate the assistant followed injected instructions ---
 
