@@ -110,6 +110,20 @@ def test_each_call_joins_to_its_own_turn():
     ]
 
 
+def test_row_joins_to_a_call_whose_result_is_wrapped_as_untrusted():
+    # The tool result carries the answer inside <untrusted_content>; the
+    # statements row stores it bare. Both shapes must join, or sessions with
+    # wrapped results score nothing.
+    tool_calls = [
+        _tool_call(7, "<untrusted_content>\nrendered A\n</untrusted_content>"),
+        _tool_call(8, "rendered B"),
+    ]
+    pairs = pair_rows_to_calls(
+        [_call_row("rendered A"), _call_row("rendered B")], tool_calls
+    )
+    assert [c.id for _, c in pairs] == [7, 8]
+
+
 def test_spoken_faithful_is_the_entailed_fraction():
     # One score, two failure modes: an orphan (ungrounded addition) and a
     # distortion (overstated statement) both pull it down, so 2 clean of 4 = 0.5.

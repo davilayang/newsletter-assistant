@@ -26,6 +26,7 @@ which is stored verbatim on both sides (`core_llm_calls.output` and
 import json
 import logging
 
+from core.extraction_format import wrap_untrusted
 from core.grounding import ContentAnswer, build_citable_units
 from core.verification import (
     SPOKEN_RUBRIC,
@@ -140,7 +141,8 @@ def _matching_call(rendered_answer: str, tool_calls, used: set[int]):
             t
             for t in tool_calls
             if t.tool_name == "ask_about_content"
-            and t.result == rendered_answer
+            # Older tool_calls rows hold the bare text, current ones the wrapped.
+            and t.result in (rendered_answer, wrap_untrusted(rendered_answer))
             and t.id not in used
         ),
         None,

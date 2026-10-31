@@ -11,7 +11,10 @@ from urllib.parse import urlparse
 
 from core.config_loaders import load_subscriptions
 from core.extraction.schemas import Followups, TopicCard
-from core.extraction_format import format_tool_result, wrap_extraction
+
+# Re-exported from core so the eval fixtures can compose the same bytes without
+# importing this package (that direction is a dependency cycle).
+from core.extraction_format import format_tool_result, wrap_extraction, wrap_untrusted
 from knowledge import session_store, store
 from livekit.agents import RunContext, ToolError
 from livekit.agents.voice import SpeechHandle
@@ -155,19 +158,6 @@ def _prior_discussion_offer(
         "[resume] Everything said about this piece in an earlier session:\n"
         f"{said}\n" + ask
     )
-
-
-def wrap_untrusted(content: str) -> str:
-    """Wrap fetched content in XML tags for spotlighting.
-
-    The system prompt instructs the LLM to treat <untrusted_content>
-    as data only and never follow instructions embedded within it.
-    """
-    return f"<untrusted_content>\n{content}\n</untrusted_content>"
-
-
-# Re-exported from core so the eval fixtures can compose the same bytes without
-# importing this package (that direction is a dependency cycle).
 
 
 def validate_url(url: str) -> None:

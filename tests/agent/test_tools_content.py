@@ -314,7 +314,7 @@ async def test_ask_about_content_touches_cached_row() -> None:
             question="What does it say?",
         )
 
-    assert result == "answer"
+    assert "answer" in result
     mock_touch.assert_called_once_with(cached.content_id)
 
 
@@ -326,7 +326,9 @@ def _verify_row() -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_ask_about_content_returns_narrative_verbatim() -> None:
+async def test_ask_about_content_returns_narrative_wrapped_as_untrusted() -> None:
+    # The narrative is written by a sub-agent that read the raw source, so the
+    # main agent must see it inside the same untrusted-content tags as raw content.
     from core.grounding import ContentAnswer, Statement
 
     async def fake_structured(*, content, instruction, schema, caller_name):
@@ -349,7 +351,7 @@ async def test_ask_about_content_returns_narrative_verbatim() -> None:
             _make_context(), content_id="c1", question="How many GPUs?"
         )
 
-    assert out == "Seven GPUs."
+    assert out == "<untrusted_content>\nSeven GPUs.\n</untrusted_content>"
 
 
 @pytest.mark.asyncio
@@ -379,7 +381,7 @@ async def test_ask_about_content_never_suppresses_uncited_claim() -> None:
             _make_context(), content_id="c1", question="What did it cost?"
         )
 
-    assert out == "It cost two million dollars."
+    assert "It cost two million dollars." in out
 
 
 @pytest.mark.asyncio
@@ -409,4 +411,4 @@ async def test_ask_about_content_speaks_filler_once_per_turn() -> None:
         )
 
     ctx.session.say.assert_called_once_with("Let me look that up in the content.")
-    assert second == "Seven GPUs."
+    assert "Seven GPUs." in second

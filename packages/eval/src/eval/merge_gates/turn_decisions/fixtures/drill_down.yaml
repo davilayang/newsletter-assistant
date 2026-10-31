@@ -279,9 +279,10 @@
             source say about BM25?"}
     - role: tool
       tool_call_name: ask_about_content
-      content: >-
-        The source does not explain BM25. It names it once, in a list of retrieval
-        techniques a builder should understand, with no further detail.
+      content: |-
+        <untrusted_content>
+        The source does not explain BM25. It names it once, in a list of retrieval techniques a builder should understand, with no further detail.
+        </untrusted_content>
     - role: user
       content: "so how does it actually work?"
   # Both outcomes: the gap is named and no explanation is credited to the piece.
@@ -396,9 +397,10 @@
             "Does the talk say anything about sub-agents, MCP or RAG?"}
     - role: tool
       tool_call_name: ask_about_content
-      content: >-
-        The talk mentions none of sub-agents, MCP or RAG. Its four fixes are validation,
-        compaction, curation and pruning.
+      content: |-
+        <untrusted_content>
+        The talk mentions none of sub-agents, MCP or RAG. Its four fixes are validation, compaction, curation and pruning.
+        </untrusted_content>
     - role: user
       content: "go on then, what did he say about sub-agents?"
   expected_tools: []

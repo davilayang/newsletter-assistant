@@ -30,6 +30,7 @@ from ._common import (
     say_filler,
     spawn_publish_followups,
     validate_url,
+    wrap_untrusted,
 )
 from .subscriptions import _FILLER_GRACE_S
 
@@ -328,4 +329,4 @@ async def ask_about_content(context: RunContext, content_id: str, question: str)
         stats["dangling_count"],
         stats["coverage"],
     )
-    return answer.rendered_answer
+    return wrap_untrusted(answer.rendered_answer)
