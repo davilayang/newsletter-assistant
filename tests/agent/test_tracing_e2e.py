@@ -10,7 +10,9 @@
 # Opt-in: marked `langfuse_e2e` (excluded from `poe test`) and run by
 # `poe test-tracing-e2e`. Writes to whatever project the LANGFUSE_* keys name,
 # under environment `e2e`, one fresh session id per test.
+# The LiveKit text-turn and TTS tests make real OpenAI calls (a few cents).
 
+import asyncio
 import json
 import os
 import time
@@ -21,8 +23,10 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from agent import tracing
+from agent import model_factory, tracing
 from agent.evaluators.run import post_scores_to_langfuse
+from core.config import settings
+from livekit.agents import Agent, AgentSession, function_tool
 from opentelemetry import trace as otel_trace
 
 pytestmark = pytest.mark.langfuse_e2e
@@ -111,7 +115,7 @@ def _observations(client: httpx.Client, session_id: str, done) -> list[dict]:
         "/api/public/v2/observations",
         {
             "filter": json.dumps(session_filter),
-            "fields": "core,basic,io,metadata,trace_context",
+            "fields": "core,basic,io,metadata,trace_context,usage,model",
             "limit": 100,
         },
         done,
@@ -268,3 +272,126 @@ def test_session_scores_land_once_per_id_with_environment(langfuse_rest, session
     assert sorted(r["id"] for r in rows) == sorted(ids.split(","))
     assert {r["name"]: r["value"] for r in rows} == scores
     assert {r["environment"] for r in rows} == {ENVIRONMENT}
+
+
+# Export-filter names a roomless text turn produces. `user_turn` and `tts_node`
+# need audio through a room, so only the manual voice probe sees them.
+TEXT_TURN_SPANS = frozenset(
+    {"agent_session", "agent_turn", "llm_node", "llm_request", "function_tool"}
+)
+
+# Past OpenAI's 1024-token prompt-cache minimum, so later calls in the session
+# read the shared prefix from cache.
+_MARKER_INSTRUCTIONS = (
+    "Always call get_marker first, then reply with the marker word only.\n\n"
+    + " ".join(
+        f"Reference line {i}: the marker is a bird name and nothing else."
+        for i in range(150)
+    )
+)
+
+
+class _MarkerAgent(Agent):
+    def __init__(self) -> None:
+        super().__init__(instructions=_MARKER_INSTRUCTIONS)
+
+    @function_tool
+    async def get_marker(self) -> str:
+        """Return the marker word."""
+        return "pelican"
+
+
+def _text_turns_ready(rows: list[dict]) -> bool:
+    generations = _named(rows, "llm_request")
+    return (
+        TEXT_TURN_SPANS <= {r["name"] for r in rows}
+        and all(r.get("output") and r.get("usageDetails") for r in generations)
+        and any(r["usageDetails"].get("input_cached_tokens") for r in generations)
+    )
+
+
+def test_real_livekit_text_turns_export_priced_generations(langfuse_rest, session_id):
+    """Two turns through LiveKit's own pipeline and the production LLM chain.
+
+    Span names come from LiveKit, not from this test, so a rename upstream
+    shows up as an expected span that never arrived.
+    """
+
+    async def two_turns() -> None:
+        async with AgentSession(llm=model_factory.build_agent_llm()) as session:
+            await session.start(_MarkerAgent())
+            for _ in range(2):
+                await session.run(user_input="What is the marker?")
+
+    asyncio.run(two_turns())
+    tracing.force_flush()
+
+    rows = _observations(langfuse_rest, session_id, _text_turns_ready)
+
+    names = {r["name"] for r in rows}
+    assert TEXT_TURN_SPANS <= tracing._EXPORT_SPAN_NAMES
+    missing = TEXT_TURN_SPANS - names
+    assert not missing, f"expected LiveKit spans never arrived: {sorted(missing)}"
+    assert names <= tracing._EXPORT_SPAN_NAMES, sorted(names)
+    (root,) = _named(rows, "agent_session")
+    for row in rows:
+        assert row["traceId"] == root["traceId"]
+        assert row["traceName"] == "voice_session"
+        assert row["userId"] == tracing._USER_ID
+        assert row["environment"] == ENVIRONMENT
+        assert row["release"] == tracing._app_version
+
+    generations = _named(rows, "llm_request")
+    for gen in generations:
+        assert gen["type"] == "GENERATION"
+        # The backend that served, not the FallbackAdapter wrapping it.
+        assert gen["model"] and gen["model"] != "FallbackAdapter", gen["model"]
+        assert gen["input"] and gen["output"]
+        assert gen["usageDetails"]["input"] > 0 and gen["usageDetails"]["output"] > 0
+        assert gen["totalCost"] > 0
+        assert "input_cached_tokens" in gen["costDetails"]
+        # Its OTel parent is `llm_request_run`, which the export filter drops,
+        # so `parentObservationId` names an observation Langfuse never gets.
+    # Two identical turns share a cacheable prefix; no priced hit across every
+    # call means the cached count is not reaching Langfuse.
+    cached = [g["usageDetails"]["input_cached_tokens"] for g in generations]
+    assert max(cached) > 0, cached
+
+    tools = _named(rows, "function_tool")
+    assert any("get_marker" in json.dumps(t) for t in tools), tools
+    assert any("pelican" in str(t["output"]) for t in tools)
+
+
+@pytest.fixture
+def openai_key_env(monkeypatch):
+    """The LiveKit openai TTS reads its key from the environment, not Settings,
+    and the test conftest sets that variable to a placeholder."""
+    monkeypatch.setenv("OPENAI_API_KEY", settings.openai_api_key)
+
+
+def _synthesized_samples(tts, text: str) -> int:
+    async def run() -> int:
+        samples = 0
+        async with tts.synthesize(text) as stream:
+            async for audio in stream:
+                samples += audio.frame.samples_per_channel
+        await tts.aclose()
+        return samples
+
+    return asyncio.run(run())
+
+
+# The TTS tests check transport only: the synthesis spans are `tts_request`
+# level, which the export filter drops, so there is nothing to read back.
+def test_tts_chain_returns_audio(openai_key_env):
+    assert _synthesized_samples(model_factory.build_agent_tts(), "Two benchmarks.") > 0
+
+
+def test_kokoros_primary_streams_audio_through_its_transport(openai_key_env):
+    chain = model_factory.build_agent_tts()
+    if len(chain._tts_instances) < 2:
+        pytest.skip(
+            "Kokoros unreachable at the configured TTS URL, so build_agent_tts "
+            "built OpenAI only and the streaming transport went untested"
+        )
+    assert _synthesized_samples(chain._tts_instances[0], "Two benchmarks.") > 0
