@@ -190,8 +190,9 @@ summary, not as current behaviour.
    than the duplication it removes.
 
 6. **Two calls with identical answer text bind to the same spoken turn.** The statements row
-   is joined to its tool call by matching the `rendered_answer` string, first match wins
-   (`_matching_call`). If two `ask_about_content` calls in one session return
+   is joined to its tool call by matching the `rendered_answer` string (the tool result is that
+   text wrapped in `<untrusted_content>` tags; the join accepts the bare and the wrapped shape),
+   first match wins (`_matching_call`). If two `ask_about_content` calls in one session return
    byte-identical text — a repeated question, or a terse answer that collapses to the
    same wording — both statements rows bind to the *first* call, so the second turn's actual
    delivery is never checked while the first turn's sentences are counted twice in the

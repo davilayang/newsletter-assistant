@@ -100,7 +100,7 @@ ONE structured LLM call (strict json_schema)
 │ rendered_answer: prose          ← SECOND     │
 └─────────────────────────────────────────────┘
         ▼
-Speak ONLY rendered_answer
+Return ONLY rendered_answer, wrapped in <untrusted_content> tags; speak only that
 ```
 
 **Why the order is the mechanism.** Under strict `json_schema` decoding the model
