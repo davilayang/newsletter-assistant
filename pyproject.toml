@@ -193,7 +193,7 @@ help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed serve
 ## Code QA ##
 
 [tool.poe.tasks.test]
-cmd = "pytest -m 'not eval and not verifier' -n auto"
+cmd = "pytest -m 'not eval and not verifier and not langfuse_e2e' -n auto"
 help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n0 to debug)"
 
 # session_scores and statement_faithfulness are consciously task-less here:
@@ -211,6 +211,15 @@ envfile = ".env.eval"
 # Asked-for by name: missing credentials must fail, not skip to a green.
 env = { EVAL_GATE_REQUIRED = "1" }
 help = "Offline baseline harness for the ask_about_content grounding verifier's lexical check — reports precision/recall, no live gate (needs .env.eval + a corpus.db with the fixture content_ids)"
+
+[tool.poe.tasks.test-tracing-e2e]
+# loadfile: the agent and eval surfaces each need their own process, because
+# `tracing` holds one global client and the two init paths cannot share it.
+cmd = "pytest -m langfuse_e2e -n 2 --dist loadfile -v"
+envfile = ".env.eval"
+# Asked-for by name: missing credentials must fail, not skip to a green.
+env = { EVAL_GATE_REQUIRED = "1" }
+help = "Write every tracing surface to Langfuse Cloud and read it back — run after any Langfuse SDK bump (needs LANGFUSE_* keys in .env.eval)"
 
 [tool.poe.tasks.test-answer-faithfulness]
 cmd = "pytest tests/agent/test_answer_faithfulness_eval.py -v -m answer_faithfulness_eval"
@@ -337,6 +346,7 @@ markers = [
     "verifier: offline lexical-baseline harness for the ask_about_content grounding verifier (real sub-agent on real content; needs .env.eval)",
     "answer_faithfulness_eval: regression floor for the shipped ask_about_content answer shape (real sub-agent over the committed gold; asserts deterministic axes vs baseline.json; needs .env.eval)",
     "statement_faithfulness: grader_validation gold for statement-level fabrication/overstatement (offline unit tests, no API calls, collected by plain `poe test`)",
+    "langfuse_e2e: tracing round trip against Langfuse Cloud (writes under environment e2e, reads back over REST; needs LANGFUSE_* keys in .env.eval)",
 ]
 
 [tool.ruff]

@@ -1096,6 +1096,25 @@ class TestInitForEval:
         assert not mock_sink.called
 
 
+class TestIngestionVersionHeader:
+    def test_span_exports_request_v4_ingestion(self, monkeypatch):
+        """Langfuse Cloud v4 processes spans in real time only when the exporter
+        sends `x-langfuse-ingestion-version: 4`; without it data can lag up to
+        15 minutes, so a session-end score lands before its trace does. The 4.x
+        SDK's default exporter does not send it."""
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+        monkeypatch.setattr(tracing, "_trace_provider", None)
+
+        with patch("langfuse.Langfuse") as mock_langfuse, patch(
+            "livekit.agents.telemetry.set_tracer_provider"
+        ), patch("opentelemetry.trace.set_tracer_provider"):
+            tracing.init_for_eval("turn_decisions_abc123_20260914T1000Z", "eval-local")
+
+        headers = mock_langfuse.call_args.kwargs.get("additional_headers") or {}
+        assert headers.get("x-langfuse-ingestion-version") == "4"
+
+
 class TestEvalExportFilter:
     def test_probe_root_span_survives_the_eval_filter(self):
         """Production's allow-list drops a probe-named root span (it is neither

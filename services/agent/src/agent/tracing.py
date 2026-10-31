@@ -783,6 +783,10 @@ def _configure_otel(
         release=_app_version,
         tracer_provider=_trace_provider,
         should_export_span=export_filter,
+        # Selects Cloud v4's real-time span processing; without it spans can
+        # lag up to 15 minutes. The 4.x SDK's default exporter omits it, and
+        # SDK 5 (which sends it) needs livekit-agents>=1.8.7 and openai>=3.
+        additional_headers={"x-langfuse-ingestion-version": "4"},
     )
 
     set_tracer_provider(_trace_provider)

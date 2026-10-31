@@ -7,6 +7,15 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- **`poe test-tracing-e2e` round-trips every tracing surface through Langfuse Cloud.** Turn traces, sub-agent generations, answer statements, an unanswered last turn, LiveKit-shaped OTel spans (one exported, one filtered), session scores posted twice, and a gate run's probe span plus `gate_pass`: each is written under environment `e2e` and read back over REST (`/api/public/v2/observations`, `/api/public/v3/scores`), never through the SDK under test. Opt-in marker `langfuse_e2e`, excluded from `poe test` and CI. All 7 green on SDK 4.14.4. (`tests/agent/test_tracing_e2e.py`, `tests/eval/test_tracing_e2e_eval.py`)
+
+### Changed
+
+- **Span exports send `x-langfuse-ingestion-version: 4`.** Langfuse Cloud v4 (cutover 2026-11-16) processes spans in real time only with this header and can otherwise delay them up to 15 minutes; SDK 4.x's default exporter omits it, so it goes through `additional_headers`. (`agent/tracing.py`)
+- **Stays on Langfuse SDK 4.x.** Every 5.x release needs `opentelemetry-sdk>=1.45`, which the resolver can only meet with `livekit-agents>=1.8.7`, which needs `openai>=3.19`. Trying it: all 7 e2e surfaces went red (`_SessionIdSpanProcessor` lacks the `_on_ending` hook the newer OTel SDK calls), and mypy rejected `model_factory.py`'s Kokoros streaming transport, because openai 3's `http_client` takes an `httpx2` client.
+
 ---
 
 ## [0.65.3] — 2026-10-31
