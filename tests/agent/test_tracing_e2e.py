@@ -33,6 +33,9 @@ ENVIRONMENT = "e2e"
 READBACK_TIMEOUT_S = 30
 
 
+RATE_LIMIT_CEILING_S = 300
+
+
 def _require_keys() -> None:
     missing = [
         v for v in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY") if not os.getenv(v)
@@ -77,13 +80,18 @@ def _poll(client: httpx.Client, path: str, params: dict, done) -> list[dict]:
     """GET until `done(rows)` holds or the timeout passes; returns the last rows.
 
     A 429 waits and retries without spending the timeout: the read API's rate
-    limit says nothing about how fast the write landed.
+    limit says nothing about how fast the write landed. Rate-limit waits are
+    capped at RATE_LIMIT_CEILING_S in total, so a sustained 429 fails the run
+    instead of hanging it.
     """
     deadline = time.monotonic() + READBACK_TIMEOUT_S
+    throttled = 0.0
     while True:
         response = client.get(path, params=params)
         if response.status_code == 429:
             wait = float(response.headers.get("retry-after", 10))
+            throttled += wait
+            assert throttled <= RATE_LIMIT_CEILING_S, f"read API still 429 on {path}"
             deadline += wait
             time.sleep(wait)
             continue
