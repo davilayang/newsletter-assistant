@@ -9,6 +9,19 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.65.4] — 2026-11-01
+
+### Added
+
+- **`poe test-tracing-e2e` round-trips every tracing surface through Langfuse Cloud.** It writes turn traces, sub-agent generations, answer statements, an unanswered last turn, LiveKit spans, session scores and a gate run's `gate_pass` under environment `e2e`, then reads them back over REST (`/api/public/v2/observations`, `/api/public/v3/scores`), never through the SDK under test. Two real LiveKit text turns through the production LLM chain must arrive as priced generations with a prompt-cache hit on the second call (2383 of 2442 input tokens cached on livekit-agents 1.6.4). Opt-in marker `langfuse_e2e`, excluded from `poe test` and CI; 9 passed, 1 skipped (Kokoros unreachable locally). (`tests/agent/test_tracing_e2e.py`, `tests/eval/test_tracing_e2e_eval.py`)
+
+### Changed
+
+- **Span exports send `x-langfuse-ingestion-version: 4`.** Without it Langfuse Cloud v4 (cutover 2026-11-16) can delay spans up to 15 minutes; SDK 4.x's default exporter omits it, so it goes through `additional_headers`. (`agent/tracing.py`)
+- **Stays on Langfuse SDK 4.x.** Every 5.x release needs `opentelemetry-sdk>=1.45`, which forces `livekit-agents>=1.8.7` and `openai>=3.19`; on that lock all 7 e2e surfaces went red (`_SessionIdSpanProcessor` lacks the `_on_ending` hook) and mypy rejected the Kokoros streaming transport (openai 3 takes an `httpx2` client). The upgrade is tracked in #688.
+
+---
+
 ## [0.65.3] — 2026-10-31
 
 ### Added

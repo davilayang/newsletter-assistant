@@ -26,7 +26,7 @@ Both write to the same Langfuse session (grouped by `session.id` = LiveKit room 
 
 The reason for two systems: the OTel side gives us LiveKit's pipeline view essentially for free, but it groups everything under ONE parent trace per voice session — not friendly for per-turn analysis. The custom side emits one trace per user-assistant pair, which is what the Langfuse UI's session view organises around.
 
-Both now leave the process over OTLP (`POST /api/public/otel/v1/traces`). They previously differed here: the custom side posted to the legacy batch-ingestion endpoint, which Langfuse Cloud removes on 2026-11-16. One consequence of the shared transport is that `_should_export_span` — the quota allow-list — also sees the SDK-created per-turn observations, and drops anything it does not recognise **silently**. It admits them via `is_langfuse_span(span)`; removing that clause makes every per-turn trace disappear with no error anywhere.
+Both now leave the process over OTLP (`POST /api/public/otel/v1/traces`). They previously differed here: the custom side posted to the legacy batch-ingestion endpoint, which Langfuse Cloud removes on 2026-11-16. One consequence of the shared transport is that `_should_export_span` — the quota allow-list — also sees the SDK-created per-turn observations, and drops anything it does not recognise **silently**. It admits them via `is_langfuse_span(span)`; removing that clause makes every per-turn trace disappear with no error anywhere. Every export carries `x-langfuse-ingestion-version: 4`, passed through `additional_headers` in `_configure_otel`: without it Langfuse Cloud v4 can delay spans up to 15 minutes, and the 4.x SDK's default exporter does not send it.
 
 ---
 

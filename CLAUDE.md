@@ -93,7 +93,7 @@ All changes must go through feature branches and pull requests — never commit 
 
 `.github/workflows/ci.yml` runs `uv run poe check` — black, ruff, mypy, and the pytest suite minus the eval markers — on every pull request and every push to main. It needs no secrets. Per the paragraph above it cannot block a merge, so a failure is a visible ✗ on the PR that you have to actually read.
 
-Two checks are deliberately absent. The eval merge gates below call a live LLM endpoint and need `EVAL_API_KEY` on the runner. And `poe schema-check` silently skips any DB file that is absent, so on a runner — which has no `data/*.db` — it would report OK having compared nothing.
+Three checks are deliberately absent. The eval merge gates below call a live LLM endpoint and need `EVAL_API_KEY` on the runner. `poe test-tracing-e2e` writes to Langfuse Cloud and needs the `LANGFUSE_*` keys. And `poe schema-check` silently skips any DB file that is absent, so on a runner — which has no `data/*.db` — it would report OK having compared nothing.
 
 ### Prompt-change merge gate
 
@@ -147,6 +147,7 @@ uv run poe test-turn-decisions-one stt                 # Run by name (substring 
 uv run poe test-turn-decisions-all                     # Run every probe including gate_state: on_request — required before freezing a prompt, and on any PR touching a prompt
 uv run poe test-verifier                          # Offline baseline harness for the ask_about_content grounding-verifier lexical check — reports precision/recall, no live gate (ask_about_content is observe-only; needs .env.eval + a corpus.db with the fixture content_ids)
 uv run poe test-answer-faithfulness               # Regression floor for the shipped ask_about_content answer shape — asserts deterministic axes (cite-leak, index-correctness) vs baseline.json; full acceptable gate is a hand-run jury pass (needs .env.eval)
+uv run poe test-tracing-e2e                       # Write every tracing surface (turn traces, sub-agent calls, answer statements, LiveKit spans, session + eval scores) to Langfuse Cloud under environment `e2e` and read it back over REST — run after any Langfuse SDK or OpenTelemetry bump; the unit tests mock the SDK and cannot see a write that never arrives (needs LANGFUSE_* keys in .env.eval)
 uv run poe ledger                                 # Regenerate packages/eval/src/eval/merge_gates/ledger.yaml — which main_agent prompt rule each probe guards; committed, diffed by tests/eval/test_probe_ledger.py
 uv run python scripts/compare_eval.py results/a.json results/b.json  # Compare models
 ```
