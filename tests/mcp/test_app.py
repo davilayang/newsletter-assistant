@@ -258,3 +258,41 @@ async def test_kos_report_corpus_stats(
 
     assert body["articles"]["medium"] >= 1
     assert body["voice_sessions"]["total"] == 1
+
+
+async def test_legacy_article_uri_still_checks_source(corpus_path, monkeypatch):
+    """`article_resource` skips the source check only for source-free kos:// reads."""
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    monkeypatch.setattr(
+        app._resources.article_resource,  # noqa: SLF001
+        "__kwdefaults__",
+        {
+            **app._resources.article_resource.__kwdefaults__,
+            "db_path": corpus_path,
+        },  # noqa: SLF001
+    )
+
+    assert (await _read("article://medium/medium::aaa"))["id"] == "medium::aaa"
+    assert (await _read("kos://piece/article/medium::aaa"))["id"] == "medium::aaa"
+    with pytest.raises(McpError):
+        await _read("article://the-batch/medium::aaa")
+
+
+async def test_kos_view_extract_decodes_schema_argument(corpus_path, monkeypatch):
+    from unittest.mock import AsyncMock, patch
+
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    fake = type("R", (), {"text": json.dumps({"items": []}), "input_tokens": 1})()
+    fake.output_tokens = 1
+
+    with patch(
+        "mcp_server._internal.extraction_cache.llm_call",
+        new=AsyncMock(return_value=fake),
+    ):
+        body = await _read("kos://view/article/medium::aaa/extract/%63laims")
+
+    assert body["schema"] == "claims"

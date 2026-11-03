@@ -208,7 +208,9 @@ def kos_wiki(id: str) -> dict[str, Any]:
 async def kos_article_extract(id: str, schema: str) -> dict[str, Any]:
     """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""
     return await _resources.extract_resource(
-        schema=schema, article_id=decode_id_segment(id), db_path=store.DB_PATH
+        schema=decode_id_segment(schema),
+        article_id=decode_id_segment(id),
+        db_path=store.DB_PATH,
     )
 
 
