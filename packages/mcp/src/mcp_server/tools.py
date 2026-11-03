@@ -80,9 +80,13 @@ def search_knowledge(
         for hit in vector_store.search_conversations(query, n_results=k_eff):
             if hit.session_id is None or hit.session_id in seen_session_ids:
                 continue
-            if session_store.get_session(hit.session_id) is None:
-                continue
             seen_session_ids.add(hit.session_id)
+            try:
+                stored = session_store.get_session(hit.session_id)
+            except ValueError:  # a row that does not parse cannot be opened either
+                stored = None
+            if stored is None:
+                continue
             items.append(
                 {
                     "uri": piece_uri("session", hit.session_id),

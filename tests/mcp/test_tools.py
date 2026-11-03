@@ -272,3 +272,31 @@ def test_search_knowledge_sessions_drops_a_session_no_longer_stored(
     assert [item["uri"] for item in out["items"]] == [
         f"kos://piece/session/{session_id_seeded}"
     ]
+
+
+def test_search_knowledge_sessions_drops_a_session_whose_row_does_not_parse(
+    corpus_path: Path, chroma: chromadb.ClientAPI, monkeypatch: pytest.MonkeyPatch
+):
+    """A stored session whose row cannot be read cannot be opened either; it is
+    dropped instead of failing the whole search."""
+
+    def _get(session_id, db_path=None):
+        if session_id == "sess-bad":
+            raise ValueError("Invalid isoformat string")
+        return object()
+
+    monkeypatch.setattr(session_store, "get_session", _get)
+    hits = [
+        SearchResult(
+            chunk="a", distance=0.1, source="conversation", session_id="sess-bad"
+        ),
+        SearchResult(
+            chunk="b", distance=0.2, source="conversation", session_id="sess-ok"
+        ),
+    ]
+    with patch("mcp_server.tools.vector_store.search_conversations", return_value=hits):
+        out = tools.search_knowledge(
+            query="x", sources=["sessions"], db_path=corpus_path
+        )
+
+    assert [item["uri"] for item in out["items"]] == ["kos://piece/session/sess-ok"]
