@@ -100,3 +100,22 @@ def test_normalize_url_folds_arxiv_pdf_to_abs() -> None:
     assert normalize_url("https://arxiv.org/abs/2401.12345/") == canonical
     assert normalize_url("https://ARXIV.ORG/abs/2401.12345") == canonical
     assert normalize_url("https://arxiv.org/abs/2401.12345?context=cs.LG") == canonical
+
+
+# Article ids for URL fetches are `<source_key>::normalize_url(url)`, and the
+# id is the `kos://piece/article/...` identity, so these outputs are frozen: a
+# change here re-keys every URL-fetched article. Change only with an id
+# migration (and kp's `canonicalize_url` in lockstep, per normalize_url).
+_PINNED_NORMALIZED = {
+    "https://example.com/post?utm_source=x&ref=y": "https://example.com/post",
+    "https://example.com/post#section": "https://example.com/post",
+    "https://example.com/post/": "https://example.com/post",
+    "https://www.youtube.com/watch?v=abc123&t=42s": "https://www.youtube.com/watch?v=abc123",
+    "https://youtu.be/abc123?t=42": "https://youtu.be/abc123",
+    "https://arxiv.org/pdf/2401.12345v2.pdf": "https://arxiv.org/abs/2401.12345",
+}
+
+
+@pytest.mark.parametrize(("raw", "expected"), _PINNED_NORMALIZED.items())
+def test_normalize_url_output_is_pinned(raw: str, expected: str) -> None:
+    assert normalize_url(raw) == expected

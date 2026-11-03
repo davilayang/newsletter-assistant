@@ -7,6 +7,11 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Added
+
+- MCP resources under one `kos://<class>/<kind>/<id>` scheme, registered beside the old ones: pieces (`kos://piece/{article,session,note,brief,wiki}/<id>`), the extract view (`kos://view/article/<id>/extract/<schema>`), queries (`kos://query/{neighbors/<id>,notes-by-date/<date>,notes,briefs}`) and `kos://report/corpus-stats`. The id is one percent-encoded segment, so an article whose id is a URL now resolves: the old `article://{source}/{content_id}` matched FastMCP's `[^/]+` template only up to the first `/`, and 1176 of 1507 articles in a local corpus snapshot have URL-based ids, so search results naming those articles could not be opened. `kos://piece/note/<stem>` is the first resource returning a single note (the old `note://daily/{date}` returns a whole day). Old schemes keep working until the emitters move over.
+- A test pinning `normalize_url`'s output on sample URLs, since a URL-fetched article's id is built from it.
+
 ---
 
 ## [0.65.4] — 2026-11-01
