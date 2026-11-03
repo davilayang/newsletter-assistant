@@ -6,7 +6,7 @@
 #   - Tables in DBML that aren't in the live DB → tolerated.
 #
 # Why one-way: some tables are lazy-created (e.g. corpus.db.extractions is
-# only created on first MCP extract:// resource access, see
+# only created on first MCP extract view access, see
 # extraction_cache.py:128). A fresh corpus.db legitimately won't have it,
 # so symmetric `diff` would false-positive.
 #

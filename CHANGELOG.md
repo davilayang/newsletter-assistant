@@ -7,15 +7,23 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.66.0] — 2026-11-03
+
 ### Added
 
-- MCP resources under one `kos://<class>/<kind>/<id>` scheme, registered beside the old ones: pieces (`kos://piece/{article,session,note,brief,wiki}/<id>`), the extract view (`kos://view/article/<id>/extract/<schema>`), queries (`kos://query/{neighbors/<id>,notes-by-date/<date>,notes,briefs}`) and `kos://report/corpus-stats`. The id is one percent-encoded segment, so an article whose id is a URL now resolves: the old `article://{source}/{content_id}` matched FastMCP's `[^/]+` template only up to the first `/`, and 1176 of 1507 articles in a local corpus snapshot have URL-based ids, so search results naming those articles could not be opened. `kos://piece/note/<stem>` is the first resource returning a single note (the old `note://daily/{date}` returns a whole day). Old schemes keep working until the emitters move over.
-- A test pinning `normalize_url`'s output on sample URLs, since a URL-fetched article's id is built from it.
+- **MCP resources now live under one `kos://<class>/<kind>/<id>` scheme.** Pieces are `kos://piece/{article,session,note,brief,wiki}/<id>`, plus views `kos://view/article/<id>/{full,extract/<schema>}`, queries (`kos://query/{neighbors/<id>,notes-by-date/<date>,notes,briefs}`) and `kos://report/corpus-stats`. The id is one percent-encoded segment, so articles with URL-based ids now open: the old `article://{source}/{content_id}` matched only up to the first `/`, and on production 45 of 83 article search results failed to open before the change, 0 of 88 after. (`mcp_server/app.py`, `mcp_server/_internal/uri.py`)
+- **`kos://piece/note/<stem>` returns a single note**, where `note://daily/{date}` could only return a whole day. (`mcp_server/resources.py`)
 
 ### Changed
 
-- `search_knowledge`, the neighbours query, the `/deep-dive` and `/extract-session-todos` prompts, and the todo templates now hand out `kos://` URIs. A note result is now one item per note, `kos://piece/note/<stem>`, taken from the producer's `local:<file>` source ref, instead of one `note://daily/{date}` item per matching chunk that opened the whole day. A note hit whose file does not read back is dropped: the producer indexes any `*.md`, and 4 of 341 local note files fall outside the per-note naming. As in the articles and sessions lanes, dedupe happens after fetching `k` chunks, so one heavily matching note can leave the notes lane with fewer than `k` items. Tests read every URI `search_knowledge` and the prompts return through an in-process MCP client.
-- `/deep-dive` points at a new `kos://view/article/<id>/full` for the full article body. Its old `article://...?content=full` never resolved: FastMCP folded the `?content=full` into the id.
+- **`search_knowledge`, the neighbours query, `/deep-dive`, `/extract-session-todos` and the todo templates now hand out `kos://` URIs.** `/deep-dive`'s full-body link now resolves; its old `?content=full` was folded into the id by FastMCP. (`mcp_server/tools.py`, `mcp_server/prompts.py`, `mcp_server/prompt_templates/`)
+- **A note search result is now one item per note, opening just that note.** A hit whose file does not read back is dropped, since the producer indexes any `*.md`. Dedupe runs after fetching `k` chunks, so one heavily matching note can leave the notes lane short of `k`. (`search_knowledge` in `mcp_server/tools.py`)
+
+### Removed
+
+- **The old per-kind MCP resource schemes** (`corpus://stats`, `article://`, `vector://neighbors/`, `session://transcript/`, `note://daily/`, `notes://list`, `brief://`, `briefs://list`, `extract://`, `wiki://`); reading one returns `Unknown resource`. Production's 369 notes and 56 briefs held none, as briefs store bare corpus ids. The article-URI helpers and source-key mapping go with them. (`mcp_server/_internal/uri.py`, `mcp_server/app.py`)
 
 ---
 

@@ -74,15 +74,14 @@ def _voice_session_stats(*, db_path: Path = session_store.DB_PATH) -> dict[str, 
 
 def article_resource(
     *,
-    source_key: str | None,
     content_id: str,
     content: str = "summary",
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
     """Article metadata + (optional) full body. Pass ``content="full"`` for the body."""
     row = store.get_content_by_id(content_id, db_path=db_path)
-    if row is None or (source_key is not None and row.source_key != source_key):
-        raise LookupError(f"article not found: source={source_key}, id={content_id}")
+    if row is None:
+        raise LookupError(f"article not found: id={content_id}")
 
     body = row.content_md or ""
     out: dict[str, Any] = {

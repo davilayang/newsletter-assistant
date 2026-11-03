@@ -33,7 +33,7 @@ from mcp.types import ToolAnnotations
 from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
-from ._internal.uri import decode_id_segment, qualifier_to_source_key
+from ._internal.uri import decode_id_segment
 
 # Shared annotation shape for the write-back tools (brief status, note
 # content patches, future siblings) — all non-idempotent rewrites of a
@@ -69,12 +69,6 @@ mcp = FastMCP("newsletter-assistant", transport_security=_build_transport_securi
 # ── Resources ───────────────────────────────────────────────────────────────
 
 
-@mcp.resource("corpus://stats")
-def corpus_stats() -> dict[str, Any]:
-    """Corpus-wide counts: articles by source, voice sessions, vector index sizes."""
-    return _resources.corpus_stats()
-
-
 @mcp.resource("kos://report/corpus-stats")
 def kos_corpus_stats() -> dict[str, Any]:
     """Corpus-wide counts: articles by source, voice sessions, vector index sizes."""
@@ -86,21 +80,10 @@ def kos_corpus_stats() -> dict[str, Any]:
     )
 
 
-@mcp.resource("article://{source}/{content_id}")
-def article(source: str, content_id: str) -> dict[str, Any]:
-    """Article metadata + summary."""
-    return _resources.article_resource(
-        source_key=qualifier_to_source_key(source),
-        content_id=content_id,
-        content="summary",
-    )
-
-
 @mcp.resource("kos://piece/article/{id}")
 def kos_article(id: str) -> dict[str, Any]:
     """Article metadata + summary, by percent-encoded corpus content_id."""
     return _resources.article_resource(
-        source_key=None,
         content_id=decode_id_segment(id),
         db_path=store.DB_PATH,
     )
@@ -114,30 +97,12 @@ def kos_neighbors(id: str) -> dict[str, Any]:
     )
 
 
-@mcp.resource("vector://neighbors/{article_id}")
-def vector_neighbors(article_id: str) -> dict[str, Any]:
-    """Top-10 semantic neighbors for an article."""
-    return _resources.vector_neighbors(article_id=article_id)
-
-
 @mcp.resource("kos://piece/session/{id}")
 def kos_session(id: str) -> dict[str, Any]:
     """PII-scrubbed voice session transcript."""
     return _resources.session_transcript(
         session_id=decode_id_segment(id), db_path=session_store.DB_PATH
     )
-
-
-@mcp.resource("session://transcript/{session_id}")
-def session_transcript(session_id: str) -> dict[str, Any]:
-    """PII-scrubbed voice session transcript."""
-    return _resources.session_transcript(session_id=session_id)
-
-
-@mcp.resource("note://daily/{date}")
-def note(date: str) -> dict[str, Any]:
-    """Day aggregate of per-note files for the given date."""
-    return _resources.note_resource(date=date)
 
 
 @mcp.resource("kos://piece/note/{id}")
@@ -160,18 +125,6 @@ def kos_notes() -> dict[str, Any]:
     return _resources.notes_list_resource(notes_dir=_notes.NOTES_DIR)
 
 
-@mcp.resource("notes://list")
-def notes_list() -> dict[str, Any]:
-    """Note metadata listing, newest first; fetch bodies via kos://piece/note/<note_id>."""
-    return _resources.notes_list_resource()
-
-
-@mcp.resource("brief://{brief_id}")
-def brief(brief_id: str) -> dict[str, Any]:
-    """Single brief by brief_id — voice-agent-authored exit-ramp prompt."""
-    return _resources.brief_resource(brief_id=brief_id)
-
-
 @mcp.resource("kos://piece/brief/{id}")
 def kos_brief(id: str) -> dict[str, Any]:
     """Single brief by brief_id — voice-agent-authored exit-ramp prompt."""
@@ -186,18 +139,6 @@ def kos_briefs() -> dict[str, Any]:
     return _resources.briefs_list_resource(briefs_dir=_briefs.BRIEFS_DIR)
 
 
-@mcp.resource("briefs://list")
-def briefs_list() -> dict[str, Any]:
-    """Brief metadata listing, newest first; fetch full body via kos://piece/brief/<id>."""
-    return _resources.briefs_list_resource()
-
-
-@mcp.resource("extract://{schema}/{article_id}")
-async def extract(schema: str, article_id: str) -> dict[str, Any]:
-    """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""
-    return await _resources.extract_resource(schema=schema, article_id=article_id)
-
-
 @mcp.resource("kos://piece/wiki/{id}")
 def kos_wiki(id: str) -> dict[str, Any]:
     """One entity's full wiki page — summary, body, `## <Section>` split, `has_derived`."""
@@ -208,7 +149,6 @@ def kos_wiki(id: str) -> dict[str, Any]:
 def kos_article_full(id: str) -> dict[str, Any]:
     """Article metadata + full body (budget-capped, `truncated` when cut)."""
     return _resources.article_resource(
-        source_key=None,
         content_id=decode_id_segment(id),
         content="full",
         db_path=store.DB_PATH,
@@ -223,12 +163,6 @@ async def kos_article_extract(id: str, schema: str) -> dict[str, Any]:
         article_id=decode_id_segment(id),
         db_path=store.DB_PATH,
     )
-
-
-@mcp.resource("wiki://{entity_id}")
-def wiki(entity_id: str) -> dict[str, Any]:
-    """One entity's full wiki page — summary, body, `## <Section>` split, `has_derived`."""
-    return _resources.wiki_resource(entity_id=entity_id)
 
 
 # ── Tools ───────────────────────────────────────────────────────────────────

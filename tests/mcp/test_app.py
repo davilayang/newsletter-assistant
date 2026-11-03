@@ -260,26 +260,6 @@ async def test_kos_report_corpus_stats(
     assert body["voice_sessions"]["total"] == 1
 
 
-async def test_legacy_article_uri_still_checks_source(corpus_path, monkeypatch):
-    """`article_resource` skips the source check only for source-free kos:// reads."""
-    from knowledge import store
-
-    monkeypatch.setattr(store, "DB_PATH", corpus_path)
-    monkeypatch.setattr(
-        app._resources.article_resource,  # noqa: SLF001
-        "__kwdefaults__",
-        {
-            **app._resources.article_resource.__kwdefaults__,
-            "db_path": corpus_path,
-        },  # noqa: SLF001
-    )
-
-    assert (await _read("article://medium/medium::aaa"))["id"] == "medium::aaa"
-    assert (await _read("kos://piece/article/medium::aaa"))["id"] == "medium::aaa"
-    with pytest.raises(McpError):
-        await _read("article://the-batch/medium::aaa")
-
-
 async def test_kos_view_extract_decodes_schema_argument(corpus_path, monkeypatch):
     from unittest.mock import AsyncMock, patch
 
@@ -390,3 +370,23 @@ async def test_every_prompt_uri_resolves_through_client(
     ):
         for uri in uris:
             assert await _read(uri), uri
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "corpus://stats",
+        "article://medium/medium::aaa",
+        "vector://neighbors/medium::aaa",
+        "session://transcript/s1",
+        "note://daily/2026-11-03",
+        "notes://list",
+        "brief://b1",
+        "briefs://list",
+        "extract://claims/medium::aaa",
+        "wiki://e_ah",
+    ],
+)
+async def test_old_schemes_are_gone(uri):
+    with pytest.raises(McpError, match="Unknown resource"):
+        await _read(uri)
