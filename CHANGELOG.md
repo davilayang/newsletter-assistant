@@ -14,7 +14,8 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Changed
 
-- `search_knowledge`, the neighbours query, the `/deep-dive` and `/extract-session-todos` prompts, and the todo templates now hand out `kos://` URIs. A note result is now one item per note, `kos://piece/note/<stem>`, taken from the producer's `local:<file>` source ref, instead of one `note://daily/{date}` item per matching chunk that opened the whole day. A test reads every URI `search_knowledge` returns, one piece per kind, through an in-process MCP client.
+- `search_knowledge`, the neighbours query, the `/deep-dive` and `/extract-session-todos` prompts, and the todo templates now hand out `kos://` URIs. A note result is now one item per note, `kos://piece/note/<stem>`, taken from the producer's `local:<file>` source ref, instead of one `note://daily/{date}` item per matching chunk that opened the whole day. A note hit whose file does not read back is dropped: the producer indexes any `*.md`, and 4 of 341 local note files fall outside the per-note naming. As in the articles and sessions lanes, dedupe happens after fetching `k` chunks, so one heavily matching note can leave the notes lane with fewer than `k` items. Tests read every URI `search_knowledge` and the prompts return through an in-process MCP client.
+- `/deep-dive` points at a new `kos://view/article/<id>/full` for the full article body. Its old `article://...?content=full` never resolved: FastMCP folded the `?content=full` into the id.
 
 ---
 

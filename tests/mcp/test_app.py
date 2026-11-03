@@ -348,3 +348,45 @@ async def test_every_search_knowledge_uri_resolves_through_client(
     for item in out["items"]:
         assert item["uri"].startswith(f"kos://piece/{item['kind']}/"), item["uri"]
         assert await _read(item["uri"])
+
+
+async def test_kos_view_article_full_returns_whole_body(corpus_path, monkeypatch):
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+
+    body = await _read("kos://view/article/medium::aaa/full")
+
+    assert body["id"] == "medium::aaa"
+    assert body["content"].startswith("## Body")
+
+
+async def test_every_prompt_uri_resolves_through_client(
+    corpus_path, sessions_path, session_id_seeded, monkeypatch
+):
+    """Prompts name URIs for the CLI to read; each must open as written."""
+    import re
+
+    from unittest.mock import AsyncMock, patch
+
+    from knowledge import session_store, store
+    from mcp_server import prompts
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
+    msgs = prompts.deep_dive(article_id="medium::aaa", db_path=corpus_path)
+    msgs += prompts.extract_session_todos(
+        session_id=session_id_seeded, db_path=sessions_path
+    )
+    found = re.findall(r"kos://\S+", "\n".join(m["content"] for m in msgs))
+    uris = [u.rstrip(",.;)") for u in found if not u.endswith("/")]
+    fake = type("R", (), {"text": json.dumps({"items": []}), "input_tokens": 1})()
+    fake.output_tokens = 1
+
+    assert len(uris) == 5
+    with patch(
+        "mcp_server._internal.extraction_cache.llm_call",
+        new=AsyncMock(return_value=fake),
+    ):
+        for uri in uris:
+            assert await _read(uri), uri

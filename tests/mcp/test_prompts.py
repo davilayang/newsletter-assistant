@@ -10,7 +10,7 @@ def test_deep_dive_returns_messages(corpus_path: Path):
     assert isinstance(msgs, list)
     assert len(msgs) >= 1
     joined = "\n".join(m["content"] for m in msgs)
-    assert "kos://piece/article/medium::aaa" in joined
+    assert "kos://view/article/medium::aaa/full" in joined
     assert "kos://view/article/medium::aaa/extract/claims" in joined
     assert "kos://view/article/medium::aaa/extract/conclusions" in joined
     assert "save_note" in joined or "data/notes" in joined

@@ -209,16 +209,29 @@ def test_search_knowledge_wiki_lane_returns_wiki_uris(
     assert ah["title"] == "Agent harness"
 
 
-def test_search_knowledge_notes_one_item_per_note_file(
-    corpus_path: Path, chroma: chromadb.ClientAPI
+def test_search_knowledge_notes_one_item_per_resolvable_note(
+    corpus_path: Path,
+    chroma: chromadb.ClientAPI,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """Chunks of one note collapse to one item keyed by the file stem; a hit
-    whose source_ref names no note file is dropped."""
-    stem = "2026-11-03_evals-a1b2c3"
+    that names no readable note file (missing ref, a file outside the per-note
+    naming, a deleted note) is dropped rather than emitted as a dead URI."""
+    from core import notes
+
+    monkeypatch.setattr(notes, "NOTES_DIR", tmp_path)
+    stem = notes.save_note("body", "Evals", "https://x/e").stem
     hits = [
         SearchResult(chunk="a", distance=0.1, source_ref=f"local:{stem}.md"),
         SearchResult(chunk="b", distance=0.2, source_ref=f"local:{stem}.md"),
         SearchResult(chunk="c", distance=0.3, source_ref=""),
+        SearchResult(
+            chunk="d", distance=0.4, source_ref="local:2026-10-19_waterfall.md"
+        ),
+        SearchResult(
+            chunk="e", distance=0.5, source_ref="local:2026-11-03_gone-abcdef.md"
+        ),
     ]
     with patch("mcp_server.tools.vector_store.search_notes", return_value=hits):
         out = tools.search_knowledge(query="x", sources=["notes"], db_path=corpus_path)

@@ -204,6 +204,17 @@ def kos_wiki(id: str) -> dict[str, Any]:
     return _resources.wiki_resource(entity_id=decode_id_segment(id))
 
 
+@mcp.resource("kos://view/article/{id}/full")
+def kos_article_full(id: str) -> dict[str, Any]:
+    """Article metadata + full body (budget-capped, `truncated` when cut)."""
+    return _resources.article_resource(
+        source_key=None,
+        content_id=decode_id_segment(id),
+        content="full",
+        db_path=store.DB_PATH,
+    )
+
+
 @mcp.resource("kos://view/article/{id}/extract/{schema}")
 async def kos_article_extract(id: str, schema: str) -> dict[str, Any]:
     """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""

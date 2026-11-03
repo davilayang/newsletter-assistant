@@ -94,11 +94,13 @@ def search_knowledge(
 
     if "notes" in sources:
         # The producer's source_ref is `local:<note file name>`; the file stem
-        # is the note id. Dedupe chunks of one note; drop a hit with no stem.
+        # is the note id. Dedupe chunks of one note, and drop a hit whose note
+        # does not read back: the producer indexes any `*.md`, including files
+        # outside the per-note naming the note resource accepts.
         seen_note_ids: set[str] = set()
         for hit in vector_store.search_notes(query, n_results=k_eff):
             note_id = hit.source_ref.removeprefix("local:").removesuffix(".md")
-            if not hit.source_ref.startswith("local:") or note_id in seen_note_ids:
+            if note_id in seen_note_ids or _notes.read_note(note_id) is None:
                 continue
             seen_note_ids.add(note_id)
             items.append(

@@ -36,7 +36,7 @@ def deep_dive(
     view = f"kos://view/article/{encode_id_segment(article_id)}"
     user = _render(
         "deep_dive_user.txt",
-        article_uri=piece_uri("article", article_id),
+        article_full_uri=f"{view}/full",
         claims_uri=f"{view}/extract/claims",
         conclusions_uri=f"{view}/extract/conclusions",
         quotes_uri=f"{view}/extract/quotes",
