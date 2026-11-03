@@ -7,6 +7,14 @@ the pure handlers directly. This module exercises the ``@mcp.tool`` /
 ``extra='ignore'``) can't ship undetected.
 """
 
+import json
+
+from datetime import datetime
+from urllib.parse import quote
+
+import pytest
+
+from mcp.shared.exceptions import McpError
 from mcp_server import app
 
 
@@ -57,3 +65,196 @@ def test_write_tools_share_annotations_object():
     brief_ann = _tool("update_brief_status").annotations
     note_ann = _tool("update_note_content").annotations
     assert brief_ann is note_ann is app._WRITE_TOOL_DEFAULTS  # noqa: SLF001
+
+
+async def _read(uri: str) -> dict:
+    """Read one resource through an in-process client, so FastMCP's own
+    template matching is exercised (the handler tests above bypass it)."""
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    # Re-raised outside the session: inside it, anyio wraps the error in an
+    # ExceptionGroup when the task group closes.
+    error: McpError | None = None
+    async with create_connected_server_and_client_session(app.mcp) as client:
+        try:
+            result = await client.read_resource(uri)
+        except McpError as exc:
+            error = exc
+    if error is not None:
+        raise error
+    return json.loads(result.contents[0].text)
+
+
+async def test_kos_piece_article_resolves_url_based_id_through_client(
+    corpus_path, monkeypatch
+):
+    """A URL-based content_id, percent-encoded as one segment, reads back."""
+    from knowledge import store
+
+    content_id = "web::https://ex.com/a?id=3#top"
+    store.upsert_content_result(
+        content_id=content_id,
+        source_key="web",
+        content_md="Body of the post.",
+        scrape_status="full",
+        fetch_tier="jina",
+        fetch_attempts=1,
+        title="A post",
+        author="",
+        url="https://ex.com/a?id=3#top",
+        content_date=None,
+        content_origin="user",
+        db_path=corpus_path,
+    )
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+
+    body = await _read(f"kos://piece/article/{quote(content_id, safe=':')}")
+
+    assert body["id"] == content_id
+
+
+async def test_kos_piece_note_reads_one_note_by_stem(tmp_path, monkeypatch):
+    """Two notes on one day are two pieces; an unknown stem is not found."""
+    from core import notes
+
+    monkeypatch.setattr(notes, "NOTES_DIR", tmp_path)
+    now = datetime(2026, 11, 3, 9, 0)
+    first = notes.save_note("first body", "Alpha", "https://x/a", now=now)
+    notes.save_note("second body", "Beta", "https://x/b", now=now)
+
+    body = await _read(f"kos://piece/note/{first.stem}")
+
+    assert body["note_id"] == first.stem
+    assert body["title"] == "Alpha"
+    assert "first body" in body["content"]
+    assert "second body" not in body["content"]
+    with pytest.raises(McpError):
+        await _read("kos://piece/note/2026-11-03_missing-abcdef")
+
+
+async def test_kos_piece_session_reads_transcript(
+    sessions_path, session_id_seeded, monkeypatch
+):
+    from knowledge import session_store
+
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
+
+    body = await _read(f"kos://piece/session/{session_id_seeded}")
+
+    assert body["session_id"] == session_id_seeded
+    assert body["turns"]
+
+
+async def test_kos_piece_brief_reads_by_uuid(tmp_path, monkeypatch):
+    from core import briefs
+
+    from tests.mcp.conftest import seed_brief
+
+    monkeypatch.setattr(briefs, "BRIEFS_DIR", tmp_path)
+    row = seed_brief(tmp_path, title="Try X")
+
+    body = await _read(f"kos://piece/brief/{row.brief_id}")
+
+    assert body["brief_id"] == row.brief_id
+    assert body["title"] == "Try X"
+
+
+async def test_kos_piece_wiki_reads_entity_page(tmp_path, monkeypatch):
+    from knowledge import wiki_pages
+
+    from tests.mcp.test_resources import _seed_wiki
+
+    wiki = _seed_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    body = await _read("kos://piece/wiki/e_ah")
+
+    assert body["entity_id"] == "e_ah"
+    assert body["title"] == "Agent harness"
+
+
+async def test_kos_view_article_extract_reads_schema(corpus_path, monkeypatch):
+    from unittest.mock import AsyncMock, patch
+
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    fake = type(
+        "R",
+        (),
+        {"text": json.dumps({"items": [{"text": "c1"}]}), "input_tokens": 1},
+    )()
+    fake.output_tokens = 1
+
+    with patch(
+        "mcp_server._internal.extraction_cache.llm_call",
+        new=AsyncMock(return_value=fake),
+    ):
+        body = await _read("kos://view/article/medium::aaa/extract/claims")
+
+    assert body["article_id"] == "medium::aaa"
+    assert body["schema"] == "claims"
+
+
+async def test_kos_query_neighbors_of_article(corpus_path, chroma, monkeypatch):
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+
+    body = await _read("kos://query/neighbors/medium::aaa")
+
+    assert body["article_id"] == "medium::aaa"
+    assert isinstance(body["neighbors"], list)
+
+
+async def test_kos_query_notes_by_date_aggregates_one_day(tmp_path, monkeypatch):
+    from core import notes
+
+    monkeypatch.setattr(notes, "NOTES_DIR", tmp_path)
+    notes.save_note("b", "Alpha", "https://x/a", now=datetime(2026, 11, 3, 9, 0))
+
+    body = await _read("kos://query/notes-by-date/2026-11-03")
+
+    assert body["date"] == "2026-11-03"
+    assert body["note_count"] == 1
+
+
+async def test_kos_query_notes_lists_note_metadata(tmp_path, monkeypatch):
+    from core import notes
+
+    monkeypatch.setattr(notes, "NOTES_DIR", tmp_path)
+    saved = notes.save_note("b", "Alpha", "https://x/a")
+
+    body = await _read("kos://query/notes")
+
+    assert [n["note_id"] for n in body["notes"]] == [saved.stem]
+
+
+async def test_kos_query_briefs_lists_brief_metadata(tmp_path, monkeypatch):
+    from core import briefs
+
+    from tests.mcp.conftest import seed_brief
+
+    monkeypatch.setattr(briefs, "BRIEFS_DIR", tmp_path)
+    row = seed_brief(tmp_path)
+
+    body = await _read("kos://query/briefs")
+
+    assert [b["brief_id"] for b in body["briefs"]] == [row.brief_id]
+
+
+async def test_kos_report_corpus_stats(
+    corpus_path, chroma, sessions_path, tmp_path, monkeypatch
+):
+    from core import briefs, notes
+    from knowledge import session_store, store
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
+    monkeypatch.setattr(notes, "NOTES_DIR", tmp_path / "notes")
+    monkeypatch.setattr(briefs, "BRIEFS_DIR", tmp_path / "briefs")
+
+    body = await _read("kos://report/corpus-stats")
+
+    assert body["articles"]["medium"] >= 1
+    assert body["voice_sessions"]["total"] == 1

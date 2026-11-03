@@ -74,14 +74,14 @@ def _voice_session_stats(*, db_path: Path = session_store.DB_PATH) -> dict[str, 
 
 def article_resource(
     *,
-    source_key: str,
+    source_key: str | None,
     content_id: str,
     content: str = "summary",
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
     """Article metadata + (optional) full body. Pass ``content="full"`` for the body."""
     row = store.get_content_by_id(content_id, db_path=db_path)
-    if row is None or row.source_key != source_key:
+    if row is None or (source_key is not None and row.source_key != source_key):
         raise LookupError(f"article not found: source={source_key}, id={content_id}")
 
     body = row.content_md or ""
@@ -307,6 +307,23 @@ def note_resource(
         "date": date,
         "note_count": len(day_notes),
         "note_ids": [n.note_id for n in day_notes],
+        "char_count": len(content),
+        "content": content,
+    }
+
+
+def note_piece(*, note_id: str, notes_dir: Path | None = None) -> dict[str, Any]:
+    """One note by its filename stem — resolves ``kos://piece/note/{stem}``."""
+    n = _notes.read_note(note_id, notes_dir=notes_dir)
+    if n is None:
+        raise LookupError(f"note not found: {note_id}")
+    src = f"{n.source} | {n.url}" if n.url else n.source
+    content = f"## {n.title}\n> **Source:** {src}\n\n{n.body}".rstrip() + "\n"
+    return {
+        "note_id": n.note_id,
+        "date": n.date.isoformat(),
+        "title": n.title,
+        "session_id": n.session_id,
         "char_count": len(content),
         "content": content,
     }

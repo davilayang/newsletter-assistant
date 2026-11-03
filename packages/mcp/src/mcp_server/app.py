@@ -19,6 +19,10 @@ import os
 
 from typing import Any, Literal
 
+from core import briefs as _briefs
+from core import notes as _notes
+from knowledge import session_store, store
+
 # Imports the upstream `mcp` PyPI package (model-context-protocol SDK).
 # This works because we renamed our local package to `mcp_server`, so it no
 # longer shadows `mcp` on sys.path.
@@ -29,7 +33,7 @@ from mcp.types import ToolAnnotations
 from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
-from ._internal.uri import qualifier_to_source_key
+from ._internal.uri import decode_id_segment, qualifier_to_source_key
 
 # Shared annotation shape for the write-back tools (brief status, note
 # content patches, future siblings) — all non-idempotent rewrites of a
@@ -71,6 +75,17 @@ def corpus_stats() -> dict[str, Any]:
     return _resources.corpus_stats()
 
 
+@mcp.resource("kos://report/corpus-stats")
+def kos_corpus_stats() -> dict[str, Any]:
+    """Corpus-wide counts: articles by source, voice sessions, vector index sizes."""
+    return _resources.corpus_stats(
+        corpus_path=store.DB_PATH,
+        notes_dir=_notes.NOTES_DIR,
+        briefs_dir=_briefs.BRIEFS_DIR,
+        sessions_path=session_store.DB_PATH,
+    )
+
+
 @mcp.resource("article://{source}/{content_id}")
 def article(source: str, content_id: str) -> dict[str, Any]:
     """Article metadata + summary."""
@@ -81,10 +96,36 @@ def article(source: str, content_id: str) -> dict[str, Any]:
     )
 
 
+@mcp.resource("kos://piece/article/{id}")
+def kos_article(id: str) -> dict[str, Any]:
+    """Article metadata + summary, by percent-encoded corpus content_id."""
+    return _resources.article_resource(
+        source_key=None,
+        content_id=decode_id_segment(id),
+        db_path=store.DB_PATH,
+    )
+
+
+@mcp.resource("kos://query/neighbors/{id}")
+def kos_neighbors(id: str) -> dict[str, Any]:
+    """Top-10 semantic neighbors for an article."""
+    return _resources.vector_neighbors(
+        article_id=decode_id_segment(id), db_path=store.DB_PATH
+    )
+
+
 @mcp.resource("vector://neighbors/{article_id}")
 def vector_neighbors(article_id: str) -> dict[str, Any]:
     """Top-10 semantic neighbors for an article."""
     return _resources.vector_neighbors(article_id=article_id)
+
+
+@mcp.resource("kos://piece/session/{id}")
+def kos_session(id: str) -> dict[str, Any]:
+    """PII-scrubbed voice session transcript."""
+    return _resources.session_transcript(
+        session_id=decode_id_segment(id), db_path=session_store.DB_PATH
+    )
 
 
 @mcp.resource("session://transcript/{session_id}")
@@ -99,6 +140,26 @@ def note(date: str) -> dict[str, Any]:
     return _resources.note_resource(date=date)
 
 
+@mcp.resource("kos://piece/note/{id}")
+def kos_note(id: str) -> dict[str, Any]:
+    """One note, by its filename stem `<date>_<slug>-<shortid>`."""
+    return _resources.note_piece(note_id=decode_id_segment(id))
+
+
+@mcp.resource("kos://query/notes-by-date/{date}")
+def kos_notes_by_date(date: str) -> dict[str, Any]:
+    """Day aggregate of per-note files for the given date."""
+    return _resources.note_resource(
+        date=decode_id_segment(date), notes_dir=_notes.NOTES_DIR
+    )
+
+
+@mcp.resource("kos://query/notes")
+def kos_notes() -> dict[str, Any]:
+    """Note metadata listing, newest first."""
+    return _resources.notes_list_resource(notes_dir=_notes.NOTES_DIR)
+
+
 @mcp.resource("notes://list")
 def notes_list() -> dict[str, Any]:
     """Note metadata listing, newest first; fetch bodies via note://daily/<date>."""
@@ -111,6 +172,20 @@ def brief(brief_id: str) -> dict[str, Any]:
     return _resources.brief_resource(brief_id=brief_id)
 
 
+@mcp.resource("kos://piece/brief/{id}")
+def kos_brief(id: str) -> dict[str, Any]:
+    """Single brief by brief_id — voice-agent-authored exit-ramp prompt."""
+    return _resources.brief_resource(
+        brief_id=decode_id_segment(id), briefs_dir=_briefs.BRIEFS_DIR
+    )
+
+
+@mcp.resource("kos://query/briefs")
+def kos_briefs() -> dict[str, Any]:
+    """Brief metadata listing, newest first."""
+    return _resources.briefs_list_resource(briefs_dir=_briefs.BRIEFS_DIR)
+
+
 @mcp.resource("briefs://list")
 def briefs_list() -> dict[str, Any]:
     """Brief metadata listing, newest first; fetch full body via brief://<id>."""
@@ -121,6 +196,20 @@ def briefs_list() -> dict[str, Any]:
 async def extract(schema: str, article_id: str) -> dict[str, Any]:
     """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""
     return await _resources.extract_resource(schema=schema, article_id=article_id)
+
+
+@mcp.resource("kos://piece/wiki/{id}")
+def kos_wiki(id: str) -> dict[str, Any]:
+    """One entity's full wiki page — summary, body, `## <Section>` split, `has_derived`."""
+    return _resources.wiki_resource(entity_id=decode_id_segment(id))
+
+
+@mcp.resource("kos://view/article/{id}/extract/{schema}")
+async def kos_article_extract(id: str, schema: str) -> dict[str, Any]:
+    """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""
+    return await _resources.extract_resource(
+        schema=schema, article_id=decode_id_segment(id), db_path=store.DB_PATH
+    )
 
 
 @mcp.resource("wiki://{entity_id}")
