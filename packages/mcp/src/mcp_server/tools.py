@@ -7,7 +7,7 @@ from typing import Any
 
 from core import briefs as _briefs
 from core import notes as _notes
-from knowledge import store, vector_store
+from knowledge import session_store, store, vector_store
 
 from ._internal.uri import piece_uri
 
@@ -73,15 +73,20 @@ def search_knowledge(
 
     if "sessions" in sources:
         # One session may surface multiple chunks in the top-k — dedupe by
-        # session_id so each session appears at most once, and drop a hit with
-        # no session_id, since its URI could not resolve.
+        # session_id so each session appears at most once. Drop a hit with no
+        # session_id, or whose session is no longer stored (sessions.db is
+        # prunable and the index outlives it): its URI could not resolve.
         seen_session_ids: set[str] = set()
         for hit in vector_store.search_conversations(query, n_results=k_eff):
-            if hit.session_id is None:
-                continue
-            if hit.session_id in seen_session_ids:
+            if hit.session_id is None or hit.session_id in seen_session_ids:
                 continue
             seen_session_ids.add(hit.session_id)
+            try:
+                stored = session_store.get_session(hit.session_id)
+            except ValueError:  # a row that does not parse cannot be opened either
+                stored = None
+            if stored is None:
+                continue
             items.append(
                 {
                     "uri": piece_uri("session", hit.session_id),

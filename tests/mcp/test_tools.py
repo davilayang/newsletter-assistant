@@ -91,9 +91,11 @@ def test_search_knowledge_sessions_round_trip(
     chroma: chromadb.ClientAPI,
     sessions_path: Path,
     session_id_seeded: str,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """Searching ``sources=["sessions"]`` returns a ``kos://piece/session/{id}``
     URI that the ``session_transcript`` resource can resolve."""
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
     # The producer stores the session id inside source_ref ("sessions:<id>");
     # seed the conversations collection producer-shape (the `chroma` fixture
     # only seeds articles).
@@ -135,7 +137,11 @@ def test_search_knowledge_sessions_round_trip(
 
 
 def test_search_knowledge_sessions_drops_missing_session_id(
-    corpus_path: Path, chroma: chromadb.ClientAPI
+    corpus_path: Path,
+    chroma: chromadb.ClientAPI,
+    sessions_path: Path,
+    session_id_seeded: str,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """Hits whose ``source_ref`` yields no ``session_id`` must be dropped so
     callers never see a dead session URI."""
@@ -151,9 +157,10 @@ def test_search_knowledge_sessions_drops_missing_session_id(
         chunk="modern chunk with session id",
         distance=0.2,
         source="conversation",
-        session_id="sess-real",
+        session_id=session_id_seeded,
     )
 
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
     with patch(
         "mcp_server.tools.vector_store.search_conversations",
         return_value=[bad_hit, good_hit],
@@ -165,7 +172,7 @@ def test_search_knowledge_sessions_drops_missing_session_id(
         )
 
     uris = [item["uri"] for item in out["items"]]
-    assert uris == ["kos://piece/session/sess-real"]
+    assert uris == [f"kos://piece/session/{session_id_seeded}"]
 
 
 def test_search_knowledge_wiki_lane_returns_wiki_uris(
@@ -237,3 +244,59 @@ def test_search_knowledge_notes_one_item_per_resolvable_note(
         out = tools.search_knowledge(query="x", sources=["notes"], db_path=corpus_path)
 
     assert [item["uri"] for item in out["items"]] == [f"kos://piece/note/{stem}"]
+
+
+def test_search_knowledge_sessions_drops_a_session_no_longer_stored(
+    corpus_path: Path,
+    chroma: chromadb.ClientAPI,
+    sessions_path: Path,
+    session_id_seeded: str,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """The index can outlive a session (sessions.db is prunable); a hit for a
+    session that is gone would hand out a URI that cannot open, so it is dropped."""
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
+    hits = [
+        SearchResult(
+            chunk="a", distance=0.1, source="conversation", session_id="sess-pruned"
+        ),
+        SearchResult(
+            chunk="b", distance=0.2, source="conversation", session_id=session_id_seeded
+        ),
+    ]
+    with patch("mcp_server.tools.vector_store.search_conversations", return_value=hits):
+        out = tools.search_knowledge(
+            query="x", sources=["sessions"], db_path=corpus_path
+        )
+
+    assert [item["uri"] for item in out["items"]] == [
+        f"kos://piece/session/{session_id_seeded}"
+    ]
+
+
+def test_search_knowledge_sessions_drops_a_session_whose_row_does_not_parse(
+    corpus_path: Path, chroma: chromadb.ClientAPI, monkeypatch: pytest.MonkeyPatch
+):
+    """A stored session whose row cannot be read cannot be opened either; it is
+    dropped instead of failing the whole search."""
+
+    def _get(session_id, db_path=None):
+        if session_id == "sess-bad":
+            raise ValueError("Invalid isoformat string")
+        return object()
+
+    monkeypatch.setattr(session_store, "get_session", _get)
+    hits = [
+        SearchResult(
+            chunk="a", distance=0.1, source="conversation", session_id="sess-bad"
+        ),
+        SearchResult(
+            chunk="b", distance=0.2, source="conversation", session_id="sess-ok"
+        ),
+    ]
+    with patch("mcp_server.tools.vector_store.search_conversations", return_value=hits):
+        out = tools.search_knowledge(
+            query="x", sources=["sessions"], db_path=corpus_path
+        )
+
+    assert [item["uri"] for item in out["items"]] == ["kos://piece/session/sess-ok"]
