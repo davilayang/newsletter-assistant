@@ -27,24 +27,6 @@ def test_profile_processor_does_not_import_agent_module() -> None:
     subprocess.run([sys.executable, "-c", cmd], check=True)
 
 
-def test_mcp_extraction_cache_does_not_import_agent_at_module_load() -> None:
-    """`mcp_server._internal.extraction_cache` historically imported
-    `agent.sub_agent` at the top of the module — so any code that
-    `from mcp_server._internal import extraction_cache`'d ate the full
-    agent stack (livekit, kokoro, etc.) even when it only wanted the
-    cache reader. Phase 1 of the sub_agent → core.llm relocation moves
-    the agent dep into a lazy `_ensure_chain_builder()` helper that only
-    fires on a real extraction call. Module load must stay agent-free."""
-    cmd = (
-        "import sys; "
-        "import mcp_server._internal.extraction_cache; "
-        "assert 'agent' not in sys.modules, "
-        "    f'extraction_cache eager-imported agent at module load: '"
-        "    f'{sorted(k for k in sys.modules if k.startswith(\"agent\"))}'"
-    )
-    subprocess.run([sys.executable, "-c", cmd], check=True)
-
-
 @pytest.fixture()
 def db(tmp_path: Path) -> Path:
     return tmp_path / "test_processor.db"

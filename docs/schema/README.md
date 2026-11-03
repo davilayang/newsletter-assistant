@@ -7,7 +7,7 @@ Canonical schema documentation for the three SQLite databases used by
 | DB | DBML | Rendered | Source-of-truth | Live path |
 |---|---|---|---|---|
 | `sessions.db` | [`sessions.dbml`](sessions.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/sessions-6a0db7abdfb20dafcdafb301) | `packages/knowledge/src/knowledge/schema/sessions.sql` | `data/sessions.db` |
-| `corpus.db` | [`corpus.dbml`](corpus.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/schema/corpus.sql` (+ `packages/mcp/src/mcp_server/_internal/extraction_cache.py` for `extractions`) | `data/corpus.db` |
+| `corpus.db` | [`corpus.dbml`](corpus.dbml) | [dbdiagram.io ↗](https://dbdiagram.io/d/corpus-6a0d987fdfb20dafcdadba96) | `packages/knowledge/src/knowledge/schema/corpus.sql` | `data/corpus.db` |
 | `user_model.db` | [`user_model.dbml`](user_model.dbml) | — (not yet published) | `packages/knowledge/src/knowledge/schema/user_model.sql` | `data/user_model.db` |
 
 ## Rendering
@@ -41,7 +41,6 @@ files below must update the corresponding DBML **in the same PR**:
 | `packages/knowledge/src/knowledge/schema/sessions.sql` | `sessions.dbml` |
 | `packages/knowledge/src/knowledge/schema/corpus.sql` | `corpus.dbml` |
 | `packages/knowledge/src/knowledge/schema/user_model.sql` | `user_model.dbml` |
-| `packages/mcp/src/mcp_server/_internal/extraction_cache.py` | `corpus.dbml` (the lazily-created `extractions` table) |
 
 The DDL is no longer inline in the store modules — `session_store.py`,
 `store.py`, and `user_store.py` carry no `CREATE TABLE` of their own. Each
@@ -67,9 +66,8 @@ uv run poe schema-check
 
 Pairs each live DB to its DBML (`scripts/check_schema.sh`). Direction is
 *live DB ⊆ DBML* — tables declared in DBML but absent from the live DB
-are tolerated, which handles lazy-created tables like `extractions` in
-`corpus.db` (created on first MCP extract view access via
-`extraction_cache.ensure_table()`). Table-level only for v1 — column-level
+are tolerated, which handles tables only older DB files carry, like the
+unwritten `extractions` table in `corpus.db`. Table-level only for v1 — column-level
 changes aren't detected. Not yet wired into `uv run poe check`.
 
 ## Cross-DB joins

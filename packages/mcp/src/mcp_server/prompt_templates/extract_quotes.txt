@@ -1,7 +1,0 @@
-Extract notable verbatim quotes as JSON:
-
-```json
-{"items": [{"text": "...", "speaker": "...optional"}]}
-```
-
-2-5 quotes max.
