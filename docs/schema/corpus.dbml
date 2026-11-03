@@ -126,7 +126,7 @@ Table extractions {
     extraction_cache._DDL — MCP extraction cache. Lives in corpus.db (NOT a
     separate DB file) but is OWNED by mcp_server, not the knowledge package.
 
-    LAZY: `extraction_cache.ensure_table()` runs on first MCP extract:// resource
+    LAZY: `extraction_cache.ensure_table()` runs on first MCP extract view
     access, so a fresh corpus.db legitimately won't have this table. The
     drift checker tolerates absence (see check_schema.sh).
   '''

@@ -6,21 +6,25 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 
 | Surface | Item | What it returns |
 |---|---|---|
-| Resource | `corpus://stats`                          | Corpus-wide counts + last-updated timestamps; `vector_index` includes `contents`, `conversations`, and `notes` counts; includes a `briefs` count |
-| Resource | `article://{source}/{id}`                 | Article metadata + 2.5k summary; `?content=full` for up to 200k |
-| Resource | `vector://neighbors/{article_id}`         | Top-10 semantic neighbours + similarity scores |
-| Resource | `session://transcript/{session_id}`       | PII-scrubbed transcript + summary + redaction count |
-| Resource | `note://daily/{date}`                     | Day aggregate of every per-note file dated `date` (concat of `## <title>` + `> **Source:**` + body blocks); returns `{date, note_count, note_ids[], char_count, content}` |
-| Resource | `notes://list`                            | Metadata-only listing of all notes, newest first (no body) — `{note_id, date, title, source, url, session_id, entities, promote, updated_at}` per row |
-| Resource | `extract://{schema}/{article_id}`         | Cached sub-agent extractions (`claims`, `quotes`, `data`, `conclusions`) |
-| Resource | `briefs://list`                           | Metadata-only listing of all briefs, newest first (no body) |
-| Resource | `brief://{brief_id}`                      | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md`; a read-time source-provenance block is appended to `content` when the brief has `related_artifacts` |
-| Resource | `wiki://{entity_id}`                      | Full kp entity wiki page — summary, `has_derived`, body, `## <Section>` split, related titles, source refs; backed by `knowledge.wiki_pages.fetch_entity`; raises `LookupError` when the entity is pruned or absent |
+| Resource | `kos://report/corpus-stats`               | Corpus-wide counts + last-updated timestamps; `vector_index` includes `contents`, `conversations`, and `notes` counts; includes a `briefs` count |
+| Resource | `kos://piece/article/{content_id}`        | Article metadata + 2.5k summary |
+| Resource | `kos://view/article/{content_id}/full`    | Article metadata + full body, up to 200k (`truncated` when cut) |
+| Resource | `kos://view/article/{content_id}/extract/{schema}` | Cached sub-agent extractions (`claims`, `quotes`, `data`, `conclusions`) |
+| Resource | `kos://query/neighbors/{content_id}`      | Top-10 semantic neighbours (article piece URIs) + similarity scores |
+| Resource | `kos://piece/session/{session_id}`        | PII-scrubbed transcript + summary + redaction count |
+| Resource | `kos://piece/note/{note_id}`              | One note by its filename stem; returns `{note_id, date, title, session_id, char_count, content}` |
+| Resource | `kos://query/notes-by-date/{date}`        | Day aggregate of every per-note file dated `date` (concat of `## <title>` + `> **Source:**` + body blocks); returns `{date, note_count, note_ids[], char_count, content}` |
+| Resource | `kos://query/notes`                       | Metadata-only listing of all notes, newest first (no body) — `{note_id, date, title, source, url, session_id, entities, promote, updated_at}` per row |
+| Resource | `kos://query/briefs`                      | Metadata-only listing of all briefs, newest first (no body) |
+| Resource | `kos://piece/brief/{brief_id}`            | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md`; a read-time source-provenance block is appended to `content` when the brief has `related_artifacts` |
+| Resource | `kos://piece/wiki/{entity_id}`            | Full kp entity wiki page — summary, `has_derived`, body, `## <Section>` split, related titles, source refs; backed by `knowledge.wiki_pages.fetch_entity`; raises `LookupError` when the entity is pruned or absent |
 | Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles, notes, sessions, and the entity wiki (`sources` subset of `["articles", "notes", "sessions", "wiki"]`) |
 | Tool     | `update_brief_status(brief_id, status)`   | Apply-ramp write-back — flip a brief to `done`/`dropped`/`drafted` |
-| Tool     | `update_note_content(note_id, old_str, new_str)` | Edit-tool-style surgical replace inside one voice note's body (frontmatter is off-limits); `note_id` = filename stem of a `data/notes/<date>_<slug>-<shortid>.md` file, surfaced by `notes://list` |
+| Tool     | `update_note_content(note_id, old_str, new_str)` | Edit-tool-style surgical replace inside one voice note's body (frontmatter is off-limits); `note_id` = filename stem of a `data/notes/<date>_<slug>-<shortid>.md` file, surfaced by `kos://query/notes` |
 | Prompt   | `/deep-dive {article_id}`                 | System+user messages for structured analysis |
 | Prompt   | `/extract-session-todos [{session_id}]`   | Action-item extraction from a session transcript |
+
+Every URI is `kos://<class>/...`: `piece` (one item; `search_knowledge` returns only these), `view` (another rendering of a piece), `query`, `report`. An id is one path segment, percent-encoded with `urllib.parse.quote(id, safe=":")`, so an article whose id contains a URL stays one segment; build URIs with `mcp_server._internal.uri`.
 
 ## Folder layout
 
@@ -53,7 +57,7 @@ packages/mcp/
 - **`core.config`** — `settings` for default DB / Chroma paths
 - **`knowledge.store`** — `get_content_by_id`, `count_contents`
 - **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`, `search_wiki`
-- **`knowledge.wiki_pages`** — `fetch_entity` (backs `wiki://{entity_id}`)
+- **`knowledge.wiki_pages`** — `fetch_entity` (backs `kos://piece/wiki/{entity_id}`)
 - **`knowledge.session_store`** — `get_session`, `get_session_turns`, `get_recent_sessions`
 - **`eval.session_scores.pii`** — regex constants for the redaction wrapper
 - **`core.llm`** — `call()` for cache-miss extraction calls (chain construction is handled inside `core.llm` directly; no runtime registration needed)

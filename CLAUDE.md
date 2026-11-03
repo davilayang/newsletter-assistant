@@ -251,7 +251,7 @@ packages/
 
   mcp/src/mcp_server/    # MCP server — see packages/mcp/README.md for the full layout
     app.py                # FastMCP entry — `python -m mcp_server.app`
-    resources.py          # 8 resource URI schemes (corpus, article, vector, session, note, extract, brief, briefs-list)
+    resources.py          # handlers behind the kos:// resources (pieces, views, queries, report)
     tools.py              # `search_knowledge`, `update_brief_status`, `update_note_content` tools
     prompts.py            # /deep-dive, /extract-session-todos prompt handlers
     prompt_templates/     # Text templates for MCP prompts (deep_dive, extract_session_todos, extract_*)
@@ -405,8 +405,8 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 - `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline runs as a separate compose project; webserver is exposed on the host at 127.0.0.1:3030 and Caddy reaches it via `host.docker.internal:3030`. Dagster must be started with `--path-prefix=/dags`)
 
 The server exposes:
-- **Resources:** `corpus://stats`, `article://{source}/{id}`, `extract://{schema}/{id}`, `vector://neighbors/{id}`, `session://transcript/{id}`, `note://daily/{date}` (day aggregate), `notes://list` (metadata newest-first), `brief://{brief_id}`, `briefs://list`
-- **Tools:** `search_knowledge` (read-only semantic search), `update_brief_status` (Apply-ramp write-back — flip brief status), `update_note_content` (Edit-tool surgical replace in a daily voice note from a stronger agentic-CLI session)
+- **Resources** (`kos://<class>/...`; ids percent-encoded as one segment): pieces `kos://piece/{article,session,note,brief,wiki}/{id}` (note id = filename stem), views `kos://view/article/{id}/full` and `kos://view/article/{id}/extract/{schema}`, queries `kos://query/neighbors/{id}`, `kos://query/notes-by-date/{date}`, `kos://query/notes`, `kos://query/briefs`, report `kos://report/corpus-stats`
+- **Tools:** `search_knowledge` (read-only semantic search), `update_brief_status` (Apply-ramp write-back — flip brief status), `update_note_content` (Edit-tool surgical replace in one voice note from a stronger agentic-CLI session)
 - **Prompts:** `/deep-dive`, `/extract-session-todos`
 
 ## Setup Prerequisites

@@ -48,7 +48,7 @@ The DDL is no longer inline in the store modules — `session_store.py`,
 store loads its schema text from `knowledge/schema/<name>.sql` via
 `_db.py:_SCHEMA_DIR`, so that directory is where a schema change lands and
 what this protocol watches. The one exception is the MCP extraction cache,
-which still creates its table in Python on first `extract://` access.
+which still creates its table in Python on first extract view access.
 
 For columns added via `ALTER TABLE`, update the column list in the
 relevant `Table` block.
@@ -68,7 +68,7 @@ uv run poe schema-check
 Pairs each live DB to its DBML (`scripts/check_schema.sh`). Direction is
 *live DB ⊆ DBML* — tables declared in DBML but absent from the live DB
 are tolerated, which handles lazy-created tables like `extractions` in
-`corpus.db` (created on first MCP `extract://` resource access via
+`corpus.db` (created on first MCP extract view access via
 `extraction_cache.ensure_table()`). Table-level only for v1 — column-level
 changes aren't detected. Not yet wired into `uv run poe check`.
 

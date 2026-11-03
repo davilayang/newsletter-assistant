@@ -52,7 +52,6 @@ def test_corpus_stats_basic_shape(
 
 def test_article_resource_returns_summary_by_default(corpus_path: Path):
     out = resources.article_resource(
-        source_key="medium",
         content_id="medium::aaa",
         content="summary",
         db_path=corpus_path,
@@ -68,7 +67,6 @@ def test_article_resource_returns_summary_by_default(corpus_path: Path):
 
 def test_article_resource_full_includes_content(corpus_path: Path):
     out = resources.article_resource(
-        source_key="medium",
         content_id="medium::aaa",
         content="full",
         db_path=corpus_path,
@@ -80,7 +78,6 @@ def test_article_resource_full_includes_content(corpus_path: Path):
 def test_article_resource_unknown_id_raises(corpus_path: Path):
     with pytest.raises(LookupError):
         resources.article_resource(
-            source_key="medium",
             content_id="does-not-exist",
             content="summary",
             db_path=corpus_path,
@@ -92,7 +89,6 @@ def test_article_resource_truncates_full_content_to_budget(
 ):
     monkeypatch.setattr(resources, "_FULL_CONTENT_BUDGET", 100)
     out = resources.article_resource(
-        source_key="medium",
         content_id="medium::aaa",
         content="full",
         db_path=corpus_path,
@@ -255,7 +251,7 @@ def test_brief_resource_returns_full_brief(tmp_path: Path):
 
 
 def test_brief_resource_renders_source_prose_from_related_artifacts(tmp_path: Path):
-    """The brief:// handler synthesises a **Source:** line from related_artifacts
+    """The brief handler synthesises a **Source:** line from related_artifacts
     at read time, so the downstream agent grounds on prose, not a brittle id."""
     briefs_dir = tmp_path / "briefs"
     row = _seed_brief(

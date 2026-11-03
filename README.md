@@ -161,7 +161,7 @@ For k8s deployment on Hetzner Cloud, see [k8s/README.md](k8s/README.md).
 
 ### Newsletter Assistant MCP Server
 
-Exposes the corpus to Claude: 5 resource types (`corpus://stats`, `article://{source}/{content_id}`, `vector://neighbors/{article_id}`, `session://transcript/{session_id}`, `note://daily/{date}`, `extract://{schema}/{article_id}`), the `search_knowledge` tool, and the `/deep_dive` and `/extract_session_todos` prompts.
+Exposes the corpus to Claude as `kos://` resources (articles, sessions, notes, briefs and wiki pages as `kos://piece/<kind>/<id>`, plus views, queries and a stats report; full list in `packages/mcp/README.md`), the `search_knowledge` tool, and the `/deep-dive` and `/extract-session-todos` prompts.
 
 Register in `.mcp.json`:
 
