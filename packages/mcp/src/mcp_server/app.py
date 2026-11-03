@@ -162,7 +162,7 @@ def kos_notes() -> dict[str, Any]:
 
 @mcp.resource("notes://list")
 def notes_list() -> dict[str, Any]:
-    """Note metadata listing, newest first; fetch bodies via note://daily/<date>."""
+    """Note metadata listing, newest first; fetch bodies via kos://piece/note/<note_id>."""
     return _resources.notes_list_resource()
 
 
@@ -188,7 +188,7 @@ def kos_briefs() -> dict[str, Any]:
 
 @mcp.resource("briefs://list")
 def briefs_list() -> dict[str, Any]:
-    """Brief metadata listing, newest first; fetch full body via brief://<id>."""
+    """Brief metadata listing, newest first; fetch full body via kos://piece/brief/<id>."""
     return _resources.briefs_list_resource()
 
 
@@ -202,6 +202,17 @@ async def extract(schema: str, article_id: str) -> dict[str, Any]:
 def kos_wiki(id: str) -> dict[str, Any]:
     """One entity's full wiki page — summary, body, `## <Section>` split, `has_derived`."""
     return _resources.wiki_resource(entity_id=decode_id_segment(id))
+
+
+@mcp.resource("kos://view/article/{id}/full")
+def kos_article_full(id: str) -> dict[str, Any]:
+    """Article metadata + full body (budget-capped, `truncated` when cut)."""
+    return _resources.article_resource(
+        source_key=None,
+        content_id=decode_id_segment(id),
+        content="full",
+        db_path=store.DB_PATH,
+    )
 
 
 @mcp.resource("kos://view/article/{id}/extract/{schema}")
@@ -238,7 +249,7 @@ def search_knowledge(
     """Semantic search across articles, notes, sessions, and the entity wiki.
 
     Returns a list of URIs and snippets. Fetch full content via the
-    ``article://``, ``note://``, ``session://``, or ``wiki://`` resources.
+    ``kos://piece/<kind>/<id>`` resources.
 
     Args:
         query: free-text search.
@@ -259,11 +270,11 @@ def update_brief_status(
 
     Call this when the user has acted on a brief (shipped code, dropped the
     thread, etc.) and wants its state updated. Read the brief first via
-    ``brief://{brief_id}`` if you need context.
+    ``kos://piece/brief/{brief_id}`` if you need context.
 
     Args:
-        brief_id: UUIDv7 of the brief (from ``brief://`` URI or
-            ``briefs://list``).
+        brief_id: UUIDv7 of the brief (from ``kos://piece/brief/`` URI or
+            ``kos://query/briefs``).
         status: target state — ``"drafted"``, ``"done"``, or ``"dropped"``.
 
     Returns the updated brief's metadata: ``{brief_id, slug, title, status,
@@ -283,9 +294,9 @@ def update_note_content(note_id: str, old_str: str, new_str: str) -> dict[str, A
     """Surgically replace a span inside one voice note (Edit-tool semantics).
 
     Use this when a voice-captured note has a garbled or weak phrasing you
-    want to fix in a stronger session. Read the note first — either the day
-    aggregate via ``note://daily/{date}`` or the metadata via
-    ``notes://list`` — to find the ``note_id`` and identify the exact span.
+    want to fix in a stronger session. Read the note first — either the note
+    via ``kos://piece/note/{note_id}`` or the metadata via
+    ``kos://query/notes`` — to find the ``note_id`` and identify the exact span.
 
     ``old_str`` MUST match exactly once in the file — include enough
     surrounding context to disambiguate. Pass ``new_str=""`` to delete the
@@ -293,7 +304,7 @@ def update_note_content(note_id: str, old_str: str, new_str: str) -> dict[str, A
 
     Args:
         note_id: filename stem of the note (``<date>_<slug>-<shortid>``),
-            e.g. from ``notes://list``.
+            e.g. from ``kos://query/notes``.
         old_str: exact substring currently in the note.
         new_str: replacement substring (empty deletes the span).
 

@@ -115,7 +115,7 @@ def test_vector_neighbors_returns_uris_and_scores(
     assert isinstance(out["neighbors"], list)
     if out["neighbors"]:
         n = out["neighbors"][0]
-        assert n["uri"].startswith("article://")
+        assert n["uri"].startswith("kos://piece/article/")
         assert "score" in n
         assert "title" in n
         assert "snippet" in n

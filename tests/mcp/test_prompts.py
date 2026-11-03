@@ -10,9 +10,9 @@ def test_deep_dive_returns_messages(corpus_path: Path):
     assert isinstance(msgs, list)
     assert len(msgs) >= 1
     joined = "\n".join(m["content"] for m in msgs)
-    assert "article://medium/medium::aaa" in joined
-    assert "extract://claims/medium::aaa" in joined
-    assert "extract://conclusions/medium::aaa" in joined
+    assert "kos://view/article/medium::aaa/full" in joined
+    assert "kos://view/article/medium::aaa/extract/claims" in joined
+    assert "kos://view/article/medium::aaa/extract/conclusions" in joined
     assert "save_note" in joined or "data/notes" in joined
 
 
@@ -28,7 +28,7 @@ def test_extract_session_todos_explicit_session(
         session_id=session_id_seeded, db_path=sessions_path
     )
     joined = "\n".join(m["content"] for m in msgs)
-    assert f"session://transcript/{session_id_seeded}" in joined
+    assert f"kos://piece/session/{session_id_seeded}" in joined
     assert "TODO.md" in joined
 
 
@@ -37,7 +37,7 @@ def test_extract_session_todos_defaults_to_most_recent_session(
 ):
     msgs = prompts.extract_session_todos(session_id=None, db_path=sessions_path)
     joined = "\n".join(m["content"] for m in msgs)
-    assert f"session://transcript/{session_id_seeded}" in joined
+    assert f"kos://piece/session/{session_id_seeded}" in joined
 
 
 def test_extract_session_todos_no_sessions_raises(tmp_path: Path):

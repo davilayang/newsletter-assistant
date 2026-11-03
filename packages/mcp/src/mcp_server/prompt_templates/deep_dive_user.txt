@@ -1,5 +1,5 @@
 Resources to read:
-- {{article_uri}}?content=full — full article body
+- {{article_full_uri}} — full article body
 - {{claims_uri}} — extracted key claims
 - {{conclusions_uri}} — extracted conclusions
 - {{quotes_uri}} — extracted notable quotes

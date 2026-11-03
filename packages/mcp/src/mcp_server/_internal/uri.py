@@ -6,7 +6,7 @@ underscores (`the_batch`). This module is the only place that mapping
 lives.
 """
 
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 
 def source_key_to_qualifier(source_key: str) -> str:
@@ -39,3 +39,13 @@ def build_article_uri(source_key: str, content_id: str) -> str:
 def decode_id_segment(segment: str) -> str:
     """`kos://` id segment → stored id. FastMCP passes template params undecoded."""
     return unquote(segment)
+
+
+def encode_id_segment(id: str) -> str:
+    """Stored id → one `kos://` path segment (`/`, `?`, `#` escaped; `:` kept)."""
+    return quote(id, safe=":")
+
+
+def piece_uri(kind: str, id: str) -> str:
+    """`kos://piece/{kind}/{id}`, the one URI a piece has."""
+    return f"kos://piece/{kind}/{encode_id_segment(id)}"

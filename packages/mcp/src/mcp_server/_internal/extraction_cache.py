@@ -2,7 +2,7 @@
 
 Runs ``core.llm.call()`` once per ``(content_id, schema, prompt_version)``
 combination, persists the result in ``corpus.db``, replays from cache on
-subsequent reads. Used by the ``extract://`` MCP resource so we never re-pay
+subsequent reads. Used by the extract view MCP resource so we never re-pay
 LLM cost for an article we've already extracted.
 """
 

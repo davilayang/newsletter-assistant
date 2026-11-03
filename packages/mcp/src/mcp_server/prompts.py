@@ -9,7 +9,7 @@ from pathlib import Path
 
 from knowledge import session_store, store
 
-from ._internal.uri import build_article_uri
+from ._internal.uri import encode_id_segment, piece_uri
 
 _TEMPLATE_DIR = Path(__file__).parent / "prompt_templates"
 
@@ -33,12 +33,13 @@ def deep_dive(
         raise LookupError(f"article not found: {article_id}")
 
     system = _render("deep_dive_system.txt")
+    view = f"kos://view/article/{encode_id_segment(article_id)}"
     user = _render(
         "deep_dive_user.txt",
-        article_uri=build_article_uri(row.source_key, article_id),
-        claims_uri=f"extract://claims/{article_id}",
-        conclusions_uri=f"extract://conclusions/{article_id}",
-        quotes_uri=f"extract://quotes/{article_id}",
+        article_full_uri=f"{view}/full",
+        claims_uri=f"{view}/extract/claims",
+        conclusions_uri=f"{view}/extract/conclusions",
+        quotes_uri=f"{view}/extract/quotes",
         title=row.title,
         url=row.url or "",
         stored_at=row.stored_at.isoformat() if row.stored_at else "unknown",
@@ -74,7 +75,7 @@ def extract_session_todos(
     )
     user = _render(
         "extract_session_todos_user.txt",
-        transcript_uri=f"session://transcript/{session_id}",
+        transcript_uri=piece_uri("session", session_id),
     )
     return [
         {"role": "system", "content": system},

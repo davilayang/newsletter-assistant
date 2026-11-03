@@ -296,3 +296,97 @@ async def test_kos_view_extract_decodes_schema_argument(corpus_path, monkeypatch
         body = await _read("kos://view/article/medium::aaa/extract/%63laims")
 
     assert body["schema"] == "claims"
+
+
+async def test_every_search_knowledge_uri_resolves_through_client(
+    corpus_path, chroma, sessions_path, session_id_seeded, tmp_path, monkeypatch
+):
+    """One piece per kind; every uri search_knowledge returns is a kos:// piece
+    URI that reads back through the real client."""
+    from unittest.mock import patch
+
+    from core import notes
+    from knowledge import session_store, store, wiki_pages
+    from knowledge.vector_store import WikiHit
+    from mcp_server import tools
+
+    from tests.mcp.conftest import seed_chunk
+    from tests.mcp.test_resources import _seed_wiki
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
+    monkeypatch.setattr(notes, "NOTES_DIR", tmp_path / "notes")
+    wiki = _seed_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    seed_chunk(
+        chroma,
+        "conversations",
+        doc_id=session_id_seeded,
+        text="agent evaluation talk",
+        metadata={"title": "t", "source_ref": f"sessions:{session_id_seeded}"},
+    )
+    note = notes.save_note("agent evaluation note", "Evals", "https://x/e")
+    seed_chunk(
+        chroma,
+        "notes",
+        doc_id=note.stem,
+        text="agent evaluation note",
+        metadata={
+            "title": "Evals",
+            "source_ref": f"local:{note.name}",
+            "content_date": note.stem[:10],
+        },
+    )
+    wiki_hit = WikiHit(entity_id="e_ah", summary="agent", distance=0.1, title="AH")
+
+    with patch("mcp_server.tools.vector_store.search_wiki", return_value=[wiki_hit]):
+        out = tools.search_knowledge(query="agent evaluation", db_path=corpus_path)
+
+    kinds = {item["kind"] for item in out["items"]}
+    assert kinds == {"article", "session", "note", "wiki"}
+    for item in out["items"]:
+        assert item["uri"].startswith(f"kos://piece/{item['kind']}/"), item["uri"]
+        assert await _read(item["uri"])
+
+
+async def test_kos_view_article_full_returns_whole_body(corpus_path, monkeypatch):
+    from knowledge import store
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+
+    body = await _read("kos://view/article/medium::aaa/full")
+
+    assert body["id"] == "medium::aaa"
+    assert body["content"].startswith("## Body")
+
+
+async def test_every_prompt_uri_resolves_through_client(
+    corpus_path, sessions_path, session_id_seeded, monkeypatch
+):
+    """Prompts name URIs for the CLI to read; each must open as written."""
+    import re
+
+    from unittest.mock import AsyncMock, patch
+
+    from knowledge import session_store, store
+    from mcp_server import prompts
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
+    msgs = prompts.deep_dive(article_id="medium::aaa", db_path=corpus_path)
+    msgs += prompts.extract_session_todos(
+        session_id=session_id_seeded, db_path=sessions_path
+    )
+    found = re.findall(r"kos://\S+", "\n".join(m["content"] for m in msgs))
+    uris = [u.rstrip(",.;)") for u in found if not u.endswith("/")]
+    fake = type("R", (), {"text": json.dumps({"items": []}), "input_tokens": 1})()
+    fake.output_tokens = 1
+
+    assert len(uris) == 5
+    with patch(
+        "mcp_server._internal.extraction_cache.llm_call",
+        new=AsyncMock(return_value=fake),
+    ):
+        for uri in uris:
+            assert await _read(uri), uri

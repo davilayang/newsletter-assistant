@@ -9,14 +9,8 @@ from core import briefs as _briefs
 from core import notes as _notes
 from knowledge import store, vector_store
 
-from ._internal.uri import build_article_uri
+from ._internal.uri import piece_uri
 
-# Voice sessions were deferred in Phase 1 because `vector_store.SearchResult`
-# did not surface `session_id`, so any `session://transcript/...` URI we could
-# build here would not resolve via the `session_transcript` resource. Phase 2
-# extended `SearchResult` with `session_id`, so "sessions" is re-enabled here
-# and we build URIs from the real session id (not the title — that was the
-# Phase 1 bug). Hits without a `session_id` are still dropped defensively.
 _VALID_SOURCES = {"articles", "notes", "sessions", "wiki"}
 _K_MAX = 50
 
@@ -69,7 +63,7 @@ def search_knowledge(
             seen_ids.add(hit.content_id)
             items.append(
                 {
-                    "uri": build_article_uri(row.source_key, row.content_id),
+                    "uri": piece_uri("article", row.content_id),
                     "score": 1.0 - hit.distance,
                     "title": hit.title or row.title,
                     "snippet": (hit.chunk or "")[:200],
@@ -79,9 +73,8 @@ def search_knowledge(
 
     if "sessions" in sources:
         # One session may surface multiple chunks in the top-k — dedupe by
-        # session_id so each session appears at most once. Also drop any hit
-        # missing a session_id (defense-in-depth: older entries may not carry
-        # the metadata the resource handler needs to resolve the URI).
+        # session_id so each session appears at most once, and drop a hit with
+        # no session_id, since its URI could not resolve.
         seen_session_ids: set[str] = set()
         for hit in vector_store.search_conversations(query, n_results=k_eff):
             if hit.session_id is None:
@@ -91,7 +84,7 @@ def search_knowledge(
             seen_session_ids.add(hit.session_id)
             items.append(
                 {
-                    "uri": f"session://transcript/{hit.session_id}",
+                    "uri": piece_uri("session", hit.session_id),
                     "score": 1.0 - hit.distance,
                     "title": hit.title,
                     "snippet": (hit.chunk or "")[:200],
@@ -100,14 +93,19 @@ def search_knowledge(
             )
 
     if "notes" in sources:
-        # `note://daily/<date>` needs the ISO date — the producer carries it in
-        # content_date (the title is a human label like "2026 03 10 notes").
+        # The producer's source_ref is `local:<note file name>`; the file stem
+        # is the note id. Dedupe chunks of one note, and drop a hit whose note
+        # does not read back: the producer indexes any `*.md`, including files
+        # outside the per-note naming the note resource accepts.
+        seen_note_ids: set[str] = set()
         for hit in vector_store.search_notes(query, n_results=k_eff):
-            if not hit.content_date:
+            note_id = hit.source_ref.removeprefix("local:").removesuffix(".md")
+            if note_id in seen_note_ids or _notes.read_note(note_id) is None:
                 continue
+            seen_note_ids.add(note_id)
             items.append(
                 {
-                    "uri": f"note://daily/{hit.content_date}",
+                    "uri": piece_uri("note", note_id),
                     "score": 1.0 - hit.distance,
                     "title": hit.title,
                     "snippet": (hit.chunk or "")[:200],
@@ -116,14 +114,14 @@ def search_knowledge(
             )
 
     if "wiki" in sources:
-        # kp's synthesized entity summaries — resolves via `wiki://{entity_id}`.
+        # kp's synthesized entity summaries, one per entity.
         # `search_wiki` returns WikiHit (entity_id + summary), not a chunk row.
         for whit in vector_store.search_wiki(query, n_results=k_eff):
             if not whit.entity_id:
                 continue
             items.append(
                 {
-                    "uri": f"wiki://{whit.entity_id}",
+                    "uri": piece_uri("wiki", whit.entity_id),
                     "score": 1.0 - whit.distance,
                     "title": whit.title,
                     "snippet": (whit.summary or "")[:200],
@@ -156,7 +154,7 @@ def update_brief_status(
     """Pure handler — see ``app.update_brief_status`` for the public contract.
 
     Forwards the post-write ``BriefRow`` metadata so callers don't need a
-    follow-up ``brief://`` resource fetch to recover the title / slug / path.
+    follow-up brief resource fetch to recover the title / slug / path.
     Body is omitted to keep the response light; refetch via the resource if
     needed.
     """
