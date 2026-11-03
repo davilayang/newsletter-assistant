@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **`search_knowledge` no longer returns a session that is no longer stored.** The conversations index outlives sessions pruned from `sessions.db` (6 of 384 indexed sessions on production), and such a hit produced a `kos://piece/session/` URI that failed with "session not found"; the sessions lane now drops it, as the notes lane drops an unreadable note. (`search_knowledge` in `mcp_server/tools.py`)
+
 ---
 
 ## [0.67.0] — 2026-11-03
