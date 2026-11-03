@@ -4,7 +4,7 @@
 # Briefs live as YAML-frontmatter markdown files under
 # data/briefs/<date>_<slug>.md. The voice agent writes them at reception
 # time as exit-ramp prompts; the MCP server exposes them via
-# brief://<brief_id> and briefs://list.
+# kos://piece/brief/<brief_id> and kos://query/briefs.
 #
 # A SQLite layer (lifecycle state machine, consumption ledger, CLI
 # write-back, voice_eval reducer) is deferred until volume justifies it
@@ -359,7 +359,7 @@ def _iter_briefs(briefs_dir: Path) -> list[BriefRow]:
 def count_briefs(*, briefs_dir: Path | None = None) -> int:
     """Return the number of parseable briefs in `briefs_dir`.
 
-    Used by corpus://stats so the count agrees with briefs://list (which
+    Used by kos://report/corpus-stats so the count agrees with kos://query/briefs (which
     drops malformed / stray .md files). Naive `glob('*.md')` overcounts
     PLAN.md / README.md / leftover tempfiles.
     """

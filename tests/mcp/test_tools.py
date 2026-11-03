@@ -22,7 +22,7 @@ def test_search_knowledge_returns_articles(
         item = out["items"][0]
         assert {"uri", "score", "title", "snippet", "kind"} <= set(item)
         assert item["kind"] in {"article", "session", "note"}
-        assert item["uri"].startswith(("article://", "session://", "note://"))
+        assert item["uri"].startswith(f"kos://piece/{item['kind']}/")
 
 
 def test_search_knowledge_filters_sources(
@@ -92,7 +92,7 @@ def test_search_knowledge_sessions_round_trip(
     sessions_path: Path,
     session_id_seeded: str,
 ):
-    """Searching ``sources=["sessions"]`` returns a ``session://transcript/{id}``
+    """Searching ``sources=["sessions"]`` returns a ``kos://piece/session/{id}``
     URI that the ``session_transcript`` resource can resolve."""
     # The producer stores the session id inside source_ref ("sessions:<id>");
     # seed the conversations collection producer-shape (the `chroma` fixture
@@ -121,12 +121,12 @@ def test_search_knowledge_sessions_round_trip(
 
     session_hits = [item for item in out["items"] if item["kind"] == "session"]
     assert session_hits, "expected at least one session hit"
-    expected_uri = f"session://transcript/{session_id_seeded}"
+    expected_uri = f"kos://piece/session/{session_id_seeded}"
     assert any(item["uri"] == expected_uri for item in session_hits)
 
     # Round-trip: extract id from URI and resolve via session_transcript.
     uri = expected_uri
-    session_id = uri.removeprefix("session://transcript/")
+    session_id = uri.removeprefix("kos://piece/session/")
     resolved = resources.session_transcript(
         session_id=session_id, db_path=sessions_path
     )
@@ -138,7 +138,7 @@ def test_search_knowledge_sessions_drops_missing_session_id(
     corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     """Hits whose ``source_ref`` yields no ``session_id`` must be dropped so
-    callers never see a dead ``session://transcript/`` URI."""
+    callers never see a dead session URI."""
     bad_hit = SearchResult(
         title="2026-04-29T10:00:00",
         chunk="chunk whose source_ref carries no session id",
@@ -165,14 +165,14 @@ def test_search_knowledge_sessions_drops_missing_session_id(
         )
 
     uris = [item["uri"] for item in out["items"]]
-    assert uris == ["session://transcript/sess-real"]
+    assert uris == ["kos://piece/session/sess-real"]
 
 
 def test_search_knowledge_wiki_lane_returns_wiki_uris(
     corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     """`sources=["wiki"]` fans out to `search_wiki` and yields
-    `wiki://{entity_id}` URIs the `wiki_resource` handler can resolve."""
+    `kos://piece/wiki/{entity_id}` URIs the `wiki_resource` handler can resolve."""
     hits = [
         WikiHit(
             entity_id="e_ah",
@@ -199,11 +199,28 @@ def test_search_knowledge_wiki_lane_returns_wiki_uris(
             db_path=corpus_path,
         )
     uris = [item["uri"] for item in out["items"]]
-    assert "wiki://e_ah" in uris
-    assert "wiki://e_kimi" in uris
+    assert "kos://piece/wiki/e_ah" in uris
+    assert "kos://piece/wiki/e_kimi" in uris
     kinds = {item["kind"] for item in out["items"]}
     assert kinds == {"wiki"}
     # Snippet carries the summary — the vetted retrieval hook.
-    ah = next(item for item in out["items"] if item["uri"] == "wiki://e_ah")
+    ah = next(item for item in out["items"] if item["uri"] == "kos://piece/wiki/e_ah")
     assert "end-to-end fixture" in ah["snippet"]
     assert ah["title"] == "Agent harness"
+
+
+def test_search_knowledge_notes_one_item_per_note_file(
+    corpus_path: Path, chroma: chromadb.ClientAPI
+):
+    """Chunks of one note collapse to one item keyed by the file stem; a hit
+    whose source_ref names no note file is dropped."""
+    stem = "2026-11-03_evals-a1b2c3"
+    hits = [
+        SearchResult(chunk="a", distance=0.1, source_ref=f"local:{stem}.md"),
+        SearchResult(chunk="b", distance=0.2, source_ref=f"local:{stem}.md"),
+        SearchResult(chunk="c", distance=0.3, source_ref=""),
+    ]
+    with patch("mcp_server.tools.vector_store.search_notes", return_value=hits):
+        out = tools.search_knowledge(query="x", sources=["notes"], db_path=corpus_path)
+
+    assert [item["uri"] for item in out["items"]] == [f"kos://piece/note/{stem}"]

@@ -16,7 +16,7 @@ from knowledge import session_store, store, vector_store, wiki_pages
 
 from ._internal import redaction
 from ._internal.extraction_cache import get_or_compute_extraction
-from ._internal.uri import build_article_uri
+from ._internal.uri import piece_uri
 
 _KNOWN_SOURCES = ("medium", "the_batch", "boring_cashcow")
 _TRANSCRIPT_BUDGET = 50_000  # bytes
@@ -114,7 +114,7 @@ def vector_neighbors(
     k: int = 10,
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
-    """Top-k semantic neighbors for an article, returned as ``article://`` URIs with similarity scores."""
+    """Top-k semantic neighbors for an article, returned as article piece URIs with similarity scores."""
     row = store.get_content_by_id(article_id, db_path=db_path)
     if row is None:
         raise LookupError(f"article not found: id={article_id}")
@@ -138,7 +138,7 @@ def vector_neighbors(
             continue
         neighbors.append(
             {
-                "uri": build_article_uri(sibling.source_key, sibling.content_id),
+                "uri": piece_uri("article", sibling.content_id),
                 "title": hit.title or sibling.title,
                 "score": 1.0 - hit.distance,
                 "snippet": (hit.chunk or "")[:200],
@@ -208,7 +208,7 @@ def brief_resource(
     brief_id: str,
     briefs_dir: Path = settings.paths.briefs_dir,
 ) -> dict[str, Any]:
-    """Single brief by brief_id — resolves a ``brief://{brief_id}`` URI."""
+    """Single brief by brief_id — resolves ``kos://piece/brief/{brief_id}``."""
     row = _briefs.read_brief(brief_id, briefs_dir=briefs_dir)
     if row is None:
         raise LookupError(f"brief not found: {brief_id}")
@@ -257,10 +257,10 @@ def briefs_list_resource(
     status: str | None = None,
     briefs_dir: Path = settings.paths.briefs_dir,
 ) -> dict[str, Any]:
-    """Brief metadata listing — resolves the ``briefs://list`` URI.
+    """Brief metadata listing — resolves ``kos://query/briefs``.
 
     Returns metadata only (no body) so the caller can pick which to fetch
-    in full via ``brief://<brief_id>``. Optional ``status`` filter accepts
+    in full via ``kos://piece/brief/<brief_id>``. Optional ``status`` filter accepts
     a comma-separated list (e.g. ``drafted,done``).
     """
     rows = _briefs.list_briefs(status=status, briefs_dir=briefs_dir)
@@ -286,12 +286,12 @@ def note_resource(
     date: str,
     notes_dir: Path = settings.paths.notes_dir,
 ) -> dict[str, Any]:
-    """Day aggregate of per-note files — resolves ``note://daily/{date}``.
+    """Day aggregate of per-note files — resolves ``kos://query/notes-by-date/{date}``.
 
     Concatenates every note whose ``date`` matches (newest within-day first),
     each entry prefixed by ``## <title>`` and a ``> **Source:**`` line. Lets
     an agentic-CLI caller grep a whole day's notes without walking
-    ``notes://list`` first.
+    ``kos://query/notes`` first.
     """
     day_notes = [
         n for n in _notes.list_notes(notes_dir=notes_dir) if n.date.isoformat() == date
@@ -333,10 +333,10 @@ def notes_list_resource(
     *,
     notes_dir: Path = settings.paths.notes_dir,
 ) -> dict[str, Any]:
-    """Note metadata listing — resolves ``notes://list``.
+    """Note metadata listing — resolves ``kos://query/notes``.
 
     Returns metadata only (no body) so the caller can pick which to fetch
-    via ``note://daily/{date}`` (day aggregate) or patch by ``note_id`` via
+    via ``kos://piece/note/{note_id}`` or patch by ``note_id`` via
     the ``update_note_content`` tool.
     """
     rows = _notes.list_notes(notes_dir=notes_dir)
@@ -360,7 +360,7 @@ def notes_list_resource(
 
 
 def wiki_resource(*, entity_id: str) -> dict[str, Any]:
-    """Full kp wiki page for one entity — resolves ``wiki://{entity_id}``.
+    """Full kp wiki page for one entity — resolves ``kos://piece/wiki/{entity_id}``.
 
     Returns the parsed WikiPage payload (summary, has_derived, body, section
     split, related titles, source refs). Used by the agentic-CLI hand-off to

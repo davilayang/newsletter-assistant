@@ -296,3 +296,55 @@ async def test_kos_view_extract_decodes_schema_argument(corpus_path, monkeypatch
         body = await _read("kos://view/article/medium::aaa/extract/%63laims")
 
     assert body["schema"] == "claims"
+
+
+async def test_every_search_knowledge_uri_resolves_through_client(
+    corpus_path, chroma, sessions_path, session_id_seeded, tmp_path, monkeypatch
+):
+    """One piece per kind; every uri search_knowledge returns is a kos:// piece
+    URI that reads back through the real client."""
+    from unittest.mock import patch
+
+    from core import notes
+    from knowledge import session_store, store, wiki_pages
+    from knowledge.vector_store import WikiHit
+    from mcp_server import tools
+
+    from tests.mcp.conftest import seed_chunk
+    from tests.mcp.test_resources import _seed_wiki
+
+    monkeypatch.setattr(store, "DB_PATH", corpus_path)
+    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
+    monkeypatch.setattr(notes, "NOTES_DIR", tmp_path / "notes")
+    wiki = _seed_wiki(tmp_path)
+    monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
+
+    seed_chunk(
+        chroma,
+        "conversations",
+        doc_id=session_id_seeded,
+        text="agent evaluation talk",
+        metadata={"title": "t", "source_ref": f"sessions:{session_id_seeded}"},
+    )
+    note = notes.save_note("agent evaluation note", "Evals", "https://x/e")
+    seed_chunk(
+        chroma,
+        "notes",
+        doc_id=note.stem,
+        text="agent evaluation note",
+        metadata={
+            "title": "Evals",
+            "source_ref": f"local:{note.name}",
+            "content_date": note.stem[:10],
+        },
+    )
+    wiki_hit = WikiHit(entity_id="e_ah", summary="agent", distance=0.1, title="AH")
+
+    with patch("mcp_server.tools.vector_store.search_wiki", return_value=[wiki_hit]):
+        out = tools.search_knowledge(query="agent evaluation", db_path=corpus_path)
+
+    kinds = {item["kind"] for item in out["items"]}
+    assert kinds == {"article", "session", "note", "wiki"}
+    for item in out["items"]:
+        assert item["uri"].startswith(f"kos://piece/{item['kind']}/"), item["uri"]
+        assert await _read(item["uri"])
