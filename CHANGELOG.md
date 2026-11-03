@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Removed
+
+- **The `/deep-dive` and `/extract-session-todos` MCP prompts, and the `kos://view/article/<id>/extract/<schema>` view behind them.** Both prompts returned `system`-role messages, which MCP prompts reject, so neither could be used. The extraction cache and its templates go with them; existing `corpus.db.extractions` rows are left in place, unwritten. (`packages/mcp/src/mcp_server/app.py`, `resources.py`)
+
 ---
 
 ## [0.66.0] — 2026-11-03

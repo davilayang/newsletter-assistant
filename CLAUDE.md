@@ -253,9 +253,7 @@ packages/
     app.py                # FastMCP entry — `python -m mcp_server.app`
     resources.py          # handlers behind the kos:// resources (pieces, views, queries, report)
     tools.py              # `search_knowledge`, `update_brief_status`, `update_note_content` tools
-    prompts.py            # /deep-dive, /extract-session-todos prompt handlers
-    prompt_templates/     # Text templates for MCP prompts (deep_dive, extract_session_todos, extract_*)
-    _internal/            # extraction_cache, redaction, uri — private to this package
+    _internal/            # redaction, uri — private to this package
 
 services/
   agent/src/agent/        # LiveKit voice agent — see services/agent/README.md for the full layout
@@ -405,9 +403,8 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 - `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline runs as a separate compose project; webserver is exposed on the host at 127.0.0.1:3030 and Caddy reaches it via `host.docker.internal:3030`. Dagster must be started with `--path-prefix=/dags`)
 
 The server exposes:
-- **Resources** (`kos://<class>/...`; ids percent-encoded as one segment): pieces `kos://piece/{article,session,note,brief,wiki}/{id}` (note id = filename stem), views `kos://view/article/{id}/full` and `kos://view/article/{id}/extract/{schema}`, queries `kos://query/neighbors/{id}`, `kos://query/notes-by-date/{date}`, `kos://query/notes`, `kos://query/briefs`, report `kos://report/corpus-stats`
+- **Resources** (`kos://<class>/...`; ids percent-encoded as one segment): pieces `kos://piece/{article,session,note,brief,wiki}/{id}` (note id = filename stem), view `kos://view/article/{id}/full`, queries `kos://query/neighbors/{id}`, `kos://query/notes-by-date/{date}`, `kos://query/notes`, `kos://query/briefs`, report `kos://report/corpus-stats`
 - **Tools:** `search_knowledge` (read-only semantic search), `update_brief_status` (Apply-ramp write-back — flip brief status), `update_note_content` (Edit-tool surgical replace in one voice note from a stronger agentic-CLI session)
-- **Prompts:** `/deep-dive`, `/extract-session-todos`
 
 ## Setup Prerequisites
 

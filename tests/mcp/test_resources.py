@@ -163,9 +163,6 @@ def test_session_transcript_truncates_long_turns(
     assert out["pii_redactions"] == n_returned_turns
 
 
-# ── extract_resource ──────────────────────────────────────────────────────
-
-
 # ── note_resource / notes_list_resource ──────────────────────────────────
 
 
@@ -389,44 +386,6 @@ def test_corpus_stats_ignores_tempfiles_and_strays(
 
     listing = briefs_list_resource(briefs_dir=briefs_dir)
     assert out["briefs"] == listing["count"] == 1
-
-
-# ── extract_resource ──────────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_extract_resource_returns_schema(corpus_path: Path):
-    from unittest.mock import AsyncMock, patch
-
-    fake_payload = {"items": [{"text": "claim 1", "confidence": 0.9}]}
-    fake_result = type(
-        "R",
-        (),
-        {"text": json.dumps(fake_payload), "input_tokens": 1, "output_tokens": 1},
-    )()
-
-    with patch(
-        "mcp_server._internal.extraction_cache.llm_call",
-        new=AsyncMock(return_value=fake_result),
-    ):
-        out = await resources.extract_resource(
-            schema="claims",
-            article_id="medium::aaa",
-            db_path=corpus_path,
-        )
-    assert out["article_id"] == "medium::aaa"
-    assert out["schema"] == "claims"
-    assert out["items"][0]["text"] == "claim 1"
-
-
-@pytest.mark.asyncio
-async def test_extract_resource_unknown_article_raises(corpus_path: Path):
-    with pytest.raises(LookupError):
-        await resources.extract_resource(
-            schema="claims",
-            article_id="does-not-exist",
-            db_path=corpus_path,
-        )
 
 
 # ── wiki_resource ─────────────────────────────────────────────────────────

@@ -891,7 +891,7 @@ def init() -> None:
         profile_processor.register_trace_id_provider(snapshot_current_turn_trace_id)
 
         # Wire core.llm injection points so packages outside `agent/`
-        # (knowledge.profile_processor, mcp_server.extraction_cache) can
+        # (e.g. knowledge.profile_processor) can
         # invoke the same LLM primitive without importing `agent/`. The
         # chain factory itself now lives in `core.llm` and reads
         # `config/models.yaml` directly — no chain-builder registration

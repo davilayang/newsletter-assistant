@@ -2,7 +2,6 @@
 //
 // Source-of-truth: packages/knowledge/src/knowledge/schema/corpus.sql (DDL)
 //                  + packages/knowledge/src/knowledge/store.py (ALTER-chain migrations)
-//                  + packages/mcp/src/mcp_server/_internal/extraction_cache.py (extractions)
 //
 // Timestamp defaults below show the canonical +00:00 ISO-8601 form from
 // corpus.sql. Pre-existing DB files created before the timestamp unification
@@ -123,12 +122,10 @@ Table extractions {
   }
 
   Note: '''
-    extraction_cache._DDL — MCP extraction cache. Lives in corpus.db (NOT a
-    separate DB file) but is OWNED by mcp_server, not the knowledge package.
-
-    LAZY: `extraction_cache.ensure_table()` runs on first MCP extract view
-    access, so a fresh corpus.db legitimately won't have this table. The
-    drift checker tolerates absence (see check_schema.sh).
+    Former MCP extraction cache. Nothing writes or reads it any more; it
+    stays declared because existing corpus.db files still carry it (and
+    `store._migrate_v1_timestamps` still normalises its timestamps). A
+    fresh corpus.db does not have it; the drift checker tolerates absence.
   '''
 }
 

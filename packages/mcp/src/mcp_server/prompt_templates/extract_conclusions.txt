@@ -1,7 +1,0 @@
-Extract the author's conclusions/recommendations as JSON:
-
-```json
-{"items": [{"text": "..."}]}
-```
-
-1-4 items.

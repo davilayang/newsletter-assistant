@@ -5,10 +5,9 @@
 #   - Tables in the live DB that aren't in its DBML → drift (fails).
 #   - Tables in DBML that aren't in the live DB → tolerated.
 #
-# Why one-way: some tables are lazy-created (e.g. corpus.db.extractions is
-# only created on first MCP extract view access, see
-# extraction_cache.py:128). A fresh corpus.db legitimately won't have it,
-# so symmetric `diff` would false-positive.
+# Why one-way: some declared tables exist only in older DB files (e.g.
+# corpus.db.extractions, no longer written). A fresh corpus.db won't have
+# them, so symmetric `diff` would false-positive.
 #
 # Scope: table-level only. Column-level drift is out of scope for v1.
 #

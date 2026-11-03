@@ -1,4 +1,4 @@
-"""FastMCP entrypoint — registers all resources, tools, and prompts.
+"""FastMCP entrypoint — registers all resources and tools.
 
 Runs uvicorn with FastMCP's streamable-HTTP ASGI app at ``/mcp`` plus a
 ``/health`` route for liveness probes.
@@ -30,7 +30,6 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from . import prompts as _prompts
 from . import resources as _resources
 from . import tools as _tools
 from ._internal.uri import decode_id_segment
@@ -155,16 +154,6 @@ def kos_article_full(id: str) -> dict[str, Any]:
     )
 
 
-@mcp.resource("kos://view/article/{id}/extract/{schema}")
-async def kos_article_extract(id: str, schema: str) -> dict[str, Any]:
-    """Sub-agent extraction (cached) — schemas: claims, quotes, data, conclusions."""
-    return await _resources.extract_resource(
-        schema=decode_id_segment(schema),
-        article_id=decode_id_segment(id),
-        db_path=store.DB_PATH,
-    )
-
-
 # ── Tools ───────────────────────────────────────────────────────────────────
 
 
@@ -255,24 +244,6 @@ def update_note_content(note_id: str, old_str: str, new_str: str) -> dict[str, A
         old_str=old_str,
         new_str=new_str,
     )
-
-
-# ── Prompts ─────────────────────────────────────────────────────────────────
-
-
-@mcp.prompt()
-def deep_dive(article_id: str) -> list[dict[str, str]]:
-    """Produce a structured deep-dive markdown note for an article in the corpus."""
-    return _prompts.deep_dive(article_id=article_id)
-
-
-@mcp.prompt()
-def extract_session_todos(session_id: str | None = None) -> list[dict[str, str]]:
-    """Extract action items from a voice-session transcript and format them as a TODO.md block.
-
-    Defaults to the most recent session if `session_id` is omitted.
-    """
-    return _prompts.extract_session_todos(session_id=session_id)
 
 
 def _add_health_route(app):

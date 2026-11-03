@@ -15,7 +15,6 @@ from core.config import settings
 from knowledge import session_store, store, vector_store, wiki_pages
 
 from ._internal import redaction
-from ._internal.extraction_cache import get_or_compute_extraction
 from ._internal.uri import piece_uri
 
 _KNOWN_SOURCES = ("medium", "the_batch", "boring_cashcow")
@@ -382,21 +381,3 @@ def wiki_resource(*, entity_id: str) -> dict[str, Any]:
         "body": page.body,
         "sections": dict(page.sections),
     }
-
-
-async def extract_resource(
-    *,
-    schema: str,
-    article_id: str,
-    db_path: Path = store.DB_PATH,
-) -> dict[str, Any]:
-    """Cached sub-agent extraction for one of: claims, quotes, data, conclusions."""
-    row = store.get_content_by_id(article_id, db_path=db_path)
-    if row is None:
-        raise LookupError(f"article not found: id={article_id}")
-    return await get_or_compute_extraction(
-        content_id=article_id,
-        schema=schema,
-        content_md=row.content_md or "",
-        db_path=db_path,
-    )

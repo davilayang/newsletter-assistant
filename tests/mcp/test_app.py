@@ -173,29 +173,6 @@ async def test_kos_piece_wiki_reads_entity_page(tmp_path, monkeypatch):
     assert body["title"] == "Agent harness"
 
 
-async def test_kos_view_article_extract_reads_schema(corpus_path, monkeypatch):
-    from unittest.mock import AsyncMock, patch
-
-    from knowledge import store
-
-    monkeypatch.setattr(store, "DB_PATH", corpus_path)
-    fake = type(
-        "R",
-        (),
-        {"text": json.dumps({"items": [{"text": "c1"}]}), "input_tokens": 1},
-    )()
-    fake.output_tokens = 1
-
-    with patch(
-        "mcp_server._internal.extraction_cache.llm_call",
-        new=AsyncMock(return_value=fake),
-    ):
-        body = await _read("kos://view/article/medium::aaa/extract/claims")
-
-    assert body["article_id"] == "medium::aaa"
-    assert body["schema"] == "claims"
-
-
 async def test_kos_query_neighbors_of_article(corpus_path, chroma, monkeypatch):
     from knowledge import store
 
@@ -258,24 +235,6 @@ async def test_kos_report_corpus_stats(
 
     assert body["articles"]["medium"] >= 1
     assert body["voice_sessions"]["total"] == 1
-
-
-async def test_kos_view_extract_decodes_schema_argument(corpus_path, monkeypatch):
-    from unittest.mock import AsyncMock, patch
-
-    from knowledge import store
-
-    monkeypatch.setattr(store, "DB_PATH", corpus_path)
-    fake = type("R", (), {"text": json.dumps({"items": []}), "input_tokens": 1})()
-    fake.output_tokens = 1
-
-    with patch(
-        "mcp_server._internal.extraction_cache.llm_call",
-        new=AsyncMock(return_value=fake),
-    ):
-        body = await _read("kos://view/article/medium::aaa/extract/%63laims")
-
-    assert body["schema"] == "claims"
 
 
 async def test_every_search_knowledge_uri_resolves_through_client(
@@ -341,37 +300,6 @@ async def test_kos_view_article_full_returns_whole_body(corpus_path, monkeypatch
     assert body["content"].startswith("## Body")
 
 
-async def test_every_prompt_uri_resolves_through_client(
-    corpus_path, sessions_path, session_id_seeded, monkeypatch
-):
-    """Prompts name URIs for the CLI to read; each must open as written."""
-    import re
-
-    from unittest.mock import AsyncMock, patch
-
-    from knowledge import session_store, store
-    from mcp_server import prompts
-
-    monkeypatch.setattr(store, "DB_PATH", corpus_path)
-    monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
-    msgs = prompts.deep_dive(article_id="medium::aaa", db_path=corpus_path)
-    msgs += prompts.extract_session_todos(
-        session_id=session_id_seeded, db_path=sessions_path
-    )
-    found = re.findall(r"kos://\S+", "\n".join(m["content"] for m in msgs))
-    uris = [u.rstrip(",.;)") for u in found if not u.endswith("/")]
-    fake = type("R", (), {"text": json.dumps({"items": []}), "input_tokens": 1})()
-    fake.output_tokens = 1
-
-    assert len(uris) == 5
-    with patch(
-        "mcp_server._internal.extraction_cache.llm_call",
-        new=AsyncMock(return_value=fake),
-    ):
-        for uri in uris:
-            assert await _read(uri), uri
-
-
 @pytest.mark.parametrize(
     "uri",
     [
@@ -390,3 +318,12 @@ async def test_every_prompt_uri_resolves_through_client(
 async def test_old_schemes_are_gone(uri):
     with pytest.raises(McpError, match="Unknown resource"):
         await _read(uri)
+
+
+async def test_extract_view_and_prompts_are_gone():
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    with pytest.raises(McpError, match="Unknown resource"):
+        await _read("kos://view/article/medium::aaa/extract/claims")
+    async with create_connected_server_and_client_session(app.mcp) as client:
+        assert (await client.list_prompts()).prompts == []
