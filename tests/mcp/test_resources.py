@@ -33,9 +33,9 @@ def test_corpus_stats_basic_shape(
         notes_dir=notes_dir,
         sessions_path=sessions_path,
     )
-    assert "articles" in out
-    assert out["articles"]["medium"] >= 1
-    assert out["articles"]["the_batch"] >= 1
+    assert "corpus" in out
+    assert out["corpus"]["medium"] >= 1
+    assert out["corpus"]["the_batch"] >= 1
     assert "vector_index" in out
     assert out["vector_index"]["contents"] >= 1
     assert out["notes_files"] == 1
@@ -47,11 +47,11 @@ def test_corpus_stats_basic_shape(
     datetime.fromisoformat(out["as_of"])
 
 
-# ── article_resource ──────────────────────────────────────────────────────
+# ── corpus_resource ──────────────────────────────────────────────────────
 
 
-def test_article_resource_returns_summary_by_default(corpus_path: Path):
-    out = resources.article_resource(
+def test_corpus_resource_returns_summary_by_default(corpus_path: Path):
+    out = resources.corpus_resource(
         content_id="medium::aaa",
         content="summary",
         db_path=corpus_path,
@@ -65,8 +65,8 @@ def test_article_resource_returns_summary_by_default(corpus_path: Path):
     assert "content" not in out
 
 
-def test_article_resource_full_includes_content(corpus_path: Path):
-    out = resources.article_resource(
+def test_corpus_resource_full_includes_content(corpus_path: Path):
+    out = resources.corpus_resource(
         content_id="medium::aaa",
         content="full",
         db_path=corpus_path,
@@ -75,20 +75,20 @@ def test_article_resource_full_includes_content(corpus_path: Path):
     assert len(out["content"]) > 0
 
 
-def test_article_resource_unknown_id_raises(corpus_path: Path):
+def test_corpus_resource_unknown_id_raises(corpus_path: Path):
     with pytest.raises(LookupError):
-        resources.article_resource(
+        resources.corpus_resource(
             content_id="does-not-exist",
             content="summary",
             db_path=corpus_path,
         )
 
 
-def test_article_resource_truncates_full_content_to_budget(
+def test_corpus_resource_truncates_full_content_to_budget(
     corpus_path: Path, monkeypatch
 ):
     monkeypatch.setattr(resources, "_FULL_CONTENT_BUDGET", 100)
-    out = resources.article_resource(
+    out = resources.corpus_resource(
         content_id="medium::aaa",
         content="full",
         db_path=corpus_path,
@@ -104,25 +104,25 @@ def test_vector_neighbors_returns_uris_and_scores(
     corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     out = resources.vector_neighbors(
-        article_id="medium::aaa",
+        content_id="medium::aaa",
         db_path=corpus_path,
     )
-    assert out["article_id"] == "medium::aaa"
+    assert out["content_id"] == "medium::aaa"
     assert isinstance(out["neighbors"], list)
     if out["neighbors"]:
         n = out["neighbors"][0]
-        assert n["uri"].startswith("kos://piece/article/")
+        assert n["uri"].startswith("kos://piece/corpus/")
         assert "score" in n
         assert "title" in n
         assert "snippet" in n
 
 
-def test_vector_neighbors_unknown_article_raises(
+def test_vector_neighbors_unknown_content_raises(
     corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     with pytest.raises(LookupError):
         resources.vector_neighbors(
-            article_id="does-not-exist",
+            content_id="does-not-exist",
             db_path=corpus_path,
         )
 

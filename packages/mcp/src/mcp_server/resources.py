@@ -29,10 +29,10 @@ def corpus_stats(
     briefs_dir: Path = settings.paths.briefs_dir,
     sessions_path: Path = session_store.DB_PATH,
 ) -> dict[str, Any]:
-    """Corpus-wide counts: articles by source, voice sessions, vector index sizes, notes files, briefs."""
-    articles: dict[str, int] = {}
+    """Corpus-wide counts: corpus items by source, voice sessions, vector index sizes, notes files, briefs."""
+    corpus: dict[str, int] = {}
     for src in _KNOWN_SOURCES:
-        articles[src] = store.count_contents(source_key=src, db_path=corpus_path)
+        corpus[src] = store.count_contents(source_key=src, db_path=corpus_path)
 
     contents_count = vector_store._get_collection(  # noqa: SLF001
         vector_store.COLLECTION_NAME
@@ -51,7 +51,7 @@ def corpus_stats(
     )
 
     return {
-        "articles": articles,
+        "corpus": corpus,
         "voice_sessions": _voice_session_stats(db_path=sessions_path),
         "notes_files": notes_files,
         "briefs": briefs_count,
@@ -71,16 +71,16 @@ def _voice_session_stats(*, db_path: Path = session_store.DB_PATH) -> dict[str, 
     return {"total": len(recent), "last_30d": last_30}
 
 
-def article_resource(
+def corpus_resource(
     *,
     content_id: str,
     content: str = "summary",
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
-    """Article metadata + (optional) full body. Pass ``content="full"`` for the body."""
+    """Corpus item metadata + (optional) full body. Pass ``content="full"`` for the body."""
     row = store.get_content_by_id(content_id, db_path=db_path)
     if row is None:
-        raise LookupError(f"article not found: id={content_id}")
+        raise LookupError(f"corpus item not found: id={content_id}")
 
     body = row.content_md or ""
     out: dict[str, Any] = {
@@ -108,18 +108,18 @@ def article_resource(
 
 def vector_neighbors(
     *,
-    article_id: str,
+    content_id: str,
     k: int = 10,
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
-    """Top-k semantic neighbors for an article, returned as article piece URIs with similarity scores."""
-    row = store.get_content_by_id(article_id, db_path=db_path)
+    """Top-k semantic neighbors for a corpus item, returned as corpus piece URIs with similarity scores."""
+    row = store.get_content_by_id(content_id, db_path=db_path)
     if row is None:
-        raise LookupError(f"article not found: id={article_id}")
+        raise LookupError(f"corpus item not found: id={content_id}")
 
     query_text = row.content_md[:2500] if row.content_md else (row.title or "")
     if not query_text:
-        return {"article_id": article_id, "neighbors": []}
+        return {"content_id": content_id, "neighbors": []}
 
     raw = vector_store.search(query=query_text, n_results=k + 1)
 
@@ -136,7 +136,7 @@ def vector_neighbors(
             continue
         neighbors.append(
             {
-                "uri": piece_uri("article", sibling.content_id),
+                "uri": piece_uri("corpus", sibling.content_id),
                 "title": hit.title or sibling.title,
                 "score": 1.0 - hit.distance,
                 "snippet": (hit.chunk or "")[:200],
@@ -145,7 +145,7 @@ def vector_neighbors(
         if len(neighbors) >= k:
             break
 
-    return {"article_id": article_id, "neighbors": neighbors}
+    return {"content_id": content_id, "neighbors": neighbors}
 
 
 def session_transcript(

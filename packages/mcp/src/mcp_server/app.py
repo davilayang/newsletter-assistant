@@ -70,7 +70,7 @@ mcp = FastMCP("newsletter-assistant", transport_security=_build_transport_securi
 
 @mcp.resource("kos://report/corpus-stats")
 def kos_corpus_stats() -> dict[str, Any]:
-    """Corpus-wide counts: articles by source, voice sessions, vector index sizes."""
+    """Corpus-wide counts: corpus items by source, voice sessions, vector index sizes."""
     return _resources.corpus_stats(
         corpus_path=store.DB_PATH,
         notes_dir=_notes.NOTES_DIR,
@@ -79,10 +79,14 @@ def kos_corpus_stats() -> dict[str, Any]:
     )
 
 
-@mcp.resource("kos://piece/article/{id}")
-def kos_article(id: str) -> dict[str, Any]:
-    """Article metadata + summary, by percent-encoded corpus content_id."""
-    return _resources.article_resource(
+@mcp.resource("kos://piece/corpus/{id}")
+def kos_corpus(id: str) -> dict[str, Any]:
+    """Corpus item metadata + summary, by percent-encoded content_id.
+
+    A corpus item is one saved item in corpus.db, whatever its medium (article,
+    talk, podcast, paper).
+    """
+    return _resources.corpus_resource(
         content_id=decode_id_segment(id),
         db_path=store.DB_PATH,
     )
@@ -90,9 +94,9 @@ def kos_article(id: str) -> dict[str, Any]:
 
 @mcp.resource("kos://query/neighbors/{id}")
 def kos_neighbors(id: str) -> dict[str, Any]:
-    """Top-10 semantic neighbors for an article."""
+    """Top-10 semantic neighbors for a corpus item."""
     return _resources.vector_neighbors(
-        article_id=decode_id_segment(id), db_path=store.DB_PATH
+        content_id=decode_id_segment(id), db_path=store.DB_PATH
     )
 
 
@@ -144,10 +148,10 @@ def kos_wiki(id: str) -> dict[str, Any]:
     return _resources.wiki_resource(entity_id=decode_id_segment(id))
 
 
-@mcp.resource("kos://view/article/{id}/full")
-def kos_article_full(id: str) -> dict[str, Any]:
-    """Article metadata + full body (budget-capped, `truncated` when cut)."""
-    return _resources.article_resource(
+@mcp.resource("kos://view/corpus/{id}/full")
+def kos_corpus_full(id: str) -> dict[str, Any]:
+    """Corpus item metadata + full body (budget-capped, `truncated` when cut)."""
+    return _resources.corpus_resource(
         content_id=decode_id_segment(id),
         content="full",
         db_path=store.DB_PATH,
@@ -169,16 +173,17 @@ def search_knowledge(
     k: int = 10,
     since: str | None = None,
 ) -> dict[str, Any]:
-    """Semantic search across articles, notes, sessions, and the entity wiki.
+    """Semantic search across corpus items, notes, sessions, and the entity wiki.
 
     Returns a list of URIs and snippets. Fetch full content via the
     ``kos://piece/<kind>/<id>`` resources.
 
     Args:
         query: free-text search.
-        sources: subset of ["articles", "notes", "sessions", "wiki"]; default all.
+        sources: subset of ["corpus", "notes", "sessions", "wiki"]; default all.
+            ``corpus`` is one saved item in corpus.db, whatever its medium (article, talk, podcast, paper).
         k: top-k results (max 50).
-        since: ISO date — filters articles by stored_at; other lanes are not
+        since: ISO date — filters corpus items by stored_at; other lanes are not
             currently filtered (Phase 2).
     """
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)

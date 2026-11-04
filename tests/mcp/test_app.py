@@ -85,7 +85,7 @@ async def _read(uri: str) -> dict:
     return json.loads(result.contents[0].text)
 
 
-async def test_kos_piece_article_resolves_url_based_id_through_client(
+async def test_kos_piece_corpus_resolves_url_based_id_through_client(
     corpus_path, monkeypatch
 ):
     """A URL-based content_id, percent-encoded as one segment, reads back."""
@@ -108,7 +108,7 @@ async def test_kos_piece_article_resolves_url_based_id_through_client(
     )
     monkeypatch.setattr(store, "DB_PATH", corpus_path)
 
-    body = await _read(f"kos://piece/article/{quote(content_id, safe=':')}")
+    body = await _read(f"kos://piece/corpus/{quote(content_id, safe=':')}")
 
     assert body["id"] == content_id
 
@@ -173,14 +173,14 @@ async def test_kos_piece_wiki_reads_entity_page(tmp_path, monkeypatch):
     assert body["title"] == "Agent harness"
 
 
-async def test_kos_query_neighbors_of_article(corpus_path, chroma, monkeypatch):
+async def test_kos_query_neighbors_of_corpus_item(corpus_path, chroma, monkeypatch):
     from knowledge import store
 
     monkeypatch.setattr(store, "DB_PATH", corpus_path)
 
     body = await _read("kos://query/neighbors/medium::aaa")
 
-    assert body["article_id"] == "medium::aaa"
+    assert body["content_id"] == "medium::aaa"
     assert isinstance(body["neighbors"], list)
 
 
@@ -233,7 +233,7 @@ async def test_kos_report_corpus_stats(
 
     body = await _read("kos://report/corpus-stats")
 
-    assert body["articles"]["medium"] >= 1
+    assert body["corpus"]["medium"] >= 1
     assert body["voice_sessions"]["total"] == 1
 
 
@@ -283,18 +283,18 @@ async def test_every_search_knowledge_uri_resolves_through_client(
         out = tools.search_knowledge(query="agent evaluation", db_path=corpus_path)
 
     kinds = {item["kind"] for item in out["items"]}
-    assert kinds == {"article", "session", "note", "wiki"}
+    assert kinds == {"corpus", "session", "note", "wiki"}
     for item in out["items"]:
         assert item["uri"].startswith(f"kos://piece/{item['kind']}/"), item["uri"]
         assert await _read(item["uri"])
 
 
-async def test_kos_view_article_full_returns_whole_body(corpus_path, monkeypatch):
+async def test_kos_view_corpus_full_returns_whole_body(corpus_path, monkeypatch):
     from knowledge import store
 
     monkeypatch.setattr(store, "DB_PATH", corpus_path)
 
-    body = await _read("kos://view/article/medium::aaa/full")
+    body = await _read("kos://view/corpus/medium::aaa/full")
 
     assert body["id"] == "medium::aaa"
     assert body["content"].startswith("## Body")
@@ -313,6 +313,8 @@ async def test_kos_view_article_full_returns_whole_body(corpus_path, monkeypatch
         "briefs://list",
         "extract://claims/medium::aaa",
         "wiki://e_ah",
+        "kos://piece/article/medium::aaa",
+        "kos://view/article/medium::aaa/full",
     ],
 )
 async def test_old_schemes_are_gone(uri):
@@ -324,6 +326,6 @@ async def test_extract_view_and_prompts_are_gone():
     from mcp.shared.memory import create_connected_server_and_client_session
 
     with pytest.raises(McpError, match="Unknown resource"):
-        await _read("kos://view/article/medium::aaa/extract/claims")
+        await _read("kos://view/corpus/medium::aaa/extract/claims")
     async with create_connected_server_and_client_session(app.mcp) as client:
         assert (await client.list_prompts()).prompts == []
