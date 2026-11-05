@@ -9,6 +9,18 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.67.2] — 2026-11-05
+
+### Changed
+
+- **CI runs on Ubuntu 24.04 instead of `ubuntu-latest`.** GitHub moved `ubuntu-latest` to Ubuntu 26.04, where the pinned Playwright 1.58 cannot install the headless Chromium the voice-widget browser tests need, so every run stopped before any check with `Playwright does not support chromium-headless-shell on ubuntu26.04-x64`. (`.github/workflows/ci.yml`)
+
+### Removed
+
+- **The Medium scraping experiments and the `playwright-stealth` dev dependency.** `scripts/medium_login.py`, `test_scrape_playwright.py`, `test_scrape_camoufox.py` and `headless_browser.py` were standalone experiments from before fetching moved to knowledge-pipeline's fetcher service, and nothing else used `playwright-stealth`. Playwright itself stays: `tests/frontend/test_livekit_widget.py` runs the voice widget in headless Chromium. The k8s credential bootstrap no longer lists `medium_auth.json`. (`scripts/`, `pyproject.toml`, `k8s/README.md`)
+
+---
+
 ## [0.67.1] — 2026-11-03
 
 ### Changed

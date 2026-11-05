@@ -26,7 +26,8 @@ concurrency:
 jobs:
   check:
     name: fmt + lint + mypy + tests
-    runs-on: ubuntu-latest
+    # Playwright 1.58 ships no Chromium build or system-dependency list for Ubuntu 26.04, so this job stays on 24.04 until Playwright is bumped.
+    runs-on: ubuntu-24.04
     # Not sized to the job (2m06s cold). A hung one otherwise runs to GitHub's
     # 360-minute default — a fifth of the monthly Actions allowance.
     timeout-minutes: 20
