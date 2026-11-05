@@ -85,7 +85,7 @@ def corpus_resource(
     body = row.content_md or ""
     out: dict[str, Any] = {
         "id": row.content_id,
-        "source": row.source_key,
+        "source_key": row.source_key,
         "title": row.title,
         "url": row.url,
         "author": row.author,

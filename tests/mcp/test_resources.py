@@ -57,7 +57,8 @@ def test_corpus_resource_returns_summary_by_default(corpus_path: Path):
         db_path=corpus_path,
     )
     assert out["id"] == "medium::aaa"
-    assert out["source"] == "medium"
+    assert out["source_key"] == "medium"
+    assert "source" not in out
     assert out["title"] == "Why agent evals matter"
     assert out["url"] == "https://medium.com/@jane/why-evals"
     assert "summary" in out
