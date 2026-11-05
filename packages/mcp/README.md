@@ -31,7 +31,7 @@ packages/mcp/
 ├── src/mcp_server/
 │   ├── app.py                         ← FastMCP entry — `python -m mcp_server.app`
 │   ├── resources.py                   ← pure handler functions behind the 11 `kos://` resources
-│   ├── tools.py                       ← search_knowledge (articles/notes/sessions/wiki) + update_brief_status + update_note_content handlers
+│   ├── tools.py                       ← search_knowledge (corpus/notes/sessions/wiki) + update_brief_status + update_note_content handlers
 │   └── _internal/                     ← implementation detail — not for external consumers
 │       ├── redaction.py               ← PII scrubber (reuses eval.session_scores.pii regexes)
 │       └── uri.py                     ← `kos://` id segment encoding/decoding + piece URIs
@@ -74,7 +74,7 @@ Clients add this to their `.mcp.json`:
 
 - **Id segments** — a `kos://` id is the stored id percent-encoded as one segment (`quote(id, safe=":")`), because FastMCP matches template params with `[^/]+` and does not decode them. Build URIs with `_internal/uri.py` (`piece_uri`, `encode_id_segment`) and decode in the handler (`decode_id_segment`); don't open-code it elsewhere.
 - **PII redaction** — wraps every transcript / session response. Reuses `eval.session_scores.pii` regexes (single source of truth — keep them in sync). Tracks redaction count so callers know if data was scrubbed.
-- **Budget limits** — transcripts 50 KB, full article content 200 KB. Truncation flags are surfaced in the response.
+- **Budget limits** — transcripts 50 KB, full corpus body 200 KB. Truncation flags are surfaced in the response.
 - **Auth model** — none at the application layer. Authorisation = Tailnet membership.
 
 ## How to extend

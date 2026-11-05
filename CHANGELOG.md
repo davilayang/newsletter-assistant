@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.67.3] — 2026-11-05
+
 ### Changed
 
 - **MCP calls a saved corpus item `corpus`, not `article`.** corpus.db holds talks, podcasts and papers as well as articles, so the old name misled. Hard cut, no alias: `kos://piece/corpus/{id}` and `kos://view/corpus/{id}/full` replace the `article` forms, which now fail as unknown resources; `search_knowledge` takes `sources=["corpus", ...]` and returns `kind: "corpus"`; `kos://report/corpus-stats` reports counts under `corpus`, `kos://query/neighbors/{id}` returns `content_id` instead of `article_id`, and the corpus piece and view payloads name the subscription `source_key` instead of `source`, since "source" in the shared glossary means claim provenance. A client holding an old link re-runs the search to get the new one. Checked before the cut on 2026-11-04: 0 old links in prod `data/briefs` and `data/notes`, 0 hits across all 72 text columns of prod `sessions.db`, and no MCP call carrying an old link in local Claude Code transcripts. Storage names (`contents` table, `content_id`, Chroma `contents`) and the medium sense of "article" in fetch and extraction are unchanged. (`packages/mcp/src/mcp_server/`)
