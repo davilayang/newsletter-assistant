@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.67.4] — 2026-11-05
+
 ### Added
 
 - **A tracked harvest of what NA's corpus search shows today, for checking the knowledge-pipeline searcher port.** Per probe and depth (5 and 10 chunks) it records the raw chunk ranking with full chunk text and the items MCP `search_knowledge(sources=["corpus"])` keeps, with title exactly as MCP shows it, author and url as `enrich_articles` fills them (empty strings written as null) and the saved date. It stops with the probe, depth and uri when `search_knowledge`, which embeds the ask again, keeps an item the first search did not return. It runs in the production MCP container with the asks passed as a prepended line that round-trips any text. Checked on 2026-11-05 against production `search_knowledge` for 3 probes: same uris, order and titles at depth 10, blank titles included. (`scripts/harvest_search_baseline.py`)
