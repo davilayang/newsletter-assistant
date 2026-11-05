@@ -13,7 +13,7 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ### Removed
 
-- **The Medium Playwright scraping experiments and the `playwright-stealth` dev dependency.** `scripts/medium_login.py` and `scripts/test_scrape_playwright.py` were standalone experiments from before fetching moved to knowledge-pipeline's fetcher service, and nothing else used `playwright-stealth`. Playwright itself stays: `tests/frontend/test_livekit_widget.py` runs the voice widget in headless Chromium. (`scripts/`, `pyproject.toml`)
+- **The Medium scraping experiments and the `playwright-stealth` dev dependency.** `scripts/medium_login.py`, `test_scrape_playwright.py`, `test_scrape_camoufox.py` and `headless_browser.py` were standalone experiments from before fetching moved to knowledge-pipeline's fetcher service, and nothing else used `playwright-stealth`. Playwright itself stays: `tests/frontend/test_livekit_widget.py` runs the voice widget in headless Chromium. The k8s credential bootstrap no longer lists `medium_auth.json`. (`scripts/`, `pyproject.toml`, `k8s/README.md`)
 
 ---
 

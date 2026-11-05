@@ -264,7 +264,7 @@ The frontend will be available at `https://<SERVER_IP>.sslip.io` (TLS via cert-m
 
 ### Bootstrap credentials onto the PVC
 
-Gmail OAuth tokens (`credentials.json`, `token.json`) and the Medium auth state (`medium_auth.json`) must be copied onto the PVC after it is created. 
+Gmail OAuth tokens (`credentials.json`, `token.json`) must be copied onto the PVC after it is created.
 
 ```bash
 # Start a temporary pod with the PVC mounted at /mnt.

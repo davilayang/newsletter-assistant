@@ -81,10 +81,8 @@ have said. A generic scripted summary made one scenario call its tool every time
 where a summary that had enumerated the topic did not, so reconstructions that
 freeze the assistant turn look healthier than production.
 
-## Scraping / dev utilities
+## Dev utilities
 
 | Script | Purpose |
 |---|---|
-| `headless_browser.py` | Headless browser scraping utility |
-| `test_scrape_camoufox.py` | Scraping test with Camoufox |
 | `extract_shadcn_theme.py` | Extract shadcn theme tokens |
