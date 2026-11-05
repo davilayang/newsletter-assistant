@@ -86,7 +86,5 @@ freeze the assistant turn look healthier than production.
 | Script | Purpose |
 |---|---|
 | `headless_browser.py` | Headless browser scraping utility |
-| `medium_login.py` | Medium login helper for scraping experiments |
 | `test_scrape_camoufox.py` | Scraping test with Camoufox |
-| `test_scrape_playwright.py` | Scraping test with Playwright |
 | `extract_shadcn_theme.py` | Extract shadcn theme tokens |
