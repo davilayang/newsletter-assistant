@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.67.2] — 2026-11-05
+
 ### Changed
 
 - **CI runs on Ubuntu 24.04 instead of `ubuntu-latest`.** GitHub moved `ubuntu-latest` to Ubuntu 26.04, where the pinned Playwright 1.58 cannot install the headless Chromium the voice-widget browser tests need, so every run stopped before any check with `Playwright does not support chromium-headless-shell on ubuntu26.04-x64`. (`.github/workflows/ci.yml`)
