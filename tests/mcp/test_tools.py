@@ -11,7 +11,7 @@ from mcp_server import resources, tools
 from .conftest import seed_chunk
 
 
-def test_search_knowledge_returns_articles(
+def test_search_knowledge_returns_corpus_items(
     corpus_path: Path, chroma: chromadb.ClientAPI
 ):
     out = tools.search_knowledge(query="agent evaluation", db_path=corpus_path)
@@ -21,7 +21,7 @@ def test_search_knowledge_returns_articles(
     if out["items"]:
         item = out["items"][0]
         assert {"uri", "score", "title", "snippet", "kind"} <= set(item)
-        assert item["kind"] in {"article", "session", "note"}
+        assert item["kind"] in {"corpus", "session", "note"}
         assert item["uri"].startswith(f"kos://piece/{item['kind']}/")
 
 
@@ -30,11 +30,11 @@ def test_search_knowledge_filters_sources(
 ):
     out = tools.search_knowledge(
         query="agent evaluation",
-        sources=["articles"],
+        sources=["corpus"],
         db_path=corpus_path,
     )
     for item in out["items"]:
-        assert item["kind"] == "article"
+        assert item["kind"] == "corpus"
 
 
 def test_search_knowledge_k_caps_at_50(corpus_path: Path, chroma: chromadb.ClientAPI):
@@ -49,10 +49,10 @@ def test_search_knowledge_invalid_source_raises(
         tools.search_knowledge(query="x", sources=["bogus"], db_path=corpus_path)
 
 
-def test_search_knowledge_dedupes_articles_by_content_id(
+def test_search_knowledge_dedupes_corpus_items_by_content_id(
     corpus_path: Path, chroma: chromadb.ClientAPI
 ):
-    """Vector search returns chunk-level hits; the same article content_id must
+    """Vector search returns chunk-level hits; the same content_id must
     not appear twice in the results."""
     duplicate_id = "medium::aaa"
     duplicate_hits = [
@@ -76,13 +76,13 @@ def test_search_knowledge_dedupes_articles_by_content_id(
     ):
         out = tools.search_knowledge(
             query="agent evaluation",
-            sources=["articles"],
+            sources=["corpus"],
             db_path=corpus_path,
         )
 
     uris = [item["uri"] for item in out["items"]]
     assert len(uris) == len(set(uris)), f"duplicate URIs in results: {uris}"
-    # Exactly one result for the duplicated article.
+    # Exactly one result for the duplicated corpus item.
     assert len(out["items"]) == 1
 
 
@@ -98,7 +98,7 @@ def test_search_knowledge_sessions_round_trip(
     monkeypatch.setattr(session_store, "DB_PATH", sessions_path)
     # The producer stores the session id inside source_ref ("sessions:<id>");
     # seed the conversations collection producer-shape (the `chroma` fixture
-    # only seeds articles).
+    # only seeds corpus items).
     sess = session_store.get_session(session_id_seeded, db_path=sessions_path)
     assert sess is not None
     turns = session_store.get_session_turns(session_id_seeded, db_path=sessions_path)

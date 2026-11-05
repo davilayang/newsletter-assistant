@@ -11,7 +11,7 @@ from knowledge import session_store, store, vector_store
 
 from ._internal.uri import piece_uri
 
-_VALID_SOURCES = {"articles", "notes", "sessions", "wiki"}
+_VALID_SOURCES = {"corpus", "notes", "sessions", "wiki"}
 _K_MAX = 50
 
 
@@ -23,15 +23,16 @@ def search_knowledge(
     since: str | None = None,
     db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
-    """Tool: search_knowledge — fan-out semantic search across articles, notes, sessions, and wiki.
+    """Tool: search_knowledge — fan-out semantic search across corpus items, notes, sessions, and wiki.
 
     Returns URIs only; the caller resolves full content via the resource layer.
 
     Args:
         query: free-text search.
-        sources: subset of ["articles", "notes", "sessions", "wiki"]; default all.
+        sources: subset of ["corpus", "notes", "sessions", "wiki"]; default all.
+            ``corpus`` is one saved item in corpus.db, whatever its medium (article, talk, podcast, paper).
         k: top-k results (max 50).
-        since: ISO date — filters articles by stored_at; notes/sessions/wiki
+        since: ISO date — filters corpus items by stored_at; notes/sessions/wiki
             are not currently filtered (Phase 2).
     """
     sources = sources or list(_VALID_SOURCES)
@@ -46,9 +47,9 @@ def search_knowledge(
 
     items: list[dict[str, Any]] = []
 
-    if "articles" in sources:
-        # Vector search returns chunk-level hits; one article can surface
-        # multiple chunks with the same content_id. Dedupe so each article
+    if "corpus" in sources:
+        # Vector search returns chunk-level hits; one corpus item can surface
+        # multiple chunks with the same content_id. Dedupe so each item
         # appears at most once. The producer keys chunks by content_id (the
         # corpus id) and does not carry url/author, so resolve by id.
         seen_ids: set[str] = set()
@@ -63,11 +64,11 @@ def search_knowledge(
             seen_ids.add(hit.content_id)
             items.append(
                 {
-                    "uri": piece_uri("article", row.content_id),
+                    "uri": piece_uri("corpus", row.content_id),
                     "score": 1.0 - hit.distance,
                     "title": hit.title or row.title,
                     "snippet": (hit.chunk or "")[:200],
-                    "kind": "article",
+                    "kind": "corpus",
                 }
             )
 

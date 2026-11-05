@@ -403,7 +403,7 @@ Other paths on the same hostname (path routing via Caddy — `config/Caddyfile`)
 - `https://<vm-tailnet-host>/dags` — Dagster UI (knowledge-pipeline runs as a separate compose project; webserver is exposed on the host at 127.0.0.1:3030 and Caddy reaches it via `host.docker.internal:3030`. Dagster must be started with `--path-prefix=/dags`)
 
 The server exposes:
-- **Resources** (`kos://<class>/...`; ids percent-encoded as one segment): pieces `kos://piece/{article,session,note,brief,wiki}/{id}` (note id = filename stem), view `kos://view/article/{id}/full`, queries `kos://query/neighbors/{id}`, `kos://query/notes-by-date/{date}`, `kos://query/notes`, `kos://query/briefs`, report `kos://report/corpus-stats`
+- **Resources** (`kos://<class>/...`; ids percent-encoded as one segment): pieces `kos://piece/{corpus,session,note,brief,wiki}/{id}` (corpus = one saved item in corpus.db, whatever its medium; note id = filename stem), view `kos://view/corpus/{id}/full`, queries `kos://query/neighbors/{id}`, `kos://query/notes-by-date/{date}`, `kos://query/notes`, `kos://query/briefs`, report `kos://report/corpus-stats`
 - **Tools:** `search_knowledge` (read-only semantic search), `update_brief_status` (Apply-ramp write-back — flip brief status), `update_note_content` (Edit-tool surgical replace in one voice note from a stronger agentic-CLI session)
 
 ## Setup Prerequisites

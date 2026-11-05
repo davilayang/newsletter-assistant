@@ -7,9 +7,9 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 | Surface | Item | What it returns |
 |---|---|---|
 | Resource | `kos://report/corpus-stats`               | Corpus-wide counts + last-updated timestamps; `vector_index` includes `contents`, `conversations`, and `notes` counts; includes a `briefs` count |
-| Resource | `kos://piece/article/{content_id}`        | Article metadata + 2.5k summary |
-| Resource | `kos://view/article/{content_id}/full`    | Article metadata + full body, up to 200k (`truncated` when cut) |
-| Resource | `kos://query/neighbors/{content_id}`      | Top-10 semantic neighbours (article piece URIs) + similarity scores |
+| Resource | `kos://piece/corpus/{content_id}`         | Corpus item metadata + 2.5k summary |
+| Resource | `kos://view/corpus/{content_id}/full`     | Corpus item metadata + full body, up to 200k (`truncated` when cut) |
+| Resource | `kos://query/neighbors/{content_id}`      | Top-10 semantic neighbours (corpus piece URIs) + similarity scores |
 | Resource | `kos://piece/session/{session_id}`        | PII-scrubbed transcript + summary + redaction count |
 | Resource | `kos://piece/note/{note_id}`              | One note by its filename stem; returns `{note_id, date, title, session_id, char_count, content}` |
 | Resource | `kos://query/notes-by-date/{date}`        | Day aggregate of every per-note file dated `date` (concat of `## <title>` + `> **Source:**` + body blocks); returns `{date, note_count, note_ids[], char_count, content}` |
@@ -17,11 +17,11 @@ MCP server exposing the corpus, voice-session transcripts, and notes to Claude C
 | Resource | `kos://query/briefs`                      | Metadata-only listing of all briefs, newest first (no body) |
 | Resource | `kos://piece/brief/{brief_id}`            | Full brief by id — metadata + body from `data/briefs/<date>_<slug>.md`; a read-time source-provenance block is appended to `content` when the brief has `related_artifacts` |
 | Resource | `kos://piece/wiki/{entity_id}`            | Full kp entity wiki page — summary, `has_derived`, body, `## <Section>` split, related titles, source refs; backed by `knowledge.wiki_pages.fetch_entity`; raises `LookupError` when the entity is pruned or absent |
-| Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across articles, notes, sessions, and the entity wiki (`sources` subset of `["articles", "notes", "sessions", "wiki"]`) |
+| Tool     | `search_knowledge(query, sources, k, since)` | Semantic search across corpus items, notes, sessions, and the entity wiki (`sources` subset of `["corpus", "notes", "sessions", "wiki"]`) |
 | Tool     | `update_brief_status(brief_id, status)`   | Apply-ramp write-back — flip a brief to `done`/`dropped`/`drafted` |
 | Tool     | `update_note_content(note_id, old_str, new_str)` | Edit-tool-style surgical replace inside one voice note's body (frontmatter is off-limits); `note_id` = filename stem of a `data/notes/<date>_<slug>-<shortid>.md` file, surfaced by `kos://query/notes` |
 
-Every URI is `kos://<class>/...`: `piece` (one item; `search_knowledge` returns only these), `view` (another rendering of a piece), `query`, `report`. An id is one path segment, percent-encoded with `urllib.parse.quote(id, safe=":")`, so an article whose id contains a URL stays one segment; build URIs with `mcp_server._internal.uri`.
+Every URI is `kos://<class>/...`: `piece` (one item; `search_knowledge` returns only these), `view` (another rendering of a piece), `query`, `report`. A `corpus` piece is one saved item in corpus.db, whatever its medium (article, talk, podcast, paper). An id is one path segment, percent-encoded with `urllib.parse.quote(id, safe=":")`, so a corpus item whose id contains a URL stays one segment; build URIs with `mcp_server._internal.uri`.
 
 ## Folder layout
 
@@ -31,7 +31,7 @@ packages/mcp/
 ├── src/mcp_server/
 │   ├── app.py                         ← FastMCP entry — `python -m mcp_server.app`
 │   ├── resources.py                   ← pure handler functions behind the 11 `kos://` resources
-│   ├── tools.py                       ← search_knowledge (articles/notes/sessions/wiki) + update_brief_status + update_note_content handlers
+│   ├── tools.py                       ← search_knowledge (corpus/notes/sessions/wiki) + update_brief_status + update_note_content handlers
 │   └── _internal/                     ← implementation detail — not for external consumers
 │       ├── redaction.py               ← PII scrubber (reuses eval.session_scores.pii regexes)
 │       └── uri.py                     ← `kos://` id segment encoding/decoding + piece URIs
@@ -74,7 +74,7 @@ Clients add this to their `.mcp.json`:
 
 - **Id segments** — a `kos://` id is the stored id percent-encoded as one segment (`quote(id, safe=":")`), because FastMCP matches template params with `[^/]+` and does not decode them. Build URIs with `_internal/uri.py` (`piece_uri`, `encode_id_segment`) and decode in the handler (`decode_id_segment`); don't open-code it elsewhere.
 - **PII redaction** — wraps every transcript / session response. Reuses `eval.session_scores.pii` regexes (single source of truth — keep them in sync). Tracks redaction count so callers know if data was scrubbed.
-- **Budget limits** — transcripts 50 KB, full article content 200 KB. Truncation flags are surfaced in the response.
+- **Budget limits** — transcripts 50 KB, full corpus body 200 KB. Truncation flags are surfaced in the response.
 - **Auth model** — none at the application layer. Authorisation = Tailnet membership.
 
 ## How to extend
