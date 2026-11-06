@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.67.5] — 2026-11-06
+
 ### Changed
 
 - **Every note now names its id in its frontmatter, as `note_id`, set to the filename stem.** Notes and briefs then share one rule for other repos: the id is a header field (`note_id`, `brief_id`), so knowledge-pipeline can read it without depending on NA's filename pattern. No id changes; the stem stays what NA opens a note by. A note whose header `note_id` disagrees with its filename is skipped as malformed, with a warning, by `read_note` and `list_notes`; notes without the field still read. Existing notes get the line from a one-off backfill that inserts it as text, so each file is otherwise byte-identical. (`packages/core/src/core/notes.py`, `scripts/migrate_note_id_header.py`)
