@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.67.8] — 2026-11-06
+
+### Changed
+
+- **`poe check` makes no API calls.** `tests/eval/test_spoken_turn_judge.py` called Claude live whenever `ANTHROPIC_API_KEY` was set, because it was gated on the key rather than marked `eval`. So every local `poe check` on a machine with the key paid for three judge calls, while CI, with no key, skipped them. The test is now marked `eval`, and `poe test` blanks every paid or cloud key (Anthropic, OpenAI, Groq, Ollama, Jev, the eval key, Langfuse) over `.env`. A future test that forgets the marker then skips instead of calling out. With every key blanked the suite still passes in full: 1851 passed, 1 skipped. (`pyproject.toml` `[tool.poe.tasks.test]`, `tests/eval/test_spoken_turn_judge.py`)
+
+---
+
 ## [0.67.7] — 2026-11-06
 
 ### Changed

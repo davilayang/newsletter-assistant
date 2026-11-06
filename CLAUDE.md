@@ -123,7 +123,7 @@ uv run <command>     # Run a command in the project virtualenv
 
 ```bash
 uv run poe check         # Run all checks: fmt, lint, mypy, tests
-uv run poe test          # Run tests (pytest -v)
+uv run poe test          # Run non-eval tests in parallel, with every API key blanked so no test makes a live call
 uv run poe fmt-fix       # Auto-fix formatting with black
 uv run poe lint-fix      # Auto-fix linting with ruff
 uv run poe fix           # Auto-fix formatting + linting
