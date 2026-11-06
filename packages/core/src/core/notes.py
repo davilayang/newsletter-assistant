@@ -101,6 +101,10 @@ def _row_from(fm: dict, body: str, path: Path) -> NoteRow:
     m = _FILENAME_RE.match(note_id)
     if m is None:
         raise ValueError(f"filename does not match per-note pattern: {path.name}")
+    # The header `note_id` is what other repos read as the id; the stem is
+    # what NA opens by. A disagreement is malformed, not resolved either way.
+    if "note_id" in fm and fm["note_id"] != note_id:
+        raise ValueError(f"header note_id {fm['note_id']!r} != filename stem")
     day = date.fromisoformat(m.group(1))
     updated_raw = fm.get("updated_at")
     updated_at: datetime | None = None
@@ -184,9 +188,10 @@ def read_note(note_id: str, notes_dir: Path | None = None) -> NoteRow | None:
         return None
     try:
         fm, body = _parse(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return _row_from(fm, body, path)
+    except (OSError, ValueError) as exc:
+        log.warning("skipping malformed note %s: %s", path, exc)
         return None
-    return _row_from(fm, body, path)
 
 
 def save_note(
@@ -223,6 +228,7 @@ def save_note(
     final_path = target_dir / f"{note_id}.md"
 
     fm = {
+        "note_id": note_id,
         "title": article_title,
         "date": day.isoformat(),
         "source": source,

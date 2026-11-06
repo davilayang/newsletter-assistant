@@ -210,8 +210,8 @@ packages/
     gmail/
       client.py           # OAuth 2.0 auth flow + Gmail service client; non-interactive auth raises GmailAuthRevoked instead of opening a browser
       ops.py              # list_messages, get_message_content, get_message_html_body (headless: interactive=False, dead token raises GmailAuthRevoked)
-    notes.py              # Per-note markdown writer → data/notes/<date>_<slug>-<shortid>.md (YAML frontmatter + body); one file per note, deterministic shortid (sha256(title|session_id|date)[:6])
-    briefs.py             # File-based brief store — save_brief, read_brief, list_briefs, count_briefs; BriefRow; writes to data/briefs/<uuid7>_<slug>.md
+    notes.py              # Per-note markdown writer → data/notes/<date>_<slug>-<shortid>.md (YAML frontmatter + body); one file per note, deterministic shortid (sha256(title|session_id|date|body)[:6]); the frontmatter repeats the filename stem as `note_id`, and a note whose header `note_id` differs from its stem is skipped as malformed
+    briefs.py             # File-based brief store — save_brief, read_brief, list_briefs, count_briefs; BriefRow; writes to data/briefs/<date>_<slug>-<first 8 chars of brief_id>.md; the id is the uuid7 `brief_id` in the YAML frontmatter, not the filename
     extraction/           # Pydantic schemas for the extraction payload NA validates kp's response against — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)
       schemas.py
     grounding_format.py   # format_numbered_source(units) — single-writer for the `[i] unit` numbered-citable-source join, shared by the ask_about_content prod path (agent/tools/content.py) and the grounding eval runners (packages/eval/src/eval/merge_gates/answer_faithfulness, grader_validation/verifier, grader_validation/statement_faithfulness) so prod and eval never drift on citation-index formatting
@@ -316,7 +316,7 @@ data/                     # Runtime — gitignored
   sessions.db             # Voice session transcripts + per-turn audit
   user_model.db           # Durable user model — facts + profile_attrs (never pruned)
   notes/                  # Saved voice session notes — one markdown file per note (`<date>_<slug>-<shortid>.md`) with YAML frontmatter
-  briefs/                 # MCP exit-ramp briefs — one .md file per brief (<uuid7>_<slug>.md)
+  briefs/                 # MCP exit-ramp briefs — one .md file per brief (<date>_<slug>-<first 8 chars of brief_id>.md; id = frontmatter `brief_id`)
   chroma/                 # (no longer used) — vector recall now reads the shared Chroma HTTP server owned by knowledge-pipeline; no local index
   research_output/        # Legacy artifacts from the retired research panel — retained on disk, no longer written
 

@@ -700,3 +700,47 @@ def test_set_note_entities_missing_note_returns_none(tmp_path):
 def test_set_note_entities_rejects_bad_note_id(tmp_path):
     with pytest.raises(ValueError, match="note_id must match"):
         set_note_entities("../etc/passwd", ["x"], notes_dir=tmp_path)
+
+
+# ── note_id header field ─────────────────────────────────────────────────────
+
+
+def _fm(path):
+    head, _, _ = path.read_text(encoding="utf-8")[4:].partition("\n---\n")
+    return yaml.safe_load(head)
+
+
+def test_save_note_writes_note_id_equal_to_filename_stem(tmp_path):
+    path = save_note("Body.", "My Note", "https://x/a", notes_dir=tmp_path)
+    assert _fm(path)["note_id"] == path.stem
+
+
+def test_note_whose_header_note_id_differs_from_stem_is_skipped(tmp_path, caplog):
+    path = save_note("Body.", "My Note", "https://x/a", notes_dir=tmp_path)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace(f"note_id: {path.stem}", "note_id: other"))
+
+    assert read_note(path.stem, notes_dir=tmp_path) is None
+    assert list_notes(notes_dir=tmp_path) == []
+    assert "note_id" in caplog.text
+
+
+def test_note_edits_keep_the_note_id_header(tmp_path):
+    path = save_note("Body text.", "My Note", "https://x/a", notes_dir=tmp_path)
+    set_note_promote(path.stem, True, notes_dir=tmp_path)
+    set_note_entities(path.stem, ["Ent"], notes_dir=tmp_path)
+    update_note_content(
+        note_id=path.stem, old_str="Body", new_str="Edited", notes_dir=tmp_path
+    )
+    assert _fm(path)["note_id"] == path.stem
+    assert read_note(path.stem, notes_dir=tmp_path) is not None
+
+
+def test_note_without_note_id_header_still_reads(tmp_path):
+    path = save_note("Body.", "My Note", "https://x/a", notes_dir=tmp_path)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace(f"note_id: {path.stem}\n", ""))
+
+    assert "note_id" not in _fm(path)
+    assert read_note(path.stem, notes_dir=tmp_path).note_id == path.stem
+    assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [path.stem]
