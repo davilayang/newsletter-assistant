@@ -16,44 +16,71 @@ lane's reference caller keeps:
   `knowledge.wiki_pages` calls, since the agent package is not installed in the
   MCP container.
 
-It exits non-zero when `search_knowledge`, which embeds the ask again, keeps
-an item the first search did not return; rerun when it does.
+`search_knowledge` embeds the ask again, so for corpus, sessions and notes it
+exits non-zero when MCP's ids differ from the first search's, after that
+lane's drop rule, in either direction; rerun when it does. It also exits when
+briefs or wiki hits exist but their source does not read back (no brief on
+disk, or no loadable `resolve.json`), since an empty reference would let any
+searcher pass.
 
-It reads the live Chroma, corpus.db, sessions.db, the notes and briefs
-directories and kp's wiki files (the `/kp-data` mount), so it runs inside the production MCP
-container, whose stdin carries the script itself. The asks (`asks.json`,
-`{"<probe_id>": "<ask>"}`) travel as a prepended line built by `--prelude`:
+It reads Chroma, corpus.db, sessions.db, the notes and briefs directories and
+kp's wiki files. The port check compares against copies of every one of them
+taken in the same session as the harvest, so both sides see the same data; the
+only live input is Chroma, which is why the harvest runs straight after the
+copy. Two ways to run it, both read-only on the VM.
+
+Locally, against read-only copies plus a tunnel to kp's Chroma, which listens
+only on the VM's loopback. `sqlite3 -readonly .dump` reads each live WAL
+database without writing to it, and NA's settings require a `queue.db` beside
+`SIBLING_DATA_DIR`, so an empty one stands in:
 
     out=~/GitHub/knowledge-pipeline/data/eval_snapshots/$(date -u +%Y%m%dT%H%M%S)
-    mkdir -p "$out"
+    mkdir -p "$out/na" "$out/kp"
+    for db in corpus sessions; do
+      ssh hcloud "sqlite3 -readonly ~/newsletter-assistant/data/$db.db .dump" \
+        | sqlite3 "$out/na/$db.db"
+    done
+    rsync -a hcloud:newsletter-assistant/data/notes \
+      hcloud:newsletter-assistant/data/briefs "$out/na/"
+    rsync -a hcloud:knowledge-pipeline/data/wiki "$out/kp/"
+    touch "$out/kp/queue.db"
+    ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 hcloud &
+    DATA_DIR="$out/na" SIBLING_DATA_DIR="$out/kp" \
+      CHROMA_HOST=127.0.0.1 CHROMA_PORT=18000 \
+      uv run python scripts/harvest_search_baseline.py < asks.json > "$out/harvest.json"
+    kill %1
+
+Or inside the production MCP container, which has every source mounted, with
+the script on stdin and the asks (`asks.json`, `{"<probe_id>": "<ask>"}`) as a
+prepended line built by `--prelude`:
+
     { uv run python scripts/harvest_search_baseline.py --prelude < asks.json; \
       cat scripts/harvest_search_baseline.py; } \
       | ssh hcloud 'docker exec -i newsletter-assistant-mcp_server-1 python -' \
       > "$out/harvest.json"
 
-In the same session, copy corpus.db off the VM with SQLite's backup API over a
-read-only connection, which takes a consistent snapshot of the live WAL
-database without writing to it:
+In that case copy the same sources in the same session: corpus.db and
+sessions.db with the `.dump` loop above, and the notes, briefs and wiki
+directories with the two `rsync` lines.
 
-    ssh hcloud 'docker exec newsletter-assistant-mcp_server-1 python -c "import sqlite3; s = sqlite3.connect(\"file:/app/data/corpus.db?mode=ro\", uri=True); d = sqlite3.connect(\"/tmp/corpus.db\"); s.backup(d); d.close()" && docker exec newsletter-assistant-mcp_server-1 sh -c "cat /tmp/corpus.db; rm /tmp/corpus.db"' \
-      > "$out/corpus.db"
-
-Both files hold private titles and chunks: they go to knowledge-pipeline's
+Every output holds private titles and chunks: it goes to knowledge-pipeline's
 gitignored `data/eval_snapshots/`, never to a tracked path.
 """
 
 import json
 import sys
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
 
 from core import briefs, notes
 from knowledge import session_store, store, vector_store, wiki_pages
 from mcp_server import tools
-from mcp_server._internal.uri import piece_uri
+
+# The MCP package README names `_internal.uri` the single kos:// uri encoder.
+from mcp_server._internal.uri import decode_id_segment, piece_uri
 
 DEPTHS = (5, 10)
 
@@ -73,8 +100,8 @@ def harvest(
                     "corpus": _corpus(ask, depth, db_path, where),
                     "sessions": _sessions(ask, depth, where),
                     "notes": _notes_lane(ask, depth, where),
-                    "briefs": _briefs_lane(ask, depth),
-                    "wiki": _wiki(ask, depth),
+                    "briefs": _briefs_lane(ask, depth, where),
+                    "wiki": _wiki(ask, depth, where),
                 }
             }
         probes[probe_id] = {"ask": ask, "depths": per_depth}
@@ -96,6 +123,7 @@ def _corpus(ask: str, depth: int, db_path: Path, where: str) -> dict[str, Any]:
         "corpus",
         depth,
         _first_by(hits, lambda h: h.content_id),
+        lambda cid: store.get_content_by_id(cid, db_path=db_path) is not None,
         where,
         db_path=db_path,
     ):
@@ -125,24 +153,27 @@ def _mcp_items(
     lane: str,
     depth: int,
     first: dict[str, Any],
+    keep: Callable[[str], bool],
     where: str,
     db_path: Path = store.DB_PATH,
 ) -> list[tuple[dict[str, Any], str, Any]]:
     """MCP `search_knowledge` items for one lane, each with its decoded id and
     the first-ranked chunk of that id from the harvest's own search.
+
     `search_knowledge` embeds the ask again, so a near-tie at the depth boundary
-    can keep an id that search did not return; that exits, to be rerun."""
-    out = []
+    can rank differently. The first search's ids, in rank order, with the
+    lane's own drop rule (`keep`) applied, must equal MCP's ids; any difference
+    either way exits, to be rerun."""
     found = tools.search_knowledge(query=ask, sources=[lane], k=depth, db_path=db_path)
-    for item in found["items"]:
-        id_ = unquote(item["uri"].rsplit("/", 1)[1])
-        if id_ not in first:
-            sys.exit(
-                f"{where}: {item['uri']} is not in "
-                "the first search's chunks (a near-tie re-ranked); rerun"
-            )
-        out.append((item, id_, first[id_]))
-    return out
+    items = found["items"]
+    got = [decode_id_segment(item["uri"].rsplit("/", 1)[1]) for item in items]
+    expected = [id_ for id_ in first if id_ and keep(id_)]
+    if got != expected:
+        sys.exit(
+            f"{where}: MCP kept {got}, the first search gives {expected} "
+            "(a near-tie re-ranked); rerun"
+        )
+    return [(item, id_, first[id_]) for item, id_ in zip(items, got)]
 
 
 def _first_by(hits: list[Any], key: Any) -> dict[str, Any]:
@@ -157,7 +188,12 @@ def _sessions(ask: str, depth: int, where: str) -> dict[str, Any]:
     hits = vector_store.search_conversations(ask, n_results=depth)
     items = []
     for item, sid, hit in _mcp_items(
-        ask, "sessions", depth, _first_by(hits, lambda h: h.session_id), where
+        ask,
+        "sessions",
+        depth,
+        _first_by(hits, lambda h: h.session_id),
+        _session_stored,
+        where,
     ):
         row = session_store.get_session(sid)
         items.append(
@@ -177,6 +213,15 @@ def _sessions(ask: str, depth: int, where: str) -> dict[str, Any]:
     }
 
 
+def _session_stored(session_id: str) -> bool:
+    """MCP's sessions drop rule: a session no longer stored, or whose row does
+    not parse, is dropped."""
+    try:
+        return session_store.get_session(session_id) is not None
+    except ValueError:
+        return False
+
+
 def _note_id(source_ref: str) -> str:
     return source_ref.removeprefix("local:").removesuffix(".md")
 
@@ -185,7 +230,12 @@ def _notes_lane(ask: str, depth: int, where: str) -> dict[str, Any]:
     hits = vector_store.search_notes(ask, n_results=depth)
     items = []
     for item, note_id, hit in _mcp_items(
-        ask, "notes", depth, _first_by(hits, lambda h: _note_id(h.source_ref)), where
+        ask,
+        "notes",
+        depth,
+        _first_by(hits, lambda h: _note_id(h.source_ref)),
+        lambda note_id: notes.read_note(note_id) is not None,
+        where,
     ):
         row = notes.read_note(note_id)
         items.append(
@@ -209,15 +259,20 @@ def _file(hit: Any) -> str:
     return str(hit.source_ref).removeprefix("local:")
 
 
-def _briefs_lane(ask: str, depth: int) -> dict[str, Any]:
+def _briefs_lane(ask: str, depth: int, where: str) -> dict[str, Any]:
     """Voice `recall`'s briefs behaviour at this depth: a hit's file name maps to
     its brief, one item per brief in rank order, a file not on disk dropped. MCP
     has no briefs lane, and the agent package is not in the MCP container, so
     this follows the voice code with the same `core.briefs` reads. Each chunk
     record also carries the `brief_id` from that file's frontmatter (null when
-    the file is gone), since a brief's filename holds only its first 8 chars."""
+    the file is gone), since a brief's filename holds only its first 8 chars.
+
+    Hits with no brief reading back means the briefs directory is missing or
+    unreadable; that exits, since an empty reference would match any searcher."""
     hits = vector_store.search_briefings(ask, n_results=depth)
     by_name = {r.path.name: r for r in briefs.list_briefs(limit=1_000_000)}
+    if hits and not by_name:
+        sys.exit(f"{where}: {len(hits)} brief hits but no brief reads back from briefs")
     items = []
     seen: set[str] = set()
     for h in hits:
@@ -250,12 +305,18 @@ def _briefs_lane(ask: str, depth: int) -> dict[str, Any]:
     }
 
 
-def _wiki(ask: str, depth: int) -> dict[str, Any]:
+def _wiki(ask: str, depth: int, where: str) -> dict[str, Any]:
     """Voice `recall`'s wiki behaviour at this depth: each hit resolves to its
     page through kp's wiki files, with the hit's page_hash so a page rendered
-    since indexing comes back stale, and a pruned page is dropped. `related`
-    keeps the first four, the most the search contract carries."""
+    since indexing comes back stale, and a pruned page is dropped. `related` is
+    the page field, capped at 4; voice's rendering cleanup is not applied.
+
+    Hits with an unreadable `resolve.json` would drop every page and leave an
+    empty reference that any searcher matches; that exits instead. It reads
+    resolve.json through `wiki_pages`' own loader, the one `fetch_entity` uses."""
     hits = vector_store.search_wiki(ask, n_results=depth)
+    if hits and wiki_pages._load_resolve() is None:
+        sys.exit(f"{where}: {len(hits)} wiki hits but resolve.json does not load")
     items = []
     for h in hits:
         page = wiki_pages.fetch_entity(h.entity_id, h.page_hash)

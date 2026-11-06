@@ -116,6 +116,54 @@ def test_harvest_exits_when_an_item_has_no_chunk_from_the_first_search(tmp_path:
         harvest({"7": "agent evals"}, depths=(5,), db_path=db)
 
 
+def test_harvest_exits_when_mcp_drops_an_item_the_first_search_keeps(tmp_path: Path):
+    """The near-tie guard runs both ways: the first search's ids, deduped and
+    filtered by the lane's own drop rule, must equal MCP's, so MCP losing an
+    item the first search kept also exits."""
+    db = tmp_path / "corpus.db"
+    _seed(db, "kp_queue::abc", "A")
+    _seed(db, "web::other", "B")
+    first = [
+        SearchResult(chunk="a", distance=0.4, content_id="kp_queue::abc"),
+        SearchResult(chunk="b", distance=0.5, content_id="web::other"),
+    ]
+    second = [SearchResult(chunk="a", distance=0.4, content_id="kp_queue::abc")]
+
+    with (
+        patch("knowledge.vector_store.search", side_effect=[first, second]),
+        pytest.raises(SystemExit, match="probe 7, depth 5: .*web::other"),
+    ):
+        harvest({"7": "agent evals"}, depths=(5,), db_path=db)
+
+
+def test_harvest_exits_when_wiki_hits_exist_but_resolve_json_is_unreadable(
+    tmp_path: Path,
+):
+    """A missing or unreadable resolve.json would drop every wiki hit and leave
+    an empty reference that any searcher matches; it exits instead."""
+    hits = [WikiHit(entity_id="e1", summary="s", distance=0.2)]
+    with (
+        patch("knowledge.vector_store.search_wiki", return_value=hits),
+        patch("knowledge.wiki_pages._load_resolve", return_value=None),
+        pytest.raises(SystemExit, match="probe 7, depth 5: .*resolve.json"),
+    ):
+        harvest({"7": "rag"}, depths=(5,), db_path=tmp_path / "corpus.db")
+
+
+def test_harvest_exits_when_brief_hits_exist_but_no_brief_reads_back(
+    tmp_path: Path,
+):
+    """An empty or unreadable briefs directory would drop every brief hit and
+    leave an empty reference; it exits instead."""
+    hits = [SearchResult(chunk="a", distance=0.3, source_ref="local:a.md")]
+    with (
+        patch("knowledge.vector_store.search_briefings", return_value=hits),
+        patch("core.briefs.list_briefs", return_value=[]),
+        pytest.raises(SystemExit, match="probe 7, depth 5: .*briefs"),
+    ):
+        harvest({"7": "rag"}, depths=(5,), db_path=tmp_path / "corpus.db")
+
+
 def test_prelude_round_trips_asks_exactly():
     """The asks travel as a line prepended to the script, so quotes,
     backslashes and an escaped slash must survive it unchanged."""
@@ -287,6 +335,7 @@ def test_wiki_lane_follows_voice_resolve_drop_and_stale(tmp_path: Path):
 
     with (
         patch("knowledge.vector_store.search_wiki", return_value=hits),
+        patch("knowledge.wiki_pages._load_resolve", return_value={"e1": {}}),
         patch("knowledge.wiki_pages.fetch_entity", side_effect=fetch),
     ):
         out = harvest({"7": "rag"}, depths=(5,), db_path=tmp_path / "corpus.db")
