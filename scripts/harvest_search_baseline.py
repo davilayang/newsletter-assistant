@@ -17,25 +17,29 @@ lane's reference caller keeps:
   MCP container.
 
 `search_knowledge` embeds the ask again, so for corpus, sessions and notes it
-exits non-zero when MCP's ids differ from the first search's, after that
-lane's drop rule, in either direction; rerun when it does. It also exits when
-briefs or wiki hits exist but their source does not read back (no brief on
-disk, or no loadable `resolve.json`), since an empty reference would let any
-searcher pass.
+exits non-zero when MCP keeps a different set of ids from the first search's,
+after that lane's drop rule; rerun when it does. A pure reorder is kept, in
+MCP's order, since the port check tolerates tie swaps. It also exits when a
+source does not read back: brief hits with no brief on disk (an unreadable
+directory, or an index whose briefs were all deleted), wiki hits with no
+loadable `resolve.json`, or a wiki hit whose page file resolve.json names is
+missing on disk (a partial copy). An empty or short reference would let a
+broken searcher pass.
 
 It reads Chroma, corpus.db, sessions.db, the notes and briefs directories and
 kp's wiki files. The port check compares against copies of every one of them
-taken in the same session as the harvest, so both sides see the same data; the
-only live input is Chroma, which is why the harvest runs straight after the
-copy. Two ways to run it, both read-only on the VM.
-
-Locally, against read-only copies plus a tunnel to kp's Chroma, which listens
-only on the VM's loopback. `sqlite3 -readonly .dump` reads each live WAL
-database without writing to it, and NA's settings require a `queue.db` beside
-`SIBLING_DATA_DIR`, so an empty one stands in:
+taken in the same session as the harvest, so both sides see the same data. Two
+ways to run it, both read-only on the VM, writing to the same place:
 
     out=~/GitHub/knowledge-pipeline/data/eval_snapshots/$(date -u +%Y%m%dT%H%M%S)
     mkdir -p "$out/na" "$out/kp"
+
+Locally, against read-only copies plus a tunnel to kp's Chroma, which listens
+only on the VM's loopback. Here the only live input is Chroma, which is why the
+harvest runs straight after the copy. `sqlite3 -readonly .dump` reads each live
+WAL database without writing to it, and NA's settings require a `queue.db`
+beside `SIBLING_DATA_DIR`, so an empty one stands in:
+
     for db in corpus sessions; do
       ssh hcloud "sqlite3 -readonly ~/newsletter-assistant/data/$db.db .dump" \
         | sqlite3 "$out/na/$db.db"
@@ -61,7 +65,8 @@ prepended line built by `--prelude`:
 
 In that case copy the same sources in the same session: corpus.db and
 sessions.db with the `.dump` loop above, and the notes, briefs and wiki
-directories with the two `rsync` lines.
+directories with the two `rsync` lines. The container reads live files, so the
+copies and the harvest can differ if anything is written in between.
 
 Every output holds private titles and chunks: it goes to knowledge-pipeline's
 gitignored `data/eval_snapshots/`, never to a tracked path.
@@ -161,14 +166,15 @@ def _mcp_items(
     the first-ranked chunk of that id from the harvest's own search.
 
     `search_knowledge` embeds the ask again, so a near-tie at the depth boundary
-    can rank differently. The first search's ids, in rank order, with the
-    lane's own drop rule (`keep`) applied, must equal MCP's ids; any difference
-    either way exits, to be rerun."""
+    can rank differently. The first search's ids, with the lane's own drop rule
+    (`keep`) applied, must be the same set as MCP's ids; an id kept by one and
+    not the other exits, to be rerun. A pure reorder is kept, in MCP's order,
+    since the port check tolerates tie swaps."""
     found = tools.search_knowledge(query=ask, sources=[lane], k=depth, db_path=db_path)
     items = found["items"]
     got = [decode_id_segment(item["uri"].rsplit("/", 1)[1]) for item in items]
     expected = [id_ for id_ in first if id_ and keep(id_)]
-    if got != expected:
+    if set(got) != set(expected):
         sys.exit(
             f"{where}: MCP kept {got}, the first search gives {expected} "
             "(a near-tie re-ranked); rerun"
@@ -268,7 +274,8 @@ def _briefs_lane(ask: str, depth: int, where: str) -> dict[str, Any]:
     the file is gone), since a brief's filename holds only its first 8 chars.
 
     Hits with no brief reading back means the briefs directory is missing or
-    unreadable; that exits, since an empty reference would match any searcher."""
+    unreadable, or the index still holds briefs that were all deleted; either
+    way it exits, since an empty reference would match any searcher."""
     hits = vector_store.search_briefings(ask, n_results=depth)
     by_name = {r.path.name: r for r in briefs.list_briefs(limit=1_000_000)}
     if hits and not by_name:
@@ -305,6 +312,20 @@ def _briefs_lane(ask: str, depth: int, where: str) -> dict[str, Any]:
     }
 
 
+def _exit_if_page_file_missing(entity_id: str, where: str) -> None:
+    """Exit when resolve.json names a page file for this entity that is not on
+    disk, resolved the way `fetch_entity` resolves it."""
+    resolve = wiki_pages._load_resolve() or {}
+    ent = resolve.get("entities", {}).get(entity_id)
+    wiki = wiki_pages._wiki_dir()
+    if isinstance(ent, dict) and ent.get("file") and wiki is not None:
+        if not (wiki / ent["file"]).exists():
+            sys.exit(
+                f"{where}: wiki entity {entity_id} points at {ent['file']}, "
+                "which is not on disk (partial copy of kp's wiki?)"
+            )
+
+
 def _wiki(ask: str, depth: int, where: str) -> dict[str, Any]:
     """Voice `recall`'s wiki behaviour at this depth: each hit resolves to its
     page through kp's wiki files, with the hit's page_hash so a page rendered
@@ -313,7 +334,9 @@ def _wiki(ask: str, depth: int, where: str) -> dict[str, Any]:
 
     Hits with an unreadable `resolve.json` would drop every page and leave an
     empty reference that any searcher matches; that exits instead. It reads
-    resolve.json through `wiki_pages`' own loader, the one `fetch_entity` uses."""
+    resolve.json through `wiki_pages`' own loader, the one `fetch_entity` uses.
+    A dropped hit whose resolve entry names a page file missing on disk means a
+    partial copy of kp's wiki, and also exits."""
     hits = vector_store.search_wiki(ask, n_results=depth)
     if hits and wiki_pages._load_resolve() is None:
         sys.exit(f"{where}: {len(hits)} wiki hits but resolve.json does not load")
@@ -321,6 +344,7 @@ def _wiki(ask: str, depth: int, where: str) -> dict[str, Any]:
     for h in hits:
         page = wiki_pages.fetch_entity(h.entity_id, h.page_hash)
         if page is None:
+            _exit_if_page_file_missing(h.entity_id, where)
             continue
         items.append(
             {

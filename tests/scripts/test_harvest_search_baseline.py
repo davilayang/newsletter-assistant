@@ -136,6 +136,45 @@ def test_harvest_exits_when_mcp_drops_an_item_the_first_search_keeps(tmp_path: P
         harvest({"7": "agent evals"}, depths=(5,), db_path=db)
 
 
+def test_harvest_keeps_mcp_order_when_only_the_order_differs(tmp_path: Path):
+    """The near-tie guard compares membership, not order: a tied pair swapping
+    places between the two embeddings is kept, in MCP's order, since the port
+    check tolerates tie swaps."""
+    db = tmp_path / "corpus.db"
+    _seed(db, "kp_queue::abc", "A")
+    _seed(db, "web::other", "B")
+    first = [
+        SearchResult(chunk="a", distance=0.4, content_id="kp_queue::abc"),
+        SearchResult(chunk="b", distance=0.40001, content_id="web::other"),
+    ]
+    second = [
+        SearchResult(chunk="b", distance=0.4, content_id="web::other"),
+        SearchResult(chunk="a", distance=0.40001, content_id="kp_queue::abc"),
+    ]
+
+    with patch("knowledge.vector_store.search", side_effect=[first, second]):
+        out = harvest({"7": "agent evals"}, depths=(5,), db_path=db)
+
+    uris = [i["uri"] for i in _lane(out, "corpus")["items"]]
+    assert uris == ["kos://piece/corpus/web::other", "kos://piece/corpus/kp_queue::abc"]
+
+
+def test_harvest_exits_when_a_resolved_wiki_page_file_is_missing(tmp_path: Path):
+    """A hit whose entity resolve.json still points at a file that is not on
+    disk means a partial copy of kp's wiki; dropping it would understate the
+    reference, so it exits."""
+    hits = [WikiHit(entity_id="e1", summary="s", distance=0.2)]
+    resolve = {"schema_version": 1, "entities": {"e1": {"file": "pages/e1.md"}}}
+    with (
+        patch("knowledge.vector_store.search_wiki", return_value=hits),
+        patch("knowledge.wiki_pages._load_resolve", return_value=resolve),
+        patch("knowledge.wiki_pages._wiki_dir", return_value=tmp_path),
+        patch("knowledge.wiki_pages.fetch_entity", return_value=None),
+        pytest.raises(SystemExit, match="probe 7, depth 5: .*e1"),
+    ):
+        harvest({"7": "rag"}, depths=(5,), db_path=tmp_path / "corpus.db")
+
+
 def test_harvest_exits_when_wiki_hits_exist_but_resolve_json_is_unreadable(
     tmp_path: Path,
 ):
@@ -335,7 +374,10 @@ def test_wiki_lane_follows_voice_resolve_drop_and_stale(tmp_path: Path):
 
     with (
         patch("knowledge.vector_store.search_wiki", return_value=hits),
-        patch("knowledge.wiki_pages._load_resolve", return_value={"e1": {}}),
+        patch(
+            "knowledge.wiki_pages._load_resolve",
+            return_value={"schema_version": 1, "entities": {"e1": {}}},
+        ),
         patch("knowledge.wiki_pages.fetch_entity", side_effect=fetch),
     ):
         out = harvest({"7": "rag"}, depths=(5,), db_path=tmp_path / "corpus.db")
