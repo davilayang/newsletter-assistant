@@ -11,9 +11,12 @@ import pytest
 from core.config import settings
 from core.verification import judge_spoken_turn
 
-pytestmark = pytest.mark.skipif(
-    not settings.anthropic_api_key, reason="needs ANTHROPIC_API_KEY"
-)
+pytestmark = [
+    pytest.mark.eval,
+    pytest.mark.skipif(
+        not settings.anthropic_api_key, reason="needs ANTHROPIC_API_KEY"
+    ),
+]
 
 
 @pytest.mark.asyncio

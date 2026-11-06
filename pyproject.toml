@@ -194,6 +194,9 @@ help = "Refresh Gmail OAuth token locally and rsync creds/ to the deployed serve
 [tool.poe.tasks.test]
 cmd = "pytest -m 'not eval and not verifier and not langfuse_e2e' -n auto"
 help = "Run tests in parallel across CPU cores (excludes slow eval tests; use -n0 to debug)"
+# Blank every paid or cloud key, overriding .env, so a test that should be marked
+# `eval` skips instead of making a live call: the check suite makes no API calls.
+env = { ANTHROPIC_API_KEY = "", OPENAI_API_KEY = "", GROQ_API_KEY = "", OLLAMA_API_KEY = "", JEV_API_KEY = "", EVAL_API_KEY = "", LANGFUSE_PUBLIC_KEY = "", LANGFUSE_SECRET_KEY = "" }
 
 # session_scores and statement_faithfulness are consciously task-less here:
 # they're offline, deterministic unit tests with no
