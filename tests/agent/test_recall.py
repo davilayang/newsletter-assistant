@@ -319,3 +319,41 @@ async def test_recall_survives_a_sessions_db_error(
 
     assert "Past conversation" not in out
     assert "an article" in out
+
+
+async def test_recall_tags_an_article_with_its_content_id(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search",
+        lambda *a, **k: [
+            SearchResult(
+                chunk="RAG splits retrieval from generation",
+                distance=0.2,
+                content_id="medium::abc123",
+                title="RAG patterns",
+            )
+        ],
+    )
+
+    out = await _recall(_ctx(), "rag architecture")
+
+    assert "[content_id: medium::abc123]" in out
+
+
+async def test_recall_leaves_an_article_without_a_content_id_untagged(
+    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+) -> None:
+    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+    monkeypatch.setattr(
+        knowledge.vector_store,
+        "search",
+        lambda *a, **k: [SearchResult(chunk="a passage", distance=0.2, title="Post")],
+    )
+
+    out = await _recall(_ctx(), "anything")
+
+    assert "Post" in out
+    assert "content_id" not in out

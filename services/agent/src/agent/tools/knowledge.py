@@ -339,8 +339,13 @@ def _format_episodic_section(
         else:
             title = r.title or "Untitled"
             head = f"[{title}]({r.url})" if r.url else title
+            head += f" — {r.author}" if r.author else ""
+            # The same `[content_id: …]` tag the fetch tools print, so the agent
+            # can pass a recalled article to ask_about_content.
+            if r.content_id:
+                head += f" [content_id: {r.content_id}]"
             entry = [
-                head + (f" — {r.author}" if r.author else ""),
+                head,
                 f"   {r.chunk[:300].strip()}…\n",
             ]
         entries.append(entry)

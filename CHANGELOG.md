@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Voice `recall` now tags each saved article with its `[content_id: …]`, so the agent can open a recalled article with `ask_about_content`.** Article entries carried only title, url, author and a 300-character passage, and `ask_about_content` takes a `content_id`, so the agent had no direct way to go deeper on something it had just recalled. The tag uses the same format the fetch tools print; articles indexed without an id are listed untagged, and notes, conversations, wiki pages and briefs are unchanged. (`services/agent/src/agent/tools/knowledge.py`)
+
 ---
 
 ## [0.67.5] — 2026-11-06
