@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.67.7] — 2026-11-06
+
 ### Changed
 
 - **The search baseline harvest now records every recall lane, not only corpus items, as harvest format v2.** Per probe and depth (5 and 10) it writes, under `lanes`, the raw chunk ranking and the items each lane's reference caller keeps: MCP `search_knowledge` for corpus, sessions and notes (one item per session or note at its best-ranked chunk, deleted or unreadable ones dropped), and voice `recall`'s behaviour for briefs (resolved by file name, `meta.status`) and wiki (resolved through kp's wiki files, pruned pages dropped, `meta.stale` / `num_sources` / `related` / `has_user_notes`). Corpus items now carry their best-ranked chunk as `passages`, and brief chunks carry `brief_id`. Two harvests on a copy of production data, 2026-11-06, kept identical items and rankings in all 220 lane and depth cells; only chunk distances moved, by at most 1.1e-3, from embedding jitter. It exits rather than writing a misleading reference when MCP's ids differ from its own first search after the lane's drop rule (either direction), or when brief or wiki hits exist but the briefs directory or `resolve.json` does not read back. The docstring now snapshots every source (corpus.db, sessions.db, notes, briefs, kp's wiki) in the same session and documents running it locally against those copies through a tunnel to kp's Chroma. knowledge-pipeline's port check reads this format. (`scripts/harvest_search_baseline.py`)
