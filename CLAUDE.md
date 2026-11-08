@@ -210,7 +210,7 @@ packages/
     gmail/
       client.py           # OAuth 2.0 auth flow + Gmail service client; non-interactive auth raises GmailAuthRevoked instead of opening a browser
       ops.py              # list_messages, get_message_content, get_message_html_body (headless: interactive=False, dead token raises GmailAuthRevoked)
-    notes.py              # Per-note markdown writer → data/notes/<date>_<slug>-<shortid>.md (YAML frontmatter + body); one file per note, deterministic shortid (sha256(title|session_id|date|body)[:6]); the frontmatter repeats the filename stem as `note_id`, and a note whose header `note_id` differs from its stem is skipped as malformed
+    notes.py              # Per-note markdown writer → data/notes/<date>_<slug>-<shortid>.md (YAML frontmatter + body); one file per note, deterministic shortid (sha256(title|session_id|date|body)[:6]); the frontmatter repeats the filename stem as `note_id`, and a note whose header `note_id` differs from its stem, or whose header is not valid YAML or not a mapping, is skipped as malformed
     briefs.py             # File-based brief store — save_brief, read_brief, list_briefs, count_briefs; BriefRow; writes to data/briefs/<date>_<slug>-<first 8 chars of brief_id>.md; the id is the uuid7 `brief_id` in the YAML frontmatter, not the filename
     extraction/           # Pydantic schemas for the extraction payload NA validates kp's response against — TopicCard, Followups, ExtractionPayload; cross-repo contract mirrored in knowledge-pipeline (changes must land in lockstep)
       schemas.py

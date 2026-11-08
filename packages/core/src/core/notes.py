@@ -92,7 +92,15 @@ def _parse(text: str) -> tuple[dict, str]:
         raise ValueError("unterminated YAML frontmatter")
     head_text = text[len(_FM_DELIM) : body_start]
     body = text[body_start + 1 + len(_FM_DELIM) :].lstrip("\n")
-    fm = yaml.safe_load(head_text) or {}
+    # Raised as ValueError so every reader's per-file guard skips the note.
+    # An empty header is {}, a note with no fields; any other non-mapping is
+    # malformed.
+    try:
+        fm = yaml.safe_load(head_text) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"invalid YAML frontmatter: {exc}") from exc
+    if not isinstance(fm, dict):
+        raise ValueError("YAML frontmatter is not a mapping")
     return fm, body
 
 
