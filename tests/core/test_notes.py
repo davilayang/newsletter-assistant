@@ -760,6 +760,8 @@ def test_note_with_invalid_yaml_header_is_skipped(tmp_path, caplog):
     _corrupt_header(bad, "title: [unclosed")
 
     assert read_note(bad.stem, notes_dir=tmp_path) is None
+    assert "skipping malformed note" in caplog.text
+    caplog.clear()
     assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [good.stem]
     assert "skipping malformed note" in caplog.text
 
@@ -770,6 +772,20 @@ def test_note_whose_header_is_not_a_mapping_is_skipped(tmp_path, caplog):
     _corrupt_header(bad, "- a\n- b")
 
     assert read_note(bad.stem, notes_dir=tmp_path) is None
+    assert "skipping malformed note" in caplog.text
+    caplog.clear()
+    assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [good.stem]
+    assert "skipping malformed note" in caplog.text
+
+
+def test_note_with_a_wrong_type_field_is_skipped(tmp_path, caplog):
+    good = save_note("Good.", "Good", "https://x/g", notes_dir=tmp_path)
+    bad = save_note("Bad.", "Bad", "https://x/b", notes_dir=tmp_path)
+    _corrupt_header(bad, f"note_id: {bad.stem}\nentities: 5")
+
+    assert read_note(bad.stem, notes_dir=tmp_path) is None
+    assert "skipping malformed note" in caplog.text
+    caplog.clear()
     assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [good.stem]
     assert "skipping malformed note" in caplog.text
 

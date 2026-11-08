@@ -8,7 +8,14 @@ from uuid import UUID
 
 import pytest
 
-from core.briefs import BriefRow, list_briefs, read_brief, save_brief, update_brief
+from core.briefs import (
+    BriefRow,
+    count_briefs,
+    list_briefs,
+    read_brief,
+    save_brief,
+    update_brief,
+)
 
 
 def _save(briefs_dir: Path, **overrides) -> BriefRow:
@@ -330,6 +337,25 @@ def test_brief_whose_header_is_not_a_mapping_is_skipped(tmp_path: Path, caplog) 
     _write_brief(tmp_path, "2026-06-19_list.md", "- a\n- b")
 
     assert [r.brief_id for r in list_briefs(briefs_dir=tmp_path)] == [good.brief_id]
+    assert "skipping malformed brief" in caplog.text
+
+
+def test_brief_with_a_wrong_type_field_is_skipped(tmp_path: Path, caplog) -> None:
+    good = _save(tmp_path)
+    _write_brief(
+        tmp_path,
+        "2026-06-19_typed.md",
+        "brief_id: 019ee000-0000-7000-0000-000000000003\n"
+        "slug: typed\n"
+        "title: typed\n"
+        "status: drafted\n"
+        "question: q\n"
+        "content_ids: 5\n"
+        "drafted_at: '2026-06-19T10:00:00+00:00'",
+    )
+
+    assert [r.brief_id for r in list_briefs(briefs_dir=tmp_path)] == [good.brief_id]
+    assert count_briefs(briefs_dir=tmp_path) == 1
     assert "skipping malformed brief" in caplog.text
 
 

@@ -109,8 +109,9 @@ def _parse(text: str) -> tuple[dict, str]:
     head_text = text[len(_FM_DELIM) : body_start]
     body = text[body_start + 1 + len(_FM_DELIM) :].lstrip("\n")
     # Raised as ValueError so every reader's per-file guard skips the brief.
-    # An empty header is {}, a brief with no fields; any other non-mapping is
-    # malformed.
+    # An empty or falsy header (`false`, `0`, `[]`) reads as {}, a brief with
+    # no fields; knowledge-pipeline's searcher reads headers by the same rule.
+    # Any other non-mapping is malformed.
     try:
         fm = yaml.safe_load(head_text) or {}
     except yaml.YAMLError as exc:
@@ -365,7 +366,7 @@ def _iter_briefs(briefs_dir: Path) -> list[BriefRow]:
             text = path.read_text(encoding="utf-8")
             fm, body = _parse(text)
             out.append(_row_from(fm, body, path))
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             log.warning("skipping malformed brief %s: %s", path, exc)
     return out
 
