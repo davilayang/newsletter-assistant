@@ -18,7 +18,7 @@ import tempfile
 import unicodedata
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -108,7 +108,16 @@ def _parse(text: str) -> tuple[dict, str]:
         raise ValueError("unterminated YAML frontmatter")
     head_text = text[len(_FM_DELIM) : body_start]
     body = text[body_start + 1 + len(_FM_DELIM) :].lstrip("\n")
-    fm = yaml.safe_load(head_text) or {}
+    # Raised as ValueError so every reader's per-file guard skips the brief.
+    # An empty or falsy header (`false`, `0`, `[]`) reads as {}, a brief with
+    # no fields; knowledge-pipeline's searcher reads headers by the same rule.
+    # Any other non-mapping is malformed.
+    try:
+        fm = yaml.safe_load(head_text) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"invalid YAML frontmatter: {exc}") from exc
+    if not isinstance(fm, dict):
+        raise ValueError("YAML frontmatter is not a mapping")
     return fm, body
 
 
@@ -171,7 +180,13 @@ def _row_from(fm: dict, body: str, path: Path) -> BriefRow:
     drafted = fm["drafted_at"]
     if isinstance(drafted, str):
         drafted = datetime.fromisoformat(drafted)
-    if isinstance(drafted, datetime) and drafted.tzinfo is None:
+    # An unquoted `drafted_at: 2026-10-02` loads as a date; it is midnight UTC
+    # that day, so list_briefs can sort and filter it with the other rows.
+    if isinstance(drafted, date) and not isinstance(drafted, datetime):
+        drafted = datetime(drafted.year, drafted.month, drafted.day)
+    if not isinstance(drafted, datetime):
+        raise ValueError(f"drafted_at is not a date or datetime: {drafted!r}")
+    if drafted.tzinfo is None:
         drafted = drafted.replace(tzinfo=timezone.utc)
     return BriefRow(
         brief_id=fm["brief_id"],
@@ -351,7 +366,7 @@ def _iter_briefs(briefs_dir: Path) -> list[BriefRow]:
             text = path.read_text(encoding="utf-8")
             fm, body = _parse(text)
             out.append(_row_from(fm, body, path))
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             log.warning("skipping malformed brief %s: %s", path, exc)
     return out
 

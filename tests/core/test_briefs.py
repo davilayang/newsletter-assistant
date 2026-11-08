@@ -8,7 +8,14 @@ from uuid import UUID
 
 import pytest
 
-from core.briefs import BriefRow, list_briefs, read_brief, save_brief, update_brief
+from core.briefs import (
+    BriefRow,
+    count_briefs,
+    list_briefs,
+    read_brief,
+    save_brief,
+    update_brief,
+)
 
 
 def _save(briefs_dir: Path, **overrides) -> BriefRow:
@@ -308,3 +315,81 @@ def test_read_brief_missing_session_id_is_none(tmp_path: Path) -> None:
     read = read_brief(saved.brief_id, briefs_dir=tmp_path)
     assert read is not None
     assert read.session_id is None
+
+
+# ── malformed headers ────────────────────────────────────────────────────────
+
+
+def _write_brief(briefs_dir: Path, name: str, header: str) -> None:
+    (briefs_dir / name).write_text(f"---\n{header}\n---\nbody\n", encoding="utf-8")
+
+
+def test_brief_with_invalid_yaml_header_is_skipped(tmp_path: Path, caplog) -> None:
+    good = _save(tmp_path)
+    _write_brief(tmp_path, "2026-06-19_bad.md", "title: [unclosed")
+
+    assert [r.brief_id for r in list_briefs(briefs_dir=tmp_path)] == [good.brief_id]
+    assert "skipping malformed brief" in caplog.text
+
+
+def test_brief_whose_header_is_not_a_mapping_is_skipped(tmp_path: Path, caplog) -> None:
+    good = _save(tmp_path)
+    _write_brief(tmp_path, "2026-06-19_list.md", "- a\n- b")
+
+    assert [r.brief_id for r in list_briefs(briefs_dir=tmp_path)] == [good.brief_id]
+    assert "skipping malformed brief" in caplog.text
+
+
+def test_brief_with_a_wrong_type_field_is_skipped(tmp_path: Path, caplog) -> None:
+    good = _save(tmp_path)
+    _write_brief(
+        tmp_path,
+        "2026-06-19_typed.md",
+        "brief_id: 019ee000-0000-7000-0000-000000000003\n"
+        "slug: typed\n"
+        "title: typed\n"
+        "status: drafted\n"
+        "question: q\n"
+        "content_ids: 5\n"
+        "drafted_at: '2026-06-19T10:00:00+00:00'",
+    )
+
+    assert [r.brief_id for r in list_briefs(briefs_dir=tmp_path)] == [good.brief_id]
+    assert count_briefs(briefs_dir=tmp_path) == 1
+    assert "skipping malformed brief" in caplog.text
+
+
+def test_brief_with_a_date_only_drafted_at_is_midnight_utc(tmp_path: Path) -> None:
+    _save(tmp_path)
+    _write_brief(
+        tmp_path,
+        "2026-06-19_dated.md",
+        "brief_id: 019ee000-0000-7000-0000-000000000002\n"
+        "slug: dated\n"
+        "title: dated\n"
+        "status: drafted\n"
+        "question: q\n"
+        "content_ids: []\n"
+        "drafted_at: 2026-06-19",
+    )
+
+    dated = next(r for r in list_briefs(briefs_dir=tmp_path) if r.slug == "dated")
+    assert dated.drafted_at == datetime(2026, 6, 19, tzinfo=timezone.utc)
+    since = list_briefs(since="2026-06-19", briefs_dir=tmp_path)
+    assert "dated" in [r.slug for r in since]
+    assert "dated" not in [
+        r.slug for r in list_briefs(since="2026-06-20", briefs_dir=tmp_path)
+    ]
+
+
+def test_brief_whose_drafted_at_is_not_a_date_is_skipped(tmp_path: Path) -> None:
+    good = _save(tmp_path)
+    _write_brief(
+        tmp_path,
+        "2026-06-19_number.md",
+        "brief_id: 019ee000-0000-7000-0000-000000000003\n"
+        "slug: number\ntitle: number\nstatus: drafted\nquestion: q\n"
+        "content_ids: []\ndrafted_at: 5",
+    )
+
+    assert [r.brief_id for r in list_briefs(briefs_dir=tmp_path)] == [good.brief_id]

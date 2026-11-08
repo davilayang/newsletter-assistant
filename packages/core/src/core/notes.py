@@ -92,7 +92,16 @@ def _parse(text: str) -> tuple[dict, str]:
         raise ValueError("unterminated YAML frontmatter")
     head_text = text[len(_FM_DELIM) : body_start]
     body = text[body_start + 1 + len(_FM_DELIM) :].lstrip("\n")
-    fm = yaml.safe_load(head_text) or {}
+    # Raised as ValueError so every reader's per-file guard skips the note.
+    # An empty or falsy header (`false`, `0`, `[]`) reads as {}, a note with
+    # no fields; knowledge-pipeline's searcher reads headers by the same rule.
+    # Any other non-mapping is malformed.
+    try:
+        fm = yaml.safe_load(head_text) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"invalid YAML frontmatter: {exc}") from exc
+    if not isinstance(fm, dict):
+        raise ValueError("YAML frontmatter is not a mapping")
     return fm, body
 
 
@@ -160,7 +169,7 @@ def _iter_notes(notes_dir: Path) -> list[NoteRow]:
         try:
             fm, body = _parse(path.read_text(encoding="utf-8"))
             out.append(_row_from(fm, body, path))
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             log.warning("skipping malformed note %s: %s", path, exc)
     return out
 
@@ -189,7 +198,7 @@ def read_note(note_id: str, notes_dir: Path | None = None) -> NoteRow | None:
     try:
         fm, body = _parse(path.read_text(encoding="utf-8"))
         return _row_from(fm, body, path)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         log.warning("skipping malformed note %s: %s", path, exc)
         return None
 

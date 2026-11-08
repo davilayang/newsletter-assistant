@@ -744,3 +744,56 @@ def test_note_without_note_id_header_still_reads(tmp_path):
     assert "note_id" not in _fm(path)
     assert read_note(path.stem, notes_dir=tmp_path).note_id == path.stem
     assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [path.stem]
+
+
+# ── malformed headers ────────────────────────────────────────────────────────
+
+
+def _corrupt_header(path, header):
+    body = path.read_text(encoding="utf-8").split("\n---\n", 1)[1]
+    path.write_text(f"---\n{header}\n---\n{body}", encoding="utf-8")
+
+
+def test_note_with_invalid_yaml_header_is_skipped(tmp_path, caplog):
+    good = save_note("Good.", "Good", "https://x/g", notes_dir=tmp_path)
+    bad = save_note("Bad.", "Bad", "https://x/b", notes_dir=tmp_path)
+    _corrupt_header(bad, "title: [unclosed")
+
+    assert read_note(bad.stem, notes_dir=tmp_path) is None
+    assert "skipping malformed note" in caplog.text
+    caplog.clear()
+    assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [good.stem]
+    assert "skipping malformed note" in caplog.text
+
+
+def test_note_whose_header_is_not_a_mapping_is_skipped(tmp_path, caplog):
+    good = save_note("Good.", "Good", "https://x/g", notes_dir=tmp_path)
+    bad = save_note("Bad.", "Bad", "https://x/b", notes_dir=tmp_path)
+    _corrupt_header(bad, "- a\n- b")
+
+    assert read_note(bad.stem, notes_dir=tmp_path) is None
+    assert "skipping malformed note" in caplog.text
+    caplog.clear()
+    assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [good.stem]
+    assert "skipping malformed note" in caplog.text
+
+
+def test_note_with_a_wrong_type_field_is_skipped(tmp_path, caplog):
+    good = save_note("Good.", "Good", "https://x/g", notes_dir=tmp_path)
+    bad = save_note("Bad.", "Bad", "https://x/b", notes_dir=tmp_path)
+    _corrupt_header(bad, f"note_id: {bad.stem}\nentities: 5")
+
+    assert read_note(bad.stem, notes_dir=tmp_path) is None
+    assert "skipping malformed note" in caplog.text
+    caplog.clear()
+    assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [good.stem]
+    assert "skipping malformed note" in caplog.text
+
+
+def test_note_with_an_empty_header_still_reads(tmp_path):
+    path = save_note("Body.", "My Note", "https://x/a", notes_dir=tmp_path)
+    path.write_text("---\n\n---\nBody.\n", encoding="utf-8")
+
+    row = read_note(path.stem, notes_dir=tmp_path)
+    assert row is not None and row.title == "" and row.body == "Body.\n"
+    assert [n.note_id for n in list_notes(notes_dir=tmp_path)] == [path.stem]

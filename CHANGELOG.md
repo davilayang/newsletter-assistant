@@ -9,6 +9,14 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ---
 
+## [0.67.9] — 2026-11-08
+
+### Changed
+
+- **One malformed note or brief no longer fails search or the whole briefs recall lane; the file is skipped with a warning.** A note or brief whose header was not valid YAML, or was a list rather than a mapping, raised out of the readers: one such note failed MCP `search_knowledge`, and one such brief failed voice `recall`'s whole briefs lane and every brief listing. A brief whose `drafted_at` was a bare date (`drafted_at: 2026-10-02`, which YAML loads as a date) failed the same listings when sorted against the others. A header field of the wrong type (`entities: 5` on a note; `content_ids`, `opening_moves` or `related_artifacts: 5` on a brief) raised `TypeError` with the same effect. Now both header shapes raise `ValueError` inside the parser, which every reader's per-file guard already skips, the guards also skip a `TypeError`, and a bare-date `drafted_at` reads as midnight UTC that day (any other non-date value is skipped). An empty header, or a falsy one such as `false` or `[]`, still reads as a note or brief with no fields. NA never writes these shapes; a hand edit can. (`packages/core/src/core/notes.py`, `packages/core/src/core/briefs.py`)
+
+---
+
 ## [0.67.8] — 2026-11-06
 
 ### Changed
