@@ -4,13 +4,12 @@
 
 import asyncio
 import logging
-import sqlite3
 
-from core.briefs import BriefRow, list_briefs
+from urllib.parse import unquote
+
 from core.briefs import save_brief as _save_brief
 from core.notes import save_note as _save_note
-from knowledge import session_store, vector_store, wiki_pages
-from knowledge.session_store import SessionRow
+from knowledge import searcher_client
 from knowledge.store import get_content_by_id
 from knowledge.wiki_pages import WikiPage
 from livekit.agents import RunContext, ToolError, function_tool
@@ -289,65 +288,53 @@ def _format_wiki_section(pages: list[WikiPage]) -> list[str]:
     return lines
 
 
-def _format_briefs_section(briefs: list[BriefRow]) -> list[str]:
+def _format_briefs_section(briefs: list[dict]) -> list[str]:
     """Render queued briefs as the apply-ramp nudge inside recall — questions
     the user saved to pick up in a separate research session. Each line carries
     the brief's status so the agent can tell open from already-handled.
 
-    Pure function, testable without async/mocks. Titles are passed through
-    `_inert` (briefs can embed fetched content) and capped for voice. Fed by
-    `_load_briefs`, which recovers each BriefRow from a `briefings` vector hit."""
+    Pure function over the searcher's brief items. Titles are passed through
+    `_inert` (briefs can embed fetched content) and capped for voice."""
     if not briefs:
         return []
     lines = ["You've queued these questions to dig into later:", ""]
     for b in briefs[:3]:
-        title = _inert(b.title) or "Untitled question"
-        lines.append(f"- {title} [{_inert(b.status)}]")
+        title = _inert(b["title"]) or "Untitled question"
+        lines.append(f"- {title} [{_inert(str(b['meta'].get('status', '')))}]")
     lines.append("")
     lines.append("Want to pick an open one up in a research session?")
     return lines
 
 
-def _format_episodic_section(
-    results: list[vector_store.SearchResult],
-    sessions: dict[str, SessionRow | None],
-) -> list[str]:
-    """Render the episodic lanes (articles / past conversations / notes) — the
-    existing recall passage list, kept in its own labelled block rather than
-    distance-merged with wiki hits. `sessions` maps a conversation hit's
-    session_id to its sessions.db row, for the date and stored summary.
+def _format_episodic_section(items: list[dict]) -> list[str]:
+    """Render the episodic lanes (articles / past conversations / notes) from the
+    searcher's items, in its rank order — kept in its own labelled block rather
+    than merged with wiki pages.
 
     A past conversation shows its summary, never the matched chunk: the chunk is
     the nearest stored window of turns, not the part that answers the query. A
     conversation with no summary to show is left out."""
     entries: list[list[str]] = []
-    seen_sessions: set[str] = set()
-    for r in results:
-        if r.source == "conversation":
-            row = sessions.get(r.session_id or "")
-            # One entry per session, at its best-ranked hit.
-            if row is None or not row.summary or row.session_id in seen_sessions:
+    for it in items:
+        passage = (it["passages"][0] if it["passages"] else "")[:300].strip()
+        if it["kind"] == "session":
+            if not it["summary"]:
                 continue
-            seen_sessions.add(row.session_id)
             entry = [
-                f"[Past conversation, {row.started_at.date().isoformat()}. "
-                "Summary only, not the full conversation]",
-                f"   Session summary: {row.summary.strip()}\n",
+                f"[Past conversation, {it['date']}. Summary only, not the full "
+                "conversation]",
+                f"   Session summary: {it['summary'].strip()}\n",
             ]
-        elif r.source == "note":
-            entry = [f"[Saved note from {r.title}]", f"   {r.chunk[:300].strip()}…\n"]
+        elif it["kind"] == "note":
+            entry = [f"[Saved note from {it['title']}]", f"   {passage}…\n"]
         else:
-            title = r.title or "Untitled"
-            head = f"[{title}]({r.url})" if r.url else title
-            head += f" — {r.author}" if r.author else ""
+            title = it["title"] or "Untitled"
+            head = f"[{title}]({it['url']})" if it["url"] else title
+            head += f" — {it['author']}" if it["author"] else ""
             # The same `[content_id: …]` tag the fetch tools print, so the agent
             # can pass a recalled article to ask_about_content.
-            if r.content_id:
-                head += f" [content_id: {r.content_id}]"
-            entry = [
-                head,
-                f"   {r.chunk[:300].strip()}…\n",
-            ]
+            head += f" [content_id: {_piece_id(it)}]"
+            entry = [head, f"   {passage}…\n"]
         entries.append(entry)
     if not entries:
         return []
@@ -358,49 +345,37 @@ def _format_episodic_section(
     return lines
 
 
-def _load_briefs(query: str) -> list[BriefRow]:
-    """Vector-search kp's `briefings` collection, then recover each hit's full
-    BriefRow (title + status) by matching the brief filename — brief chunks
-    carry `source_ref` (`local:<file>`) but not status or brief_id. Dedups
-    multiple chunks of one brief and keeps vector rank order. In-process
-    `list_briefs()` scan is cheap (single-user, few files)."""
-    # Fetch well past the display cap: one verbose brief chunks into many hits,
-    # so a small window would surface a single brief and starve the rest. Dedup
-    # to distinct briefs below; _format_briefs_section caps the spoken list.
-    hits = vector_store.search_briefings(query, n_results=20)
-    if not hits:
-        return []
-    # Whole-corpus scan (not list_briefs' default limit=50) so an older brief's
-    # vector hit still joins. ponytail: fine at single-user scale; add a
-    # filename index if the briefs dir ever grows past a few thousand.
-    by_name = {r.path.name: r for r in list_briefs(limit=1_000_000)}
-    out: list[BriefRow] = []
-    seen: set[str] = set()
-    for h in hits:
-        name = h.source_ref.removeprefix("local:")
-        if name in seen:
-            continue
-        seen.add(name)
-        row = by_name.get(name)
-        if row is None:
-            # Vector hit for a brief NA can't see on disk (deleted, renamed, or
-            # a source_ref contract drift) — drop it, but surface the miss.
-            logger.info("recall: unresolved brief source_ref %r", h.source_ref)
-            continue
-        out.append(row)
-    return out
+def _piece_id(item: dict) -> str:
+    """The id an item's `kos://piece/<kind>/<id>` uri names, decoded."""
+    return unquote(item["uri"].rsplit("/", 1)[1])
 
 
-def _load_wiki(query: str) -> list[WikiPage]:
-    """Vector-search the wiki summaries then fetch each hit's page; drop hits
-    whose page was pruned/removed since indexing (FM1). Runs in an executor —
-    both the Chroma query and the file reads are blocking."""
-    hits = vector_store.search_wiki(query, n_results=3)
-    return [
-        p
-        for h in hits
-        if (p := wiki_pages.fetch_entity(h.entity_id, h.page_hash)) is not None
-    ]
+def _wiki_page(item: dict) -> WikiPage:
+    """A searcher wiki item as the page `_format_wiki_section` renders."""
+    meta = item["meta"]
+    return WikiPage(
+        entity_id=_piece_id(item),
+        title=item["title"],
+        entity_type="",
+        summary=item["summary"] or "",
+        num_sources=int(meta.get("num_sources", 0)),
+        related=list(meta.get("related", [])),
+        stale=bool(meta.get("stale", False)),
+        has_derived=bool(meta.get("has_user_notes", False)),
+    )
+
+
+# Voice's results per lane, as it showed them before the searcher.
+_RECALL_COUNTS = {"corpus": 5, "sessions": 3, "notes": 3, "briefs": 3, "wiki": 3}
+
+# How each lane is named when it did not answer.
+_LANE_NAMES = {
+    "corpus": "saved articles",
+    "sessions": "past conversations",
+    "notes": "notes",
+    "briefs": "queued briefs",
+    "wiki": "entity knowledge base",
+}
 
 
 @function_tool()
@@ -419,57 +394,53 @@ async def recall(context: RunContext, query: str) -> str:
     logger.info("recall: query=%r", query)
     say_filler(context, "Let me check what you've read on this.")
     loop = asyncio.get_running_loop()
-    pages = await loop.run_in_executor(None, lambda: _load_wiki(query))
-    briefs = await loop.run_in_executor(None, lambda: _load_briefs(query))
-    content_results = await loop.run_in_executor(
-        None,
-        lambda: vector_store.enrich_articles(vector_store.search(query, n_results=5)),
-    )
-    conversation_results = await loop.run_in_executor(
-        None,
-        lambda: vector_store.search_conversations(query, n_results=3),
-    )
-    notes_results = await loop.run_in_executor(
-        None,
-        lambda: vector_store.search_notes(query, n_results=3),
-    )
-
-    episodic = sorted(
-        content_results + conversation_results + notes_results,
-        key=lambda r: r.distance,
-    )
-
-    wiki_lines = _format_wiki_section(pages)
-    session_ids = {r.session_id for r in conversation_results if r.session_id}
     try:
-        sessions = await loop.run_in_executor(
-            None, lambda: {sid: session_store.get_session(sid) for sid in session_ids}
+        found = await loop.run_in_executor(
+            None,
+            lambda: searcher_client.search(
+                query, caller="voice", k_per_source=_RECALL_COUNTS
+            ),
         )
-    except sqlite3.Error:
-        # A broken sessions.db costs the past-conversation hits, not the other
-        # lanes: with no summaries to show, those hits are left out.
-        logger.warning("recall: sessions.db lookup failed", exc_info=True)
-        sessions = {}
-    episodic_lines = _format_episodic_section(episodic, sessions)
-    briefs_lines = _format_briefs_section(briefs)
+    except searcher_client.SearchUnavailable:
+        logger.warning("recall: search failed", exc_info=True)
+        found = None
+    if found is None or found["status"] == "unavailable":
+        return (
+            "I couldn't search what you've read just now; the search service "
+            "did not answer. This is not the same as finding nothing."
+        )
+
+    by_kind: dict[str, list[dict]] = {}
+    for it in found["items"]:
+        by_kind.setdefault(it["kind"], []).append(it)
+    wiki_lines = _format_wiki_section([_wiki_page(i) for i in by_kind.get("wiki", [])])
+    episodic_lines = _format_episodic_section(
+        [i for i in found["items"] if i["kind"] in ("corpus", "session", "note")]
+    )
+    briefs_lines = _format_briefs_section(by_kind.get("brief", []))
+    missed = [
+        _LANE_NAMES[lane]
+        for lane, report in found["lanes"].items()
+        if report["outcome"] != "ok"
+    ]
+    missed_line = (
+        f"(I couldn't search your {', '.join(missed)} this time.)" if missed else ""
+    )
 
     if not wiki_lines and not episodic_lines and not briefs_lines:
         logger.info("recall: no results for %r", query)
-        return (
+        nothing = (
             "Nothing found for that across your saved articles, notes, past "
             "conversations, entity knowledge base, or queued briefs."
         )
-    logger.info(
-        "recall: %d wiki page(s) + %d passage(s) + %d brief(s) for %r",
-        len(pages),
-        len(episodic),
-        len(briefs),
-        query,
-    )
+        return f"{nothing}\n\n{missed_line}" if missed_line else nothing
+    logger.info("recall: %d item(s) for %r", len(found["items"]), query)
 
     sections = [
         "\n".join(block)
         for block in (wiki_lines, episodic_lines, briefs_lines)
         if block
     ]
+    if missed_line:
+        sections.append(missed_line)
     return "\n\n".join(sections)

@@ -7,9 +7,7 @@ from typing import Any
 
 from core import briefs as _briefs
 from core import notes as _notes
-from knowledge import session_store, store, vector_store
-
-from ._internal.uri import piece_uri
+from knowledge import searcher_client
 
 _VALID_SOURCES = {"corpus", "notes", "sessions", "wiki"}
 _K_MAX = 50
@@ -21,9 +19,9 @@ def search_knowledge(
     sources: list[str] | None = None,
     k: int = 10,
     since: str | None = None,
-    db_path: Path = store.DB_PATH,
 ) -> dict[str, Any]:
-    """Tool: search_knowledge — fan-out semantic search across corpus items, notes, sessions, and wiki.
+    """Tool: search_knowledge — semantic search across corpus items, notes,
+    sessions, and the entity wiki, answered by kp's searcher.
 
     Returns URIs only; the caller resolves full content via the resource layer.
 
@@ -31,113 +29,53 @@ def search_knowledge(
         query: free-text search.
         sources: subset of ["corpus", "notes", "sessions", "wiki"]; default all.
             ``corpus`` is one saved item in corpus.db, whatever its medium (article, talk, podcast, paper).
-        k: top-k results (max 50).
-        since: ISO date — filters corpus items by stored_at; notes/sessions/wiki
-            are not currently filtered (Phase 2).
+        k: top-k results (max 50). Each lane returns up to `k`; the first `k`
+            of the ranked answer are kept.
+        since: ISO date — keeps items dated on or after it; wiki items have no
+            date and are not filtered.
+
+    Raises:
+        RuntimeError: the search did not answer ("search is busy" when kp
+            refused it as one too many at once, "search is unavailable"
+            otherwise), never an empty result standing in for a failure.
     """
-    sources = sources or list(_VALID_SOURCES)
+    sources = sources or sorted(_VALID_SOURCES)
     invalid = set(sources) - _VALID_SOURCES
     if invalid:
         raise ValueError(
             f"unknown sources: {sorted(invalid)}; valid: {sorted(_VALID_SOURCES)}"
         )
-
     k_eff = min(max(k, 1), _K_MAX)
     since_date = _parse_since(since)
+    try:
+        found = searcher_client.search(
+            query,
+            caller="mcp",
+            k=k_eff,
+            sources=sources,
+            since=since_date.isoformat() if since_date else None,
+            # An agentic session can wait; the contract's longest deadline.
+            deadline_ms=60000,
+        )
+    except searcher_client.SearchBusy as exc:
+        raise RuntimeError("search is busy, try again shortly") from exc
+    except searcher_client.SearchUnavailable as exc:
+        raise RuntimeError(f"search is unavailable: {exc}") from exc
+    if found["status"] == "unavailable":
+        raise RuntimeError("search is unavailable: no lane answered")
 
-    items: list[dict[str, Any]] = []
-
-    if "corpus" in sources:
-        # Vector search returns chunk-level hits; one corpus item can surface
-        # multiple chunks with the same content_id. Dedupe so each item
-        # appears at most once. The producer keys chunks by content_id (the
-        # corpus id) and does not carry url/author, so resolve by id.
-        seen_ids: set[str] = set()
-        for hit in vector_store.search(query, n_results=k_eff):
-            if not hit.content_id or hit.content_id in seen_ids:
-                continue
-            row = store.get_content_by_id(hit.content_id, db_path=db_path)
-            if row is None:
-                continue
-            if since_date and row.stored_at and row.stored_at.date() < since_date:
-                continue
-            seen_ids.add(hit.content_id)
-            items.append(
-                {
-                    "uri": piece_uri("corpus", row.content_id),
-                    "score": 1.0 - hit.distance,
-                    "title": hit.title or row.title,
-                    "snippet": (hit.chunk or "")[:200],
-                    "kind": "corpus",
-                }
-            )
-
-    if "sessions" in sources:
-        # One session may surface multiple chunks in the top-k — dedupe by
-        # session_id so each session appears at most once. Drop a hit with no
-        # session_id, or whose session is no longer stored (sessions.db is
-        # prunable and the index outlives it): its URI could not resolve.
-        seen_session_ids: set[str] = set()
-        for hit in vector_store.search_conversations(query, n_results=k_eff):
-            if hit.session_id is None or hit.session_id in seen_session_ids:
-                continue
-            seen_session_ids.add(hit.session_id)
-            try:
-                stored = session_store.get_session(hit.session_id)
-            except ValueError:  # a row that does not parse cannot be opened either
-                stored = None
-            if stored is None:
-                continue
-            items.append(
-                {
-                    "uri": piece_uri("session", hit.session_id),
-                    "score": 1.0 - hit.distance,
-                    "title": hit.title,
-                    "snippet": (hit.chunk or "")[:200],
-                    "kind": "session",
-                }
-            )
-
-    if "notes" in sources:
-        # The producer's source_ref is `local:<note file name>`; the file stem
-        # is the note id. Dedupe chunks of one note, and drop a hit whose note
-        # does not read back: the producer indexes any `*.md`, including files
-        # outside the per-note naming the note resource accepts.
-        seen_note_ids: set[str] = set()
-        for hit in vector_store.search_notes(query, n_results=k_eff):
-            note_id = hit.source_ref.removeprefix("local:").removesuffix(".md")
-            if note_id in seen_note_ids or _notes.read_note(note_id) is None:
-                continue
-            seen_note_ids.add(note_id)
-            items.append(
-                {
-                    "uri": piece_uri("note", note_id),
-                    "score": 1.0 - hit.distance,
-                    "title": hit.title,
-                    "snippet": (hit.chunk or "")[:200],
-                    "kind": "note",
-                }
-            )
-
-    if "wiki" in sources:
-        # kp's synthesized entity summaries, one per entity.
-        # `search_wiki` returns WikiHit (entity_id + summary), not a chunk row.
-        for whit in vector_store.search_wiki(query, n_results=k_eff):
-            if not whit.entity_id:
-                continue
-            items.append(
-                {
-                    "uri": piece_uri("wiki", whit.entity_id),
-                    "score": 1.0 - whit.distance,
-                    "title": whit.title,
-                    "snippet": (whit.summary or "")[:200],
-                    "kind": "wiki",
-                }
-            )
-
-    items.sort(key=lambda d: d["score"], reverse=True)
-    items = items[:k_eff]
-
+    items = [
+        {
+            "uri": item["uri"],
+            "score": item["matched_by"][0]["score"],
+            "title": item["title"],
+            "snippet": (
+                item["passages"][0] if item["passages"] else item["summary"] or ""
+            )[:200],
+            "kind": item["kind"],
+        }
+        for item in found["items"][:k_eff]
+    ]
     return {
         "items": items,
         "cursor": None,

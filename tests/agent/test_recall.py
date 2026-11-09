@@ -1,21 +1,16 @@
 # tests/agent/test_recall.py
 #
-# Async wiring tests for the recall tool — mock the search seams + fetch + the
-# session.say sink, assert the lanes flow through and degrade correctly. The
-# tool is a livekit FunctionTool; `_func` is the underlying coroutine.
+# Wiring tests for the recall tool: one request to kp's searcher, the answer
+# rendered into today's spoken sections, and every failure said as a failure.
+# The tool is a livekit FunctionTool; `_func` is the underlying coroutine.
 
-import sqlite3
-
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
 from agent.tools import knowledge
-from knowledge.session_store import SessionRow
-from knowledge.vector_store import SearchResult, WikiHit
-from knowledge.wiki_pages import WikiPage
+from knowledge import searcher_client
 
 _recall = knowledge.recall._func
 
@@ -31,109 +26,201 @@ def _ctx() -> SimpleNamespace:
     )
 
 
-def _wiki_page() -> WikiPage:
-    return WikiPage(
-        entity_id="e_abc",
-        title="Kimi K2.5",
-        entity_type="concept",
-        summary="Kimi K2.5 is an open-source LLM with a 256K token context window.",
-        num_sources=5,
-        related=[],
-        sources=["medium::https://example.com/a"],
-    )
+def _item(kind: str, id_: str, **kw) -> dict:
+    return {
+        "uri": f"kos://piece/{kind}/{id_}",
+        "kind": kind,
+        "title": kw.get("title", f"{kind} {id_}"),
+        "author": kw.get("author"),
+        "date": kw.get("date"),
+        "url": kw.get("url"),
+        "summary": kw.get("summary"),
+        "passages": kw.get("passages", [f"chunk of {id_}"]),
+        "meta": kw.get("meta", {}),
+        "matched_by": [{"lane": kind, "rank": 1, "score": 0.9}],
+    }
+
+
+def _lanes(**outcomes: str) -> dict:
+    lanes = {s: "ok" for s in ("corpus", "sessions", "notes", "briefs", "wiki")}
+    lanes.update(outcomes)
+    return {s: {"outcome": o, "candidates": 0, "returned": 0} for s, o in lanes.items()}
+
+
+def _answer(*items: dict, status: str = "ok", **outcomes: str) -> dict:
+    return {
+        "contract_version": 2,
+        "status": status,
+        "lanes": _lanes(**outcomes),
+        "items": list(items),
+        "trace": {},
+    }
 
 
 @pytest.fixture()
-def no_episodic(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(knowledge.vector_store, "search", lambda *a, **k: [])
-    monkeypatch.setattr(knowledge.vector_store, "enrich_articles", lambda r, **k: r)
-    monkeypatch.setattr(
-        knowledge.vector_store, "search_conversations", lambda *a, **k: []
-    )
-    monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
-    monkeypatch.setattr(knowledge.vector_store, "search_briefings", lambda *a, **k: [])
-    monkeypatch.setattr(knowledge.session_store, "get_session", lambda sid: None)
+def searcher(monkeypatch: pytest.MonkeyPatch):
+    calls: list[dict] = []
+    reply: dict = {"value": _answer(status="nothing_matched")}
+
+    def fake(query, **kw):
+        calls.append({"query": query, **kw})
+        if isinstance(reply["value"], Exception):
+            raise reply["value"]
+        return reply["value"]
+
+    monkeypatch.setattr(searcher_client, "search", fake)
+    return calls, reply
 
 
-async def test_recall_includes_wiki_section(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_wiki",
-        lambda *a, **k: [WikiHit(entity_id="e_abc", summary="s", distance=0.1)],
-    )
-    monkeypatch.setattr(
-        knowledge.wiki_pages, "fetch_entity", lambda eid, ph=None: _wiki_page()
-    )
-
-    out = await _recall(_ctx(), "kimi")
-
-    assert "From your knowledge base" in out
-    assert "Kimi K2.5" in out
-
-
-async def test_recall_skips_pruned_wiki_hit(monkeypatch: pytest.MonkeyPatch) -> None:
-    # FM1: search returns a hit but its page was pruned/removed since indexing
-    # (fetch_entity -> None). Must not crash; episodic hits still surface.
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_wiki",
-        lambda *a, **k: [WikiHit(entity_id="e_gone", summary="s", distance=0.1)],
-    )
-    monkeypatch.setattr(knowledge.wiki_pages, "fetch_entity", lambda eid, ph=None: None)
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search",
-        lambda *a, **k: [
-            SearchResult(chunk="a passage about kimi", distance=0.2, title="Kimi post")
-        ],
-    )
-    monkeypatch.setattr(knowledge.vector_store, "enrich_articles", lambda r, **k: r)
-    monkeypatch.setattr(
-        knowledge.vector_store, "search_conversations", lambda *a, **k: []
-    )
-    monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
-    monkeypatch.setattr(knowledge.vector_store, "search_briefings", lambda *a, **k: [])
-
-    out = await _recall(_ctx(), "kimi")
-
-    assert "From your knowledge base" not in out
-    assert "Kimi post" in out
+async def test_recall_asks_the_searcher_once_with_voice_counts(searcher) -> None:
+    calls, _ = searcher
+    await _recall(_ctx(), "agent evals")
+    assert calls == [
+        {
+            "query": "agent evals",
+            "caller": "voice",
+            "k_per_source": {
+                "corpus": 5,
+                "sessions": 3,
+                "notes": 3,
+                "briefs": 3,
+                "wiki": 3,
+            },
+        }
+    ]
 
 
-async def test_recall_wiki_unavailable_returns_episodic_only(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # FM3: no wiki collection / adapter degraded -> search_wiki []. Output is
-    # episodic-only, no error.
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search",
-        lambda *a, **k: [
-            SearchResult(chunk="a passage", distance=0.2, title="Some post")
-        ],
-    )
-    monkeypatch.setattr(knowledge.vector_store, "enrich_articles", lambda r, **k: r)
-    monkeypatch.setattr(
-        knowledge.vector_store, "search_conversations", lambda *a, **k: []
-    )
-    monkeypatch.setattr(knowledge.vector_store, "search_notes", lambda *a, **k: [])
-    monkeypatch.setattr(knowledge.vector_store, "search_briefings", lambda *a, **k: [])
-
+async def test_recall_says_nothing_found_when_nothing_matched(searcher) -> None:
     out = await _recall(_ctx(), "anything")
-
-    assert "From your knowledge base" not in out
-    assert "Some post" in out
+    assert out.startswith("Nothing found")
 
 
-async def test_recall_speaks_filler_once_per_turn(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
+@pytest.mark.parametrize(
+    "failure",
+    [
+        searcher_client.SearchUnavailable("down"),
+        searcher_client.SearchBusy("busy"),
+        _answer(status="unavailable"),
+    ],
+)
+async def test_recall_says_search_failed_never_nothing_found(searcher, failure) -> None:
+    _, reply = searcher
+    reply["value"] = failure
+    out = await _recall(_ctx(), "anything")
+    assert "Nothing found" not in out
+    assert "couldn't search" in out.lower()
+
+
+async def test_recall_names_a_lane_that_did_not_answer(searcher) -> None:
+    _, reply = searcher
+    reply["value"] = _answer(
+        _item("note", "n1", title="Evals"),
+        status="partial",
+        sessions="timed_out",
+    )
+    out = await _recall(_ctx(), "anything")
+    assert "Evals" in out
+    assert "past conversations" in out
+    assert "couldn't search" in out.lower()
+
+
+async def test_recall_renders_a_wiki_item_with_its_hedge_and_mark(searcher) -> None:
+    _, reply = searcher
+    reply["value"] = _answer(
+        _item(
+            "wiki",
+            "e_abc",
+            title="Kimi K2.5",
+            summary="An open-source LLM with a 256K token context window.",
+            passages=[],
+            meta={
+                "num_sources": 5,
+                "stale": True,
+                "related": ["MiniMax M2.5"],
+                "has_user_notes": True,
+            },
+        )
+    )
+    out = await _recall(_ctx(), "kimi")
+    assert "From your knowledge base" in out
+    assert "Kimi K2.5 — across 5 sources you've read (may be outdated)" in out
+    assert "Connects to: MiniMax M2.5." in out
+    assert "Includes your own notes on this." in out
+
+
+async def test_recall_shows_a_past_conversation_as_its_date_and_summary_only(
+    searcher,
 ) -> None:
+    _, reply = searcher
+    reply["value"] = _answer(
+        _item(
+            "session",
+            "s1",
+            date="2026-10-21",
+            summary="Talked about Lyft's eval harness.",
+            passages=["raw turn window"],
+        )
+    )
+    out = await _recall(_ctx(), "lyft")
+    assert "[Past conversation, 2026-10-21. Summary only" in out
+    assert "Session summary: Talked about Lyft's eval harness." in out
+    assert "raw turn window" not in out
+
+
+async def test_recall_drops_a_past_conversation_without_a_summary(searcher) -> None:
+    _, reply = searcher
+    reply["value"] = _answer(_item("session", "s1", date="2026-10-21", summary=None))
+    out = await _recall(_ctx(), "lyft")
+    assert out.startswith("Nothing found")
+
+
+async def test_recall_tags_an_article_with_its_content_id(searcher) -> None:
+    _, reply = searcher
+    reply["value"] = _answer(
+        _item(
+            "corpus",
+            "medium%3A%3Aabc",
+            title="Some post",
+            url="https://x/p",
+            author="Ann",
+            passages=["the matched chunk"],
+        )
+    )
+    out = await _recall(_ctx(), "post")
+    assert "[Some post](https://x/p) — Ann [content_id: medium::abc]" in out
+    assert "the matched chunk" in out
+
+
+async def test_recall_counts_the_entries_it_lists(searcher) -> None:
+    _, reply = searcher
+    reply["value"] = _answer(
+        _item("corpus", "c1", title="A"),
+        _item("note", "n1", title="B"),
+        _item("session", "s1", date="2026-10-21", summary="S"),
+    )
+    out = await _recall(_ctx(), "x")
+    assert "Found 3 relevant passage(s)" in out
+    assert "[Saved note from B]" in out
+
+
+async def test_recall_lists_briefs_with_their_status(searcher) -> None:
+    _, reply = searcher
+    reply["value"] = _answer(
+        _item(
+            "brief",
+            "b1",
+            title="Compare routers",
+            passages=["x"],
+            meta={"status": "drafted"},
+        )
+    )
+    out = await _recall(_ctx(), "routers")
+    assert "- Compare routers [drafted]" in out
+
+
+async def test_recall_speaks_filler_once_per_turn(searcher) -> None:
     # Chained recall calls inside one assistant turn share a speech handle;
     # the filler must not repeat between them.
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
     said: list[str] = []
     turn = MagicMock()
     ctx = SimpleNamespace(
@@ -150,10 +237,7 @@ async def test_recall_speaks_filler_once_per_turn(
     assert second.startswith("Nothing found")
 
 
-async def test_recall_speaks_filler_again_on_next_turn(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
+async def test_recall_speaks_filler_again_on_next_turn(searcher) -> None:
     said: list[str] = []
     session = SimpleNamespace(say=lambda text, **k: (said.append(text), _handle())[1])
 
@@ -163,11 +247,8 @@ async def test_recall_speaks_filler_again_on_next_turn(
     assert said == ["Let me check what you've read on this."] * 2
 
 
-async def test_recall_speaks_filler_again_after_an_interrupted_one(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
+async def test_recall_speaks_filler_again_after_an_interrupted_one(searcher) -> None:
     # A filler the user cut off was never heard, so it does not count as spoken.
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
     said: list[str] = []
 
     def say(text: str, **k: object) -> SimpleNamespace:
@@ -180,180 +261,3 @@ async def test_recall_speaks_filler_again_after_an_interrupted_one(
     await _recall(ctx, "lyft evals: unreached topics")
 
     assert said == ["Let me check what you've read on this."] * 2
-
-
-def _conversation_hit(chunk: str, session_id: str = "s1") -> SearchResult:
-    return SearchResult(
-        chunk=chunk,
-        distance=0.2,
-        title="Lyft AI evaluations",
-        source="conversation",
-        session_id=session_id,
-    )
-
-
-def _session_row(sid: str, summary: str | None) -> SessionRow:
-    return SessionRow(
-        session_id=sid,
-        started_at=datetime(2026, 10, 21, 7, 0, tzinfo=UTC),
-        ended_at=None,
-        summary=summary,
-    )
-
-
-async def test_recall_shows_a_past_conversation_as_its_date_and_full_summary_only(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    # The matched chunk is the nearest stored window of turns, not the part that
-    # answers the question, so it is not shown; the session's summary is.
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    summary = "Covered Lyft's offline eval suite and user simulator. " + "y" * 400
-    chunk = "<<<TURN role=user ts=2026-10-21T07:01:00>>>\nWhat about synthetic data?"
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_conversations",
-        lambda *a, **k: [_conversation_hit(chunk, session_id="s1")],
-    )
-    monkeypatch.setattr(
-        knowledge.session_store, "get_session", lambda sid: _session_row(sid, summary)
-    )
-
-    out = await _recall(_ctx(), "lyft")
-
-    assert (
-        "[Past conversation, 2026-10-21. Summary only, not the full conversation]"
-    ) in out
-    assert f"Session summary: {summary}" in out
-    assert "synthetic data" not in out
-
-
-async def test_recall_shows_one_entry_per_past_conversation(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_conversations",
-        lambda *a, **k: [
-            _conversation_hit("first chunk", session_id="s1"),
-            _conversation_hit("second chunk", session_id="s1"),
-        ],
-    )
-    monkeypatch.setattr(
-        knowledge.session_store,
-        "get_session",
-        lambda sid: _session_row(sid, "Covered Lyft's offline eval suite."),
-    )
-
-    out = await _recall(_ctx(), "lyft")
-
-    assert out.count("Session summary:") == 1
-    assert out.count("[Past conversation, 2026-10-21.") == 1
-
-
-async def test_recall_drops_a_past_conversation_without_a_summary(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    # Without a summary the hit has nothing to answer from: its title is
-    # "Session <id prefix>", and the matched chunk is never shown.
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_conversations",
-        lambda *a, **k: [_conversation_hit("a chunk", session_id="gone")],
-    )
-
-    out = await _recall(_ctx(), "lyft")
-
-    assert out.startswith("Nothing found")
-
-
-async def test_recall_counts_the_entries_it_lists(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_conversations",
-        lambda *a, **k: [
-            _conversation_hit("first chunk", session_id="s1"),
-            _conversation_hit("second chunk", session_id="s1"),
-        ],
-    )
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search",
-        lambda *a, **k: [SearchResult(chunk="an article", distance=0.3, title="Post")],
-    )
-    monkeypatch.setattr(
-        knowledge.session_store,
-        "get_session",
-        lambda sid: _session_row(sid, "Covered Lyft's offline eval suite."),
-    )
-
-    out = await _recall(_ctx(), "lyft")
-
-    assert "Found 2 relevant passage(s)" in out
-
-
-async def test_recall_survives_a_sessions_db_error(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    def locked(sid: str) -> SessionRow:
-        raise sqlite3.OperationalError("database is locked")
-
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search_conversations",
-        lambda *a, **k: [_conversation_hit("a chunk", session_id="s1")],
-    )
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search",
-        lambda *a, **k: [SearchResult(chunk="an article", distance=0.3, title="Post")],
-    )
-    monkeypatch.setattr(knowledge.session_store, "get_session", locked)
-
-    out = await _recall(_ctx(), "lyft")
-
-    assert "Past conversation" not in out
-    assert "an article" in out
-
-
-async def test_recall_tags_an_article_with_its_content_id(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search",
-        lambda *a, **k: [
-            SearchResult(
-                chunk="RAG splits retrieval from generation",
-                distance=0.2,
-                content_id="medium::abc123",
-                title="RAG patterns",
-            )
-        ],
-    )
-
-    out = await _recall(_ctx(), "rag architecture")
-
-    assert "[content_id: medium::abc123]" in out
-
-
-async def test_recall_leaves_an_article_without_a_content_id_untagged(
-    monkeypatch: pytest.MonkeyPatch, no_episodic: None
-) -> None:
-    monkeypatch.setattr(knowledge.vector_store, "search_wiki", lambda *a, **k: [])
-    monkeypatch.setattr(
-        knowledge.vector_store,
-        "search",
-        lambda *a, **k: [SearchResult(chunk="a passage", distance=0.2, title="Post")],
-    )
-
-    out = await _recall(_ctx(), "anything")
-
-    assert "Post" in out
-    assert "content_id" not in out

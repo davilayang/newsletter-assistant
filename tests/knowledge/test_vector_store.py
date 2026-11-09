@@ -123,56 +123,6 @@ def test_search_empty_collection_returns_empty(store: chromadb.ClientAPI) -> Non
 # ── conversations ─────────────────────────────────────────────────────────────
 
 
-def test_search_conversations_derives_session_id_from_source_ref(
-    store: chromadb.ClientAPI,
-) -> None:
-    sid = "d803cab8-088f-4536-80e8-4b2ad22699f6"
-    _seed(
-        store,
-        "conversations",
-        doc_id="conv-chunk",
-        text="We discussed retrieval and the session went deep.",
-        metadata={
-            "title": "a session about retrieval",
-            "source_ref": f"sessions:{sid}",
-            "started_at": "2026-03-09T22:19:03+00:00",
-        },
-    )
-
-    results = vector_store.search_conversations("retrieval session", n_results=1)
-
-    assert results
-    assert results[0].session_id == sid
-    assert results[0].source == "conversation"
-    assert results[0].source_ref == f"sessions:{sid}"
-
-
-# ── notes ─────────────────────────────────────────────────────────────────────
-
-
-def test_search_notes_carries_content_date(store: chromadb.ClientAPI) -> None:
-    _seed(
-        store,
-        "notes",
-        doc_id="720b677af5706d2e",
-        text="Notes about a vector database I read today.",
-        metadata={
-            "title": "2026 03 10 notes",
-            "content_date": "2026-03-10",
-            "source_ref": "local:2026-03-10_notes.md",
-        },
-    )
-
-    results = vector_store.search_notes("vector database", n_results=1)
-
-    assert results
-    assert results[0].source == "note"
-    assert results[0].content_date == "2026-03-10"
-
-
-# ── wiki ──────────────────────────────────────────────────────────────────────
-
-
 def test_search_wiki_carries_entity_id_and_page_hash(
     store: chromadb.ClientAPI,
 ) -> None:
@@ -210,24 +160,3 @@ def test_search_wiki_missing_collection_returns_empty(
     assert vector_store.search_wiki("anything") == []
     existing = {c.name for c in store.list_collections()}
     assert "wiki" not in existing
-
-
-def test_search_briefings_carries_source_ref(store: chromadb.ClientAPI) -> None:
-    # kp's briefings collection carries the brief's filename in source_ref
-    # (`local:<file>`); NA maps that back to the BriefRow for title + status.
-    _seed(
-        store,
-        "briefings",
-        doc_id="hash16",
-        text="retrieval vector database session research generation",
-        metadata={
-            "title": "Profile card growth",
-            "source_ref": "local:2026-06-20_profile-card-019ee659.md",
-        },
-    )
-
-    hits = vector_store.search_briefings("retrieval vector research", n_results=1)
-
-    assert hits
-    assert hits[0].source == "brief"
-    assert hits[0].source_ref == "local:2026-06-20_profile-card-019ee659.md"

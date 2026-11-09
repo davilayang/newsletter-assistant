@@ -42,7 +42,8 @@ packages/mcp/
 
 - **`core.config`** — `settings` for default DB / Chroma paths
 - **`knowledge.store`** — `get_content_by_id`, `count_contents`
-- **`knowledge.vector_store`** — `search`, `search_conversations`, `search_notes`, `search_wiki`
+- **`knowledge.searcher_client`** — `search` (backs `search_knowledge`, via kp's searcher)
+- **`knowledge.vector_store`** — `search` (neighbors query), collection counts (corpus-stats)
 - **`knowledge.wiki_pages`** — `fetch_entity` (backs `kos://piece/wiki/{entity_id}`)
 - **`knowledge.session_store`** — `get_session`, `get_session_turns`, `get_recent_sessions`
 - **`eval.session_scores.pii`** — regex constants for the redaction wrapper

@@ -238,18 +238,14 @@ async def test_kos_report_corpus_stats(
 
 
 async def test_every_search_knowledge_uri_resolves_through_client(
-    corpus_path, chroma, sessions_path, session_id_seeded, tmp_path, monkeypatch
+    corpus_path, sessions_path, session_id_seeded, tmp_path, monkeypatch
 ):
-    """One piece per kind; every uri search_knowledge returns is a kos:// piece
-    URI that reads back through the real client."""
-    from unittest.mock import patch
-
+    """One piece per kind, as kp's searcher names it; every uri search_knowledge
+    returns is a kos:// piece URI that reads back through the real client."""
     from core import notes
-    from knowledge import session_store, store, wiki_pages
-    from knowledge.vector_store import WikiHit
+    from knowledge import searcher_client, session_store, store, wiki_pages
     from mcp_server import tools
 
-    from tests.mcp.conftest import seed_chunk
     from tests.mcp.test_resources import _seed_wiki
 
     monkeypatch.setattr(store, "DB_PATH", corpus_path)
@@ -257,30 +253,29 @@ async def test_every_search_knowledge_uri_resolves_through_client(
     monkeypatch.setattr(notes, "NOTES_DIR", tmp_path / "notes")
     wiki = _seed_wiki(tmp_path)
     monkeypatch.setattr(wiki_pages, "_wiki_dir", lambda: wiki)
-
-    seed_chunk(
-        chroma,
-        "conversations",
-        doc_id=session_id_seeded,
-        text="agent evaluation talk",
-        metadata={"title": "t", "source_ref": f"sessions:{session_id_seeded}"},
-    )
     note = notes.save_note("agent evaluation note", "Evals", "https://x/e")
-    seed_chunk(
-        chroma,
-        "notes",
-        doc_id=note.stem,
-        text="agent evaluation note",
-        metadata={
-            "title": "Evals",
-            "source_ref": f"local:{note.name}",
-            "content_date": note.stem[:10],
-        },
-    )
-    wiki_hit = WikiHit(entity_id="e_ah", summary="agent", distance=0.1, title="AH")
 
-    with patch("mcp_server.tools.vector_store.search_wiki", return_value=[wiki_hit]):
-        out = tools.search_knowledge(query="agent evaluation", db_path=corpus_path)
+    def item(kind: str, id_: str) -> dict:
+        return {
+            "uri": f"kos://piece/{kind}/{id_}",
+            "kind": kind,
+            "title": id_,
+            "summary": None,
+            "passages": ["agent evaluation"],
+            "matched_by": [{"score": 0.9}],
+        }
+
+    found = {
+        "status": "ok",
+        "items": [
+            item("corpus", "medium::aaa"),
+            item("session", session_id_seeded),
+            item("note", note.stem),
+            item("wiki", "e_ah"),
+        ],
+    }
+    monkeypatch.setattr(searcher_client, "search", lambda *a, **k: found)
+    out = tools.search_knowledge(query="agent evaluation")
 
     kinds = {item["kind"] for item in out["items"]}
     assert kinds == {"corpus", "session", "note", "wiki"}

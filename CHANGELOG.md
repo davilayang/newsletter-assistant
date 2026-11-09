@@ -7,6 +7,22 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- **Voice `recall` and MCP `search_knowledge` now search through knowledge-pipeline's searcher (`POST /v1/search`, hub search contract v2) instead of querying Chroma directly.** One request per search replaces five separate lane queries, and every lane now drops a hit whose source no longer exists, the same way for both callers. Before the switch, the searcher matched NA's own answers on all 28 recall queries production had recorded plus 22 probes (port check 500 of 500 on the production VM, 2026-11-09), and voice-shaped searches took p95 0.333 s against today's recall p95 of 3.60 s. What a user notices:
+  - Voice sees up to 5 distinct saved articles, where it used to read 5 chunks, which could come from fewer articles.
+  - Each recalled item carries at most 3 passages.
+  - MCP results are ordered by each lane's rank, not by raw score across lanes, since distances from different collections are not on one scale.
+  - Briefs and the entity wiki go through the same search as the other lanes.
+  - A search that fails says so: voice says it could not search, naming any lane that did not answer, and MCP returns an error ("search is busy" for a refused request, "search is unavailable" otherwise), never an empty result standing in for a failure.
+  - MCP's `since` now filters every lane except the wiki, not only saved articles.
+
+  New setting `SEARCHER_URL` (default `http://kp-searcher:8000`, on the shared `kos-network`). (`packages/knowledge/src/knowledge/searcher_client.py`, `services/agent/src/agent/tools/knowledge.py`, `packages/mcp/src/mcp_server/tools.py`)
+
+### Removed
+
+- **The direct-Chroma search code voice recall and MCP search used,** and `scripts/harvest_search_baseline.py`, which recorded NA's own answers as the searcher port check's reference and has no NA-side answer to record once both callers use the searcher. `vector_store.search_conversations`, `search_notes` and `search_briefings` are gone; `search`, `enrich_articles`, `search_wiki` and `wiki_pages` stay for the frontend sidebar, MCP's neighbors query, corpus-stats and wiki pieces.
+
 ---
 
 ## [0.67.9] — 2026-11-08
