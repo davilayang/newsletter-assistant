@@ -3,8 +3,10 @@
 #
 # The producer (knowledge-pipeline `populate_vector_store`) owns all writes:
 # it embeds with OpenAI `text-embedding-3-small`@1536 and upserts pre-computed
-# vectors into the three collections NA reads (contents, conversations, notes)
-# via an HTTP Chroma server. NA only reads. To
+# vectors via an HTTP Chroma server. NA only reads, and only for the frontend
+# sidebar search, MCP's `neighbors` query and corpus-stats counts, and the
+# frontend's wiki hints; voice `recall` and MCP `search_knowledge` go through
+# kp's searcher (`knowledge.searcher_client`). To
 # query a collection whose `embedding_function=None`, NA must embed the query
 # itself with the SAME model and pass `query_embeddings=`.
 #
@@ -29,7 +31,6 @@ COLLECTION_NAME = "contents"
 CONVERSATIONS_COLLECTION = "conversations"
 NOTES_COLLECTION = "notes"
 WIKI_COLLECTION = "wiki"
-BRIEFINGS_COLLECTION = "briefings"
 
 
 @dataclass
@@ -148,28 +149,6 @@ def enrich_articles(
     return results
 
 
-def search_conversations(query: str, n_results: int = 5) -> list[SearchResult]:
-    """Semantic search over session transcripts.
-
-    The producer stores the session id inside `source_ref` (`sessions:<uuid>`),
-    not a standalone metadata key — derive it here so consumers don't re-parse.
-    """
-    docs, metas, dists = _query(CONVERSATIONS_COLLECTION, query, n_results)
-    out: list[SearchResult] = []
-    for doc, meta, dist in zip(docs, metas, dists, strict=True):
-        r = _result(doc, meta, dist, source="conversation")
-        r.session_id = _session_id_from_source_ref(r.source_ref)
-        out.append(r)
-    return out
-
-
-def _session_id_from_source_ref(source_ref: str) -> str | None:
-    prefix = "sessions:"
-    if source_ref.startswith(prefix):
-        return source_ref[len(prefix) :] or None
-    return None
-
-
 def search_wiki(query: str, n_results: int = 3) -> list[WikiHit]:
     """Semantic search over kp's entity-wiki summaries.
 
@@ -206,29 +185,5 @@ def search_wiki(query: str, n_results: int = 3) -> list[WikiHit]:
             num_sources=int(meta.get("num_sources", 0) or 0),  # type: ignore[arg-type]
             title=str(meta.get("title", "")),
         )
-        for doc, meta, dist in zip(docs, metas, dists, strict=True)
-    ]
-
-
-def search_notes(query: str, n_results: int = 5) -> list[SearchResult]:
-    """Semantic search over daily notes. The clean ISO date is `content_date`."""
-    docs, metas, dists = _query(NOTES_COLLECTION, query, n_results)
-    return [
-        _result(doc, meta, dist, source="note")
-        for doc, meta, dist in zip(docs, metas, dists, strict=True)
-    ]
-
-
-def search_briefings(query: str, n_results: int = 5) -> list[SearchResult]:
-    """Semantic search over kp's `briefings` collection (chunked brief markdown,
-    a mirror of the notes lane).
-
-    The producer carries the brief's filename in `source_ref` (`local:<file>`)
-    but not the brief's status or id — so the recall consumer maps `source_ref`
-    back to the on-disk BriefRow to recover title + status.
-    """
-    docs, metas, dists = _query(BRIEFINGS_COLLECTION, query, n_results)
-    return [
-        _result(doc, meta, dist, source="brief")
         for doc, meta, dist in zip(docs, metas, dists, strict=True)
     ]

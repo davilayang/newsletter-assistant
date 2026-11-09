@@ -183,8 +183,8 @@ def search_knowledge(
         sources: subset of ["corpus", "notes", "sessions", "wiki"]; default all.
             ``corpus`` is one saved item in corpus.db, whatever its medium (article, talk, podcast, paper).
         k: top-k results (max 50).
-        since: ISO date — filters corpus items by stored_at; other lanes are not
-            currently filtered (Phase 2).
+        since: ISO date — keeps items dated on or after it; wiki items have no
+            date and are not filtered.
     """
     return _tools.search_knowledge(query=query, sources=sources, k=k, since=since)
 

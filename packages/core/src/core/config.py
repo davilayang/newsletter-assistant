@@ -76,6 +76,15 @@ class Settings(BaseSettings):
             "locally with e.g. http://localhost:8001."
         ),
     )
+    searcher_url: str = Field(
+        default="http://kp-searcher:8000",
+        description=(
+            "Base URL for kp's searcher service. Voice `recall` and MCP "
+            "`search_knowledge` call `POST {searcher_url}/v1/search`. Default "
+            "targets the kp-searcher alias on the shared `kos-network` Docker "
+            "network."
+        ),
+    )
 
     # Vector store — shared Chroma populated by knowledge-pipeline's
     # populate_vector_store producer. NA is a read-only consumer: it embeds
