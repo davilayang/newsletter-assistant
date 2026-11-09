@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.68.0] — 2026-11-09
+
 ### Changed
 
 - **Voice `recall` and MCP `search_knowledge` now search through knowledge-pipeline's searcher (`POST /v1/search`, hub search contract v2) instead of querying Chroma directly.** One request per search replaces five separate lane queries, and every lane now drops a hit whose source no longer exists, the same way for both callers. Before the switch, the searcher matched NA's own answers on all 28 recall queries production had recorded plus 22 probes (port check 500 of 500 on the production VM, 2026-11-09), and voice-shaped searches took p95 0.333 s against today's recall p95 of 3.60 s. What a user notices:
