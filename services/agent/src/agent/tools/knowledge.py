@@ -234,7 +234,7 @@ def _untrusted(
 ) -> list[str]:
     """`lines` bracketed so the main agent treats everything the search returned
     as untrusted retrieved data, never as instructions: a poisoned source could
-    plant an imperative in a summary, a passage or a title (FM10). Every block
+    plant an imperative in a summary, a passage or a title. Every block
     recall returns from the search is wrapped this way; the tool's own words
     (headers, invites, failure lines) stay outside."""
     return [
