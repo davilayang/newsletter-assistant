@@ -7,13 +7,13 @@ description_html: |
   <code>sessions</code> and <code>user_model</code>;
   <strong>knowledge-pipeline</strong> owns <code>queue</code>, <code>wiki</code>
   and <code>fetches</code>, read here over a shared data mount.</p>
-  <p><strong>📘 Design docs</strong> (private hub repo
-  <code>davilayang/data-context-builder</code>):
-    <a href="https://github.com/davilayang/data-context-builder/blob/main/documents/knowledge-os/framing.md"
+  <p><strong>📘 Design docs</strong> (private repos
+  <code>davilayang/design-hub</code> and <code>davilayang/knowledge-pipeline</code>):
+    <a href="https://github.com/davilayang/design-hub/blob/main/personal/knowledge-os/framing.md"
        target="_blank" rel="noopener">Framing</a> ·
-    <a href="https://github.com/davilayang/data-context-builder/blob/main/documents/knowledge-os/architecture.md"
+    <a href="https://github.com/davilayang/design-hub/blob/main/personal/knowledge-os/architecture.md"
        target="_blank" rel="noopener">Architecture</a> ·
-    <a href="https://github.com/davilayang/data-context-builder/blob/main/documents/knowledge-os/contracts"
+    <a href="https://github.com/davilayang/knowledge-pipeline/tree/main/docs/contracts"
        target="_blank" rel="noopener">Cross-repo contracts</a>
   </p>
   <p><strong>📊 Dashboards:</strong>

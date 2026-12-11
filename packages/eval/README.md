@@ -214,7 +214,7 @@ sibling — don't shoehorn it. Candidates already named:
 ## Reference
 
 - Trajectory + design context:
-  `~/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md`
-- OS-wide framing: `~/GitHub/data-context-builder/documents/knowledge-os/framing.md`
+  `docs/concept/newsletter-assistant.md`
+- OS-wide framing: `~/GitHub/design-hub/personal/knowledge-os/framing.md`
 - DBML schemas (for any category that reads `sessions.db` / `corpus.db`):
   `docs/schema/*.dbml`
