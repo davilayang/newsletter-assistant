@@ -315,7 +315,7 @@ def _render_sections(sections: dict[str, Any]) -> str:
     list — or pydantic validation against a mirrored model, which drops
     undeclared keys — would silently swallow a new one. Which sections there are
     and what each guarantees is the cross-repo narrative contract, in the
-    data-context-builder hub under `documents/knowledge-os/contracts/`. This
+    knowledge-pipeline repo under `docs/contracts/`. This
     repo names sections in exactly one place, the main agent prompt, and nowhere
     in code.
 

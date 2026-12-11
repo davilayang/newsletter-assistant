@@ -4,37 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-@/Users/cyyang/GitHub/data-context-builder/documents/knowledge-os/framing.md
+@docs/concept/newsletter-assistant.md
 
-@/Users/cyyang/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md
+The `@`-import above is this repo's trajectory: newsletter-assistant's role,
+current journey state ("working today" / "aspirational" / "in flight" / etc.),
+highest-leverage open gaps, pointers to subsystem-specific design docs. Edit it
+here when this repo's status changes, derived from `CHANGELOG.md`.
 
-Two `@`-imports above (both into the personal-knowledge-OS hub):
-
-- **OS-wide framing (canonical):** `~/GitHub/data-context-builder/documents/knowledge-os/framing.md`
-  — system overview, exit ramps, thinking-partner front door, decision
-  rubric. Shared across both repos in the personal-knowledge-OS. Edit
-  there when the OS-wide concept evolves.
-- **This repo's per-repo trajectory:** `~/GitHub/data-context-builder/documents/knowledge-os/trajectories/newsletter-assistant.md`
-  — newsletter-assistant's role, current journey state ("working today"
-  / "aspirational" / "in flight" / etc.), highest-leverage open gaps,
-  pointers to subsystem-specific design docs. Edit there when this
-  repo's status changes — trajectory PRs land in the hub, derived from
-  this repo's `CHANGELOG.md`.
-
-For the OS-wide system architecture (data flow, cross-repo split,
-depth-signal taxonomy, architectural rules, compounding loop, wave
-sequencing across repos): see
-`~/GitHub/data-context-builder/documents/knowledge-os/architecture.md`.
-Loaded on demand, not auto-imported.
+OS-wide framing (system overview, exit ramps, thinking-partner front door) is
+not imported. Read `~/GitHub/design-hub/personal/knowledge-os/framing.md` when a
+change touches the OS's scope or the decision rubric below. Architecture is
+alongside it, `architecture.md`, read on demand.
 
 For the shape of an artefact `knowledge-pipeline` produces and this repo
-consumes — the sections, their completeness guarantees, and each side's
-obligations: see
-`~/GitHub/data-context-builder/documents/knowledge-os/contracts/`, in the shared
-hub repo `davilayang/data-context-builder` (the same hub as `framing.md` and
-`architecture.md` above; on GitHub at path
-`documents/knowledge-os/contracts/`). Read the relevant contract before changing
-either end. Loaded on demand, not auto-imported.
+consumes (the sections, their completeness guarantees, and each side's
+obligations): the contracts live in the `knowledge-pipeline` repo at
+`docs/contracts/` (laptop `~/GitHub/knowledge-pipeline/docs/contracts/`, GitHub
+`davilayang/knowledge-pipeline`). Read the relevant one before changing either
+end. Loaded on demand, not auto-imported.
 
 ## Decision rubric for future work
 

@@ -1,7 +1,7 @@
 """HTTP client for kp's searcher, `POST /v1/search`.
 
 The request and response follow the hub search contract, version 2
-(`documents/knowledge-os/contracts/search.md` in davilayang/data-context-builder).
+(`docs/contracts/search.md` in davilayang/knowledge-pipeline).
 A reply that cannot be used raises, so a caller never reads a failure as
 "nothing found": `SearchBusy` for a 429 (too many MCP searches at once),
 `SearchUnavailable` for everything else.

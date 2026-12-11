@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- Added the repo's trajectory at `docs/concept/newsletter-assistant.md`, which `CLAUDE.md` now imports. Design docs and cross-repo contracts moved out, and references to them point at their new homes.
+
 ---
 
 ## [0.68.0] — 2026-11-09
