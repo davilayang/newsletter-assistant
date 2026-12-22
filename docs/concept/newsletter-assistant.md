@@ -244,9 +244,9 @@ become more memory-bearing over time.
 **Canonical OS-wide design** (design-hub, tracked, private):
 
 - `~/GitHub/design-hub/personal/knowledge-os/framing.md` — purpose, exit ramps, decision rubric.
-- `~/GitHub/design-hub/personal/knowledge-os/architecture.md` — system architecture, rules,
-  depth-signal taxonomy, compounding loop, cross-repo coordination,
-  wave sequencing.
+- `~/GitHub/design-hub/personal/knowledge-os/product-spec.md` — what the built version does.
+- `~/GitHub/design-hub/personal/knowledge-os/design.md` — the design as built: shape,
+  components by area, data flow, constraints.
 
 Tracked design is the canonical reference for *what to build and why*.
 Disposable execution handover (per-PR plans, in-flight implementation

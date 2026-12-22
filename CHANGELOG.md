@@ -7,8 +7,13 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+---
+
+## [0.68.1], 2026-12-22
+
 ### Changed
 
+- `CLAUDE.md`, the Datasette landing page and `docs/concept/newsletter-assistant.md` point at the design-hub's `product-spec.md` and `design.md` instead of `architecture.md`, which design-hub retired on 2026-12-22. Open design questions are design-hub issues labelled `knowledge-os`.
 - Added the repo's trajectory at `docs/concept/newsletter-assistant.md`, which `CLAUDE.md` now imports. Design docs and cross-repo contracts moved out, and references to them point at their new homes.
 
 ---
