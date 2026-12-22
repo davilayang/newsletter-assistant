@@ -13,8 +13,9 @@ here when this repo's status changes, derived from `CHANGELOG.md`.
 
 OS-wide framing (system overview, exit ramps, thinking-partner front door) is
 not imported. Read `~/GitHub/design-hub/personal/knowledge-os/framing.md` when a
-change touches the OS's scope or the decision rubric below. Architecture is
-alongside it, `architecture.md`, read on demand.
+change touches the OS's scope or the decision rubric below. What is built is
+alongside it, read on demand: `product-spec.md` (behaviour) and `design.md`
+(how). Open design questions are design-hub issues labelled `knowledge-os`.
 
 For the shape of an artefact `knowledge-pipeline` produces and this repo
 consumes (the sections, their completeness guarantees, and each side's
