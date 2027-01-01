@@ -107,7 +107,7 @@
 	}
 
 	# Excalidraw MCP — streamable-HTTP server fronting the local canvas. Runs
-	# in a separate docker-compose project (data-context-builder) on host port
+	# in a separate docker-compose project (toolshed) on host port
 	# 127.0.0.1:3010. Used by Claude Code / kos for canvas writes via:
 	#   claude mcp add excalidraw --transport http https://<tailnet>/canvas/mcp
 	# The canvas SPA itself is reachable directly at http://<tailnet>:3310/

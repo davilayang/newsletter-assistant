@@ -7,6 +7,10 @@ Each PR should add its entry under `[Unreleased]`. When releasing, move entries 
 
 ## [Unreleased]
 
+### Changed
+
+- `CLAUDE.md` and a comment in `config/Caddyfile` use the new name of the tooling repo, `toolshed` (`data-context-builder` until 2027-01-01).
+
 ---
 
 ## [0.68.1], 2026-12-22

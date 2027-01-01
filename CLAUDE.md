@@ -50,7 +50,7 @@ Before locking in an architecture choice, schema change, framework / library pic
 
 Pass absolute file paths in the prompt — both agents read files themselves; no need to paste contents. Surface the response verbatim to the user before acting on it; do **not** filter or paraphrase the second opinion away.
 
-Both agents live under `.claude/agents/` and are symlinked from `~/GitHub/data-context-builder/claude-agents/`.
+Both agents live under `.claude/agents/` and are symlinked from `~/GitHub/toolshed/claude-agents/`.
 
 ## Changelog
 
